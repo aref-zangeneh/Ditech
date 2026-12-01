@@ -1,0 +1,51 @@
+﻿using Framework.Models;
+using Framework.Mvc.ModelBinding;
+
+namespace Presentation.Areas.Admin.Models.Catalog
+{
+    /// <summary>
+    /// Represents a specification attribute option model
+    /// </summary>
+    public partial record SpecificationAttributeOptionModel : BaseSiteGeekEntityModel, ILocalizedModel<SpecificationAttributeOptionLocalizedModel>
+    {
+        #region Ctor
+
+        public SpecificationAttributeOptionModel()
+        {
+            Locales = new List<SpecificationAttributeOptionLocalizedModel>();
+        }
+
+        #endregion
+
+        #region Properties
+
+        public int SpecificationAttributeId { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Catalog.Attributes.SpecificationAttributes.SpecificationAttribute.Options.Fields.Name")]
+        public string Name { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Catalog.Attributes.SpecificationAttributes.SpecificationAttribute.Options.Fields.ColorSquaresRgb")]
+        public string ColorSquaresRgb { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Catalog.Attributes.SpecificationAttributes.SpecificationAttribute.Options.Fields.EnableColorSquaresRgb")]
+        public bool EnableColorSquaresRgb { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Catalog.Attributes.SpecificationAttributes.SpecificationAttribute.Options.Fields.DisplayOrder")]
+        public int DisplayOrder { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Catalog.Attributes.SpecificationAttributes.SpecificationAttribute.Options.Fields.NumberOfAssociatedProducts")]
+        public int NumberOfAssociatedProducts { get; set; }
+
+        public IList<SpecificationAttributeOptionLocalizedModel> Locales { get; set; }
+
+        #endregion
+    }
+
+    public partial record SpecificationAttributeOptionLocalizedModel : ILocalizedLocaleModel
+    {
+        public int LanguageId { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Catalog.Attributes.SpecificationAttributes.SpecificationAttribute.Options.Fields.Name")]
+        public string Name { get; set; }
+    }
+}

@@ -1,0 +1,28 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Orders.RecurringPaymentModel
+
+@{
+    const string hideInfoBlockAttributeName = "RecurringPaymentPage.HideInfoBlock";
+    var hideInfoBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideInfoBlockAttributeName);
+
+    const string hideHistoryBlockAttributeName = "RecurringPaymentPage.HideHistoryBlock";
+    var hideHistoryBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideHistoryBlockAttributeName, defaultValue: true);
+}
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <sitegeek-cards id="recurringpayment-edit">
+                <sitegeek-card asp-name="recurringpayment-info" asp-icon="fas fa-info" asp-title="@T("Admin.RecurringPayments.Info")" asp-hide-block-attribute-name="@hideInfoBlockAttributeName" asp-hide="@hideInfoBlock">@await Html.PartialAsync("_CreateOrUpdate.Info", Model)</sitegeek-card>
+                <sitegeek-card asp-name="recurringpayment-history" asp-icon="fas fa-history" asp-title="@T("Admin.RecurringPayments.History")" asp-hide-block-attribute-name="@hideHistoryBlockAttributeName" asp-hide="@hideHistoryBlock">@await Html.PartialAsync("_CreateOrUpdate.History", Model)</sitegeek-card>
+
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ReccuringPaymentDetailBlock, additionalData = Model })
+            </sitegeek-cards>
+        </div>
+    </div>
+</section>

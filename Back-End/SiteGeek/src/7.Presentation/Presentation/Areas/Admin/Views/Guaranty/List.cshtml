@@ -1,0 +1,169 @@
+﻿@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Guaranties
+@model Presentation.Areas.Admin.Models.Guaranties.GuarantySearchModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Configuration.Guaranties").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("Guaranty");
+    string editQueryString = string.Empty;
+}
+
+@{
+    const string hideSearchBlockAttributeName = "ProductListPage.HideSearchBlock";
+    var hideSearchBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideSearchBlockAttributeName);
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @T("Admin.Configuration.Guaranties")
+    </h1>
+    <div class="float-right">
+        <a asp-action="Create" class="btn btn-primary">
+            <i class="fas fa-plus-square"></i>
+            @T("Admin.Common.AddNew")
+        </a>
+        @* @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.GuarantyListButtons })*@
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+
+                <div class="card card-default card-search">
+                    <div class="card-body">
+                        <div class="row search-row @(!hideSearchBlock ? "opened" : "")" data-hideAttribute="@hideSearchBlockAttributeName">
+                            <div class="search-text">@T("Admin.Common.Search")</div>
+                            <div class="icon-search"><i class="fas fa-search" aria-hidden="true"></i></div>
+                            <div class="icon-collapse"><i class="far fa-angle-@(!hideSearchBlock ? "up" : "down")" aria-hidden="true"></i></div>
+                        </div>
+                        <div class="search-body">
+                            <div class="row">
+                                <div class="col-md-5">
+                                    <div class="form-group row">
+                                        <div class="col-md-4">
+                                            <sitegeek-label asp-for="SearchGuarantyName" />
+                                        </div>
+                                        <div class="col-md-8">
+                                            <sitegeek-editor asp-for="SearchGuarantyName" />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="text-center col-12">
+                                    <button type="button" id="search-guaranty" class="btn btn-primary btn-search">
+                                        <i class="fas fa-search"></i>
+                                        @T("Admin.Common.Search")
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card card-default">
+                    <div class="card-body">
+                        <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.Guaranties", "Guaranties" + "OnAdmin")" />
+                        @await Html.PartialAsync("Table", new DataTablesModel
+                   {
+                       Name = "guarantyParent-grid",
+                       UrlRead = new DataUrl("List", "Guaranty", null),
+                       PrimaryKeyColumn = nameof(GuarantyModel.Id),
+                       Length = Model.PageSize,
+                       SearchButtonId = "search-guaranty",
+                       LengthMenu = Model.AvailablePageSizes,
+                       Filters = new List<FilterParameter>
+                       {
+                           new FilterParameter(nameof(Model.SearchGuarantyName)),
+                       },
+                       ColumnCollection = new List<ColumnProperty>
+                       {
+                       new ColumnProperty(null)
+                       {
+                           Render = new RenderChildCaret(),
+                           Width = "5",
+                           Searchable = false,
+                           ClassName =  SiteGeekColumnClassDefaults.ChildControl
+                       },
+                       new ColumnProperty(nameof(GuarantyModel.DisplayOrder))
+                       {
+                           Title = T("Admin.Catalog.Attributes.Guaranty.Fields.DisplayOrder").Text,
+                           Render = new RenderCustom("renderColumnNameSpecificationAttributeGroup")
+                       },
+                       new ColumnProperty(nameof(GuarantyModel.Name))
+                       {
+                           Title = T("Admin.Catalog.Attributes.Guaranty.Fields.Name").Text,
+                           Render = new RenderCustom("renderColumnNameSpecificationAttributeGroup")
+                       },
+                       new ColumnProperty(nameof(GuarantyModel.Id))
+                           {
+                               Title = T("Admin.Common.Edit").Text,
+                               Width = "50",
+                               ClassName = SiteGeekColumnClassDefaults.Button,
+                               Render = new RenderButtonEdit(new DataUrl("Edit"))
+                           }
+                   },
+                       ChildTable = new DataTablesModel
+                       {
+                           Name = "guarantyChild-grid",
+                           UrlRead = new DataUrl("ChildList", "Guaranty", null),
+                           IsChildTable = true,
+                           Length = Model.PageSize,
+                           LengthMenu = Model.AvailablePageSizes,
+                           Filters = new List<FilterParameter>
+                       {
+                           new FilterParameter(nameof(GuarantyModel.ParentId), nameof(GuarantyModel.Id), true)
+                       },
+                           ColumnCollection = new List<ColumnProperty>
+                       {
+                           new ColumnProperty(nameof(GuarantyModel.Id))
+                           {
+                               IsMasterCheckBox = true,
+                               Render = new RenderCheckBox("checkbox_specificationattributes"),
+                               ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                               Width = "50"
+                           },
+                           new ColumnProperty(nameof(GuarantyModel.DisplayOrder))
+                           {
+                               Title = T("Admin.Catalog.Attributes.Guaranty.Fields.DisplayOrder").Text,
+                               Render = new RenderCustom("renderColumnNameSpecificationAttributeGroup")
+                           },
+                           new ColumnProperty(nameof(GuarantyModel.Name))
+                           {
+                               Title = T("Admin.Catalog.Attributes.Guaranty.Fields.Name").Text,
+                               Render = new RenderCustom("renderColumnNameSpecificationAttributeGroup")
+                           },
+                           new ColumnProperty(nameof(GuarantyModel.Id))
+                           {
+                               Title = T("Admin.Common.Edit").Text,
+                               Width = "50",
+                               ClassName = SiteGeekColumnClassDefaults.Button,
+                               Render = new RenderButtonEdit(new DataUrl("Edit"))
+                           }
+                       }
+                       }
+                   })
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<script>
+    function renderColumnNameSpecificationAttributeGroup(name, type, row, meta) {
+    return row.Id ? '<a href="@Url.Action("Edit", "Guaranty")/' + row.Id +'">' + name + '</a>' : name;
+    }
+    function renderColumnEdit(data, type, row, meta) {
+        return '<a href="@Url.Content("~/Admin/Product/Edit/")' + data + '@(editQueryString)" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</a>';
+    }
+</script>
+<sitegeek-alert asp-alert-id="publishSelectedFailed" />
+<sitegeek-alert asp-alert-id="unpublishSelectedFailed" />

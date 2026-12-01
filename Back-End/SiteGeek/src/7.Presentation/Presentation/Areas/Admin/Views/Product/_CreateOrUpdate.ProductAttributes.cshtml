@@ -1,0 +1,41 @@
+@model Presentation.Areas.Admin.Models.Catalog.ProductModel
+
+<div class="card-body">
+    <p>
+        @T("Admin.Catalog.Products.ProductAttributes.Hint")
+    </p>
+    @if (Model.Id > 0)
+    {
+        if (Model.ProductAttributesExist)
+        {
+
+            if (Model.CanCreateCombinations)
+            {
+				<sitegeek-tabs id="productattribute-edit" asp-tab-name-to-select="tab-attributes" asp-render-selected-tab-input="false">
+					<sitegeek-tab asp-name="tab-attributes" asp-title="@T("Admin.Catalog.Products.ProductAttributes.Attributes")" asp-default="true">@await Html.PartialAsync("_CreateOrUpdate.ProductAttributes.Info", Model)</sitegeek-tab>
+					<sitegeek-tab asp-name="tab-attribute-combinations" asp-title="@T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations")">@await Html.PartialAsync("_CreateOrUpdate.ProductAttributes.Combinations", Model)</sitegeek-tab>
+				</sitegeek-tabs>
+            }
+            else
+            {
+                @await Html.PartialAsync("_CreateOrUpdate.ProductAttributes.Info", Model)
+            }
+        }
+        else
+        {
+            <div class="card card-default">
+                <div class="card-body">
+                    @T("Admin.Catalog.Products.ProductAttributes.NoAttributesAvailable")
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="card card-default">
+            <div class="card-body">
+                @T("Admin.Catalog.Products.ProductAttributes.SaveBeforeEdit")
+            </div>
+        </div>
+    }    
+</div>

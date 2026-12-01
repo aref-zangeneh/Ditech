@@ -1,0 +1,11 @@
+﻿@{
+    Layout = "_Root.Head";
+}
+@await Html.PartialAsync("_Notifications")
+@await Html.PartialAsync("_JavaScriptDisabledWarning")
+@await Html.PartialAsync("_OldInternetExplorerWarning")
+<div class="master-wrapper-page clean-layout">
+        <div class="master-clean-layout-wrapper">
+            @RenderBody()
+        </div>
+</div>

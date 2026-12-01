@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="157.98" height="47.326" viewBox="0 0 157.98 47.326">
+  <defs>
+    <style>
+      .cls-1, .cls-8 {
+        fill: none;
+      }
+
+      .cls-2 {
+        clip-path: url(#clip-path);
+      }
+
+      .cls-3 {
+        clip-path: url(#clip-path-2);
+      }
+
+      .cls-4 {
+        fill: #ff4773;
+      }
+
+      .cls-5, .cls-6 {
+        isolation: isolate;
+      }
+
+      .cls-6 {
+        mix-blend-mode: multiply;
+      }
+
+      .cls-7 {
+        fill: url(#linear-gradient);
+      }
+
+      .cls-8 {
+        stroke: #fff;
+        stroke-width: 2px;
+      }
+
+      .cls-9 {
+        fill: #fff;
+        font-size: 16px;
+        font-family: YekanBakh-Medium, Yekan Bakh;
+        font-weight: 500;
+      }
+    </style>
+    <clipPath id="clip-path">
+      <rect id="Rectangle_95" data-name="Rectangle 95" class="cls-1" width="157.98" height="47.326" transform="translate(56)"/>
+    </clipPath>
+    <clipPath id="clip-path-2">
+      <rect id="Rectangle_96" data-name="Rectangle 96" class="cls-1" width="167.618" height="47.387"/>
+    </clipPath>
+    <linearGradient id="linear-gradient" x1="0.5" y1="0.053" x2="0.56" y2="0.892" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.648" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g id="Group_953" data-name="Group 953" transform="translate(-1512 -212)">
+    <g id="Group_950" data-name="Group 950" transform="translate(1)">
+      <g id="Group_310" data-name="Group 310" transform="translate(1455 212)">
+        <g id="Group_310-2" data-name="Group 310" class="cls-2" transform="translate(0 0)">
+          <g id="Group_312" data-name="Group 312" transform="translate(46 0)">
+            <g id="Group_311" data-name="Group 311" class="cls-3" transform="translate(0 0)">
+              <path id="Path_34" data-name="Path 34" class="cls-4" d="M167.618,20.091v27.3a14.061,14.061,0,0,0-14.061-14.061H55.018a17.548,17.548,0,0,1-15.18-8.748L30.907,9.166A18.384,18.384,0,0,0,15,0H147.527a20.09,20.09,0,0,1,20.091,20.091" transform="translate(0 0)"/>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g id="Group_256" data-name="Group 256" class="cls-5" transform="translate(2482.686 -882.544) rotate(90)">
+      <g id="Group_951" data-name="Group 951">
+        <g id="Group_253" data-name="Group 253" class="cls-6" transform="translate(1098.938 848.512) rotate(-60)">
+          <rect id="Rectangle_27" data-name="Rectangle 27" class="cls-7" width="4.62" height="25.816" rx="2.31" transform="translate(6.468 0)"/>
+          <circle id="Ellipse_5" data-name="Ellipse 5" class="cls-8" cx="2.011" cy="2.011" r="2.011" transform="translate(0 9.315)"/>
+          <circle id="Ellipse_6" data-name="Ellipse 6" class="cls-8" cx="2.011" cy="2.011" r="2.011" transform="translate(13.644 9.315)"/>
+        </g>
+        <text id="تخفیف_ویژه" style="font-family:yekanbakh !important" data-name="تخفیف ویژه" class="cls-9" transform="translate(1114.58 861.496) rotate(-90)"><tspan x="-67.808" y="0"  style="font-family:yekanbakh !important">تخفیف ویژه</tspan></text>
+      </g>
+    </g>
+  </g>
+</svg>

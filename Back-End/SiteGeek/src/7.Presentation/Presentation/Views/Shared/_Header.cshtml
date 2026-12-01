@@ -1,0 +1,97 @@
+﻿@{ 
+    //Html.AddCssFileParts("~/Plugins/SevenSpikes.Nop.Plugins.MegaMenu/Themes/DefaultClean/Content/MegaMenu.css");
+    //Html.AddCssFileParts("~/Plugins/SevenSpikes.Nop.Plugins.MegaMenu/Themes/DefaultClean/Content/MegaMenu.rtl.css");
+    //Html.AddScriptParts(ResourceLocation.Footer, "~/Plugins/SevenSpikes.Nop.Plugins.MegaMenu/Scripts/MegaMenu.min.js");
+}
+<div class="info-banner">
+    @*<img src="../../../Themes/DefaultClean/Content/images/infobanner.png" />*@
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopInfoBanner })
+</div>
+@*<div class="info-banner-mobile">
+    <img src="../../../Themes/DefaultClean/Content/images/infobannermobiletxt.png" />
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopInfoBannerMobile })
+</div>*@
+<div class="header">
+    <div class="container">
+        <div class="row top">
+            <div class="col-md-6 col-sm-6 col-xs-6 logoBox">
+                @await Component.InvokeAsync("Logo")
+                <div class="offerBox">
+                    <div id="circle">
+                        <div class="dot"></div>
+                        <div class="pulse"></div>
+                    </div>
+                    <div class="offerText">
+                        <h1>
+                            @T("FaresBazar.SeoName")
+                        </h1>
+                    <span>
+                        @T("header.offerText")
+                    </span>
+                    </div>
+                </div>
+            </div>
+                <div class="col-md-3 col-sm-6 col-sx-2 profileBox">
+                    @await Component.InvokeAsync("MobileHeaderLinks")
+                </div>
+            <div class="col-md-6 col-sm-6 col-sx-2 menuBox">
+                <div class="header-topic">
+                    @await Component.InvokeAsync("HeaderTopicLinks")
+                </div>
+                <div class="phoneBackupBox">
+                    <div>
+                        <span>@T("footer.phonenumber.title")</span>
+                        <a class="font-color-red" href="tell:@T("footer.phonenumber")">@T("footer.phonenumber")</a>
+                        <img src="../../../Themes/DefaultClean/Content/images/Iconly-Bold-Calling.svg"/>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row bottom-mobile">
+                @await Component.InvokeAsync("TopMenu")
+            <div class="col-sm-11">
+                @await Component.InvokeAsync("SearchBoxMobile")
+            </div>
+        </div>
+        <div class="row bottom">
+            @*@await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopMenu })*@
+            @await Component.InvokeAsync("TopMenu")
+            <div class="col-md-6 col-sm-7 searchBox">
+                @await Component.InvokeAsync("SearchBox")
+            </div>
+            @*@<div class="col-md-3 banner-links">
+                @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageLinkInfoBanner })
+            </div>*@
+            <div class="col-md-4 col-sm-6  profileBox">
+                @await Component.InvokeAsync("HeaderLinks")
+            </div>
+        </div>
+    </div>
+</div>
+
+<hr class="line" />
+
+
+
+@*
+        <div class="header">
+            @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HeaderBefore })
+    <div class="header-upper">
+        <!--<div class="header-selectors-wrapper">-->
+        @await Component.InvokeAsync("TaxTypeSelector")
+            @await Component.InvokeAsync("CurrencySelector")
+            @await Component.InvokeAsync("LanguageSelector")
+        @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HeaderSelectors })
+        </div>
+        <div class="header-links-wrapper">
+        </div>
+    </div>
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HeaderMiddle })
+    <div class="header-lower">
+        <div class="header-logo">
+        </div>
+        <div class="search-box store-search-box">
+        </div>
+    </div>
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HeaderAfter })
+    </div>*@

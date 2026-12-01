@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="25" height="24" viewBox="0 0 25 24">
+  <g id="Group_436" data-name="Group 436" transform="translate(0.06)">
+    <g id="Group_284" data-name="Group 284" transform="translate(0)" opacity="0.12">
+      <rect id="Rectangle_61" data-name="Rectangle 61" width="27" height="26" rx="6" transform="translate(-0.06)" fill="none"/>
+    </g>
+    <g id="Iconly_Light_Delete" data-name="Iconly/Light/Delete" transform="translate(2.94 3)">
+      <g id="Delete" transform="translate(3.356 2.292)">
+        <path id="Stroke_1" data-name="Stroke 1" d="M12.7,0s-.486,5.613-.768,7.977a1.951,1.951,0,0,1-2.11,1.812q-3.5.059-7.007,0a1.927,1.927,0,0,1-2.049-1.8C.483,5.6,0,0,0,0" transform="translate(1.238 5.598)" fill="none" stroke="#ff4773" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="1.5"/>
+        <path id="Stroke_3" data-name="Stroke 3" d="M15.178.5H0" transform="translate(0 2.408)" fill="none" stroke="#ff4773" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="1.5"/>
+        <path id="Stroke_5" data-name="Stroke 5" d="M9.329,2.908A1.453,1.453,0,0,1,7.883,1.8L7.666.791A1.135,1.135,0,0,0,6.559,0H2.77A1.135,1.135,0,0,0,1.663.791L1.445,1.8A1.453,1.453,0,0,1,0,2.908" transform="translate(2.924)" fill="none" stroke="#ff4773" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="10" stroke-width="1.5"/>
+      </g>
+    </g>
+  </g>
+</svg>

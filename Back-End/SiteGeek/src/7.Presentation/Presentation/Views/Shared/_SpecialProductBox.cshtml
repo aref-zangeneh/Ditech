@@ -1,0 +1,94 @@
+﻿@model Presentation.Models.Catalog.ProductOverviewModel
+@using Domain
+@using Domain
+@using Domain.Entities.Catalog
+@using SharedKernel.Settings.Catalog
+@inject CatalogSettings catalogSettings
+@inject IWorkContext workContext
+
+<div class="product-item special-product-item" data-productid="@Model.Id">
+
+    <div class="discount-timer-box">
+        <p>
+            @T("ProductBox.Discount.Percent.ToEnd.Label")
+        </p>
+        <span id="discount-timer-@(Model.Id)"></span>
+         <img src="../../../Themes/DefaultClean/Content/images/Bulk-Time Square.svg"/>
+    </div>
+
+    <div class="picture">
+
+        <a href="@Url.RouteUrl("Product", new { SeName = Model.SeName })" title="@Model.DefaultPictureModel.Title">
+            <img alt="@Model.DefaultPictureModel.AlternateText" src="@Model.DefaultPictureModel.FullSizeImageUrl" title="@Model.DefaultPictureModel.Title" @*data-defaultsize="@Model.DefaultPictureModel.ImageUrl" data-fullsize="@Model.DefaultPictureModel.FullSizeImageUrl"*@ />
+        </a>
+    </div>
+    <div class="details">
+        <h2 class="product-title">
+            <a id="ellipsisSpecial" href="@Url.RouteUrl("Product", new {SeName = Model.SeName})">@Model.Name</a>
+        </h2>
+
+        <div class="add-info special-price-container">
+            <div class="prices">
+                
+                <div class="d-block">
+                    <div class="d-flex justify-content-end">
+                        @if (Model.ProductPrice.OldPriceValue > Model.ProductPrice.PriceValue)
+                        {
+                            <span class="price old-price">
+                                @Model.ProductPrice.OldPrice
+                            </span>
+                        }
+                    </div>
+                    <div  class="d-flex justify-content-between align-content-center">
+                        <div class="d-flex align-content-center justify-content-start">
+                            @if (Model.ProductPrice.PriceValue > 0 && Model.StockQuantity > 0 && Model.ProductPrice.OldPriceValue > Model.ProductPrice.PriceValue)
+                            {
+                                decimal offerPercent = ((Model.ProductPrice.OldPriceValue - Model.ProductPrice.PriceValue) / (Model.ProductPrice.PriceValue / 100));
+                                <div class="discount-percent">
+                                    <span>
+                                        @Convert.ToInt32(offerPercent) ٪
+                                    </span>
+                                    <label>@T("ProductBox.Discount.Percent.Label")</label>
+                                </div>
+                            }
+                        </div>
+                        <div class="price-fileds">
+                            <span class="productprice">@String.Format("{0:n0}", Model.ProductPrice.PriceValue)</span>
+
+                            <span class="font-color-red">@T("store.global.price.label")</span>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@*<script>
+var time = setInterval(function() {
+    var now = new Date();
+    var end = new Date();
+    end = end.setHours(23, 59, 59, 999);
+
+  // Find the distance between now and the count down date
+  var distance = end - now;
+  var hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+  var minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+  var seconds = Math.floor((distance % (1000 * 60)) / 1000);
+
+  // Output the result in an element with id="discount-timer"
+    document.getElementById("discount-timer-@(Model.Id)").innerHTML = hours + ":" + minutes + ":" + seconds;
+}, 1000);
+</script>*@
+
+
+
+<script asp-location="Footer">
+$(document).ready(function() {
+	$("#ellipsisSpecial").Cuttr({
+		height: 30,
+		truncate: 'words'
+	});
+});
+</script>

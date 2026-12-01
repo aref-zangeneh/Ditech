@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="8.936" height="8.936" viewBox="0 0 8.936 8.936">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: none;
+        stroke: #d0021b;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-miterlimit: 10;
+        stroke-width: 1.5px;
+      }
+    </style>
+  </defs>
+  <g id="Group_949" data-name="Group 949" transform="translate(-8.532 -8.523)">
+    <path id="Line_185" class="cls-1" d="M0,0V9.628" transform="translate(9.596 9.586) rotate(-45)"/>
+    <path id="Line_186" class="cls-1" d="M9.637,0H0" transform="translate(9.593 16.398) rotate(-45)"/>
+  </g>
+</svg>

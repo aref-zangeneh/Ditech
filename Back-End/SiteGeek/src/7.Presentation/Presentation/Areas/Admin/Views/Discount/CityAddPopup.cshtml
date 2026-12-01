@@ -1,0 +1,106 @@
+﻿@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Directory
+@using Presentation.Areas.Admin.Models.Discounts
+@model Presentation.Areas.Admin.Models.Discounts.AddCityToDiscountSearchModel
+
+@{
+    Layout = "_AdminPopupLayout";
+
+    //page title
+    ViewBag.PageTitle = T("Admin.Promotions.Discounts.AppliedToDestinations.AddNew").Text;
+}
+
+@if (ViewBag.RefreshPage == true)
+{
+    <script>
+        try {window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();}
+        catch (e){}
+        window.close();
+    </script>
+}
+else
+{
+    <form asp-controller="Discount" asp-action="CityAddPopup"
+          asp-route-discountId="@Context.Request.Query["discountId"]"
+          asp-route-btnId="@Context.Request.Query["btnId"]"
+          asp-route-formId="@Context.Request.Query["formId"]">
+        <div class="content-header clearfix">
+            <h1 class="float-left">
+                @T("Admin.Promotions.Discounts.AppliedToDestinations.AddNew")
+            </h1>
+            <div class="float-right">
+                &nbsp;
+            </div>
+        </div>
+
+        <section class="content">
+            <div class="container-fluid">
+                    <div class="form-horizontal">
+                        <div class="cards-group">
+                            <div class="card card-default card-search card-popup">
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-sm-8">
+                                            <div class="form-group row">
+                                                <div class="col-sm-4">
+                                                <sitegeek-label asp-for="SearchStateProvinceName" />
+                                                </div>
+                                                <div class="col-sm-8">
+                                                    <sitegeek-select asp-for="SearchProvinceId" asp-items="Model.ProvinceStates" />
+                                                </div>
+                                            </div>
+                                            <div class="form-group row">
+                                                <div class="col-sm-8 offset-sm-4">
+                                                    <button type="button" id="search-cities" class="btn btn-primary btn-search">@T("Admin.Common.Search")</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card card-default">
+                                <div class="card-body">
+                                    @await Html.PartialAsync("Table", new DataTablesModel
+                                    {
+                                        Name = "cities-grid",
+                                        UrlRead = new DataUrl("CityAddPopupList", "Discount", null),
+                                        SearchButtonId = "search-cities",
+                                        Length = 30,
+                                        LengthMenu = "30, 60, 90",
+                                        Filters = new List<FilterParameter>
+                                        {
+                                        new FilterParameter(nameof(Model.SearchProvinceId))
+                                        },
+                                        ColumnCollection = new List<ColumnProperty>
+                                        {
+                                            new ColumnProperty(nameof(CityModel.Id))
+                                            {
+                                                IsMasterCheckBox = true,
+                                                Render = new RenderCheckBox(nameof(AddCityToDiscountModel.SelectedCityIds)),
+                                                ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                                Width = "50"
+                                            },
+                                            new ColumnProperty(nameof(CityModel.Name))
+                                            {
+                                                Title = T("Admin.Promotions.Discounts.AppliedToDestinations.City.Fields.Name").Text
+                                            }
+                                        }
+                                    })
+                                </div>
+                                <div class="card-footer">
+                                    <button type="submit" name="save" class="btn btn-primary">
+                                        <i class="far fa-save"></i>
+                                        @T("Admin.Common.Save")
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+        </section>
+    </form>
+}

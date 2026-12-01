@@ -1,0 +1,352 @@
+﻿<div class="cards-group advanced-setting">
+    <div class="form-horizontal">
+        <div class="card card-default">
+            <div class="card-body">
+                <table class="table table-striped table-hover">
+                    <thead>
+                        <tr>
+                            <th>@T("customerclub.level.subject")</th>
+                            <th>@T("customerclub.level.systemname")</th>
+                            <th>@T("customerclub.level.pointsfrom")</th>
+                            <th>@T("customerclub.level.pointsto")</th>
+                            <th>@T("customerclub.level.Edit")</th>
+                            <th>@T("customerclub.level.ranges")</th>
+                            <th>@T("customerclub.level.resetpoint")</th>
+                        </tr>
+                    </thead>
+                    <tbody id="levelTable">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Function to load JSON data from the /Customerclub/GetAllLevels route
+    function loadJSON() {
+        $.getJSON("GetAllLevels", function (data) {
+            var tableBody = $('#levelTable');
+            tableBody.empty(); // Clear the table body
+
+            // Loop through the JSON data and create rows for each level
+            $.each(data, function (index, level) {
+                var row = '<tr>' +
+                    '<td class="text-center">' + level.Name + '</td>' +
+                    '<td class="text-center">' + level.SystemName + '</td>' +
+                    '<td class="text-center">' + formatEngNumberToPersian(level.PointsFrom) + '</td>' +
+                    '<td class="text-center">' + formatEngNumberToPersian(level.PointsTo) + '</td>' +
+                    '<td class="text-center"><button class="btn btn-warning" data-toggle="modal" data-target="#editModal' + index + '">ویرایش</button>' +
+                    '<td class="text-center"><button class="btn btn-primary" data-toggle="modal" data-target="#priceRangeModal' + index + '">نمایش بازه‌های تخفیف</button>' +
+                    '<td class="text-center"><button class="btn btn-warning" onclick="resetPoints(' + level.Id + ')" data-modal-id="resetPointsModal">تنظیم مجدد امتیازات کاربران</button></td>' +
+                    '</tr>';
+
+                // Append the row to the table body
+                tableBody.append(row);
+
+                // Create modal for price ranges
+                var modal = '<div class="modal fade" id="priceRangeModal' + index + '">' +
+                    '<div class="modal-dialog">' +
+                    '<div class="modal-content" style="width:700px; height:500px;">' +
+                    '<div class="modal-header">' +
+                    '<h4 class="modal-title"> بازه‌های امتیازی سطح ' + level.Name + '</h4>' +
+                    '<button type="button" class="close" data-dismiss="modal">&times;</button>' +
+                    '</div>' +
+                    '<div class="modal-body" style="align-items:center;">' +
+                    '<table class="table table-bordered text-center">' +
+                    '<thead>' +
+                    '<tr>' +
+                    '<th>شروع امتیاز</th>' +
+                    '<th>پایان امتیاز</th>' +
+                    '<th>درصد</th>' +
+                    '<th>سقف تخفیف</th>' +
+                    '<th>حذف</th>' +
+                    '</tr>' +
+                    '</thead>' +
+                    '<tbody>';
+
+                function formatEngNumberToPersian(number) {
+                    // Function to convert English numbers to Persian
+                    function convertToPersianDigit(digit) {
+                        const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                        return digit.toString().split('').map(char => persianDigits[parseInt(char)]).join('');
+                    }
+                    const persianNumber = number.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+                    // Replace English digits with Persian digits
+                    const persianFormattedNumber = convertToPersianDigit(persianNumber);
+
+                    return persianFormattedNumber;
+                }
+
+
+                //add price range details to the modal
+                function formatPersianNumber(number) {
+                    //function to convert English numbers to Persian
+                    function convertToPersianDigit(digit) {
+                        const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                        return digit.toString().split('').map(char => persianDigits[parseInt(char)]).join('');
+                    }
+                    const persianNumber = convertToPersianDigit(number);
+                    const reversedNumber = persianNumber.split('').reverse().join('');
+                    const groups = reversedNumber.match(/.{1,3}/g);
+                    const formattedNumber = groups.join('٫').split('').reverse().join('');
+
+                    return formattedNumber;
+                }
+
+                $.each(level.PriceRanges, function (subIndex, priceRange) {
+                    modal += '<tr style="align-items:center;">' +
+                        '<td>' + formatPersianNumber(priceRange.From) + ' </td>' +
+                        '<td>' + formatPersianNumber(priceRange.To) + ' </td>' +
+                        '<td>' + formatEngNumberToPersian(priceRange.Percent) + ' %</td>' +
+                        '<td>' + formatPersianNumber(priceRange.MaxDiscount) + ' </td>' +
+                        '<td><a class="btn btn-warning delete-range" onclick="removePriceRange($(this))" data-range-id="' + priceRange.Id + '">حذف</a></td>' +
+                        '</tr>'
+                });
+
+                modal += '</tbody></table></div>' +
+                    '<div class="modal-footer">' +
+                    '<button type="button" class="btn btn-success" data-toggle="modal" data-target="#addRangeModal' + index + '">افزودن بازه</button>' +
+                    '<button type="button" class="btn btn-danger" data-dismiss="modal">انصراف</button>' +
+                    '</div></div></div></div>';
+
+                // Insert modal
+                tableBody.append(modal);
+
+                var editModal = '<div class="modal fade" id="editModal' + index + '">' +
+                    '<div class="modal-dialog">' +
+                    '<div class="modal-content">' +
+                    '<div class="modal-header">' +
+                    '<h4 class="modal-title">ویرایش</h4>' +
+                    '<button type="button" class="close" data-dismiss="modal">&times;</button>' +
+                    '</div>' +
+                    '<div class="modal-body">' +
+                    '<form id="editForm' + index + '">' +
+                    '<div class="form-group">' +
+                    '<label for="from">سطح کاربر</label>' +
+                    '<input type="Text" class="form-control" id="Name' + index + '" name="Name" value="' + level.Name + '">' +
+                    '</div>' +
+                    '<div class="form-group">' +
+                    '<label for="to">شروع امتیاز از</label>' +
+                    '<input type="number" class="form-control" id="PointsFrom' + index + '" name="PointsFrom"  value="' + level.PointsFrom + '">' +
+                    '</div>' +
+                    '<div class="form-group">' +
+                    '<label for="to">پایان امتیاز تا</label>' +
+                    '<input type="number" class="form-control" id="PointsTo' + index + '" name="PointsTo"  value="' + level.PointsTo + '">' +
+                    '</div>' +
+                    '<div class="form-group">' +
+                    '<label for="maxDiscount">نام سیستمی سطح</label>' +
+                    '<input type="Text" class="form-control" id="CustomerClubLevelSystemName' + index + '" name="CustomerClubLevelSystemName" value="' + level.SystemName + '" readonly>' +
+                    '</div>' +
+                    '<input type="hidden" id="levelId' + index + '" name="levelId" value="' + level.Id + '">' +
+                    '</form>' +
+                    '</div>' +
+                    '<div class="modal-footer">' +
+                    '<button type="button" class="btn btn-warning" id="editCustomerClubLevelButton' + index + '">ویرایش سطح</button>' +
+                    '<button type="button" class="btn btn-danger" data-dismiss="modal">انصراف</button>' +
+                    '</div></div></div></div>';
+                tableBody.append(editModal);
+
+                // Create modal for adding a new price range
+                var addRangeModal = '<div class="modal fade" id="addRangeModal' + index + '">' +
+                    '<div class="modal-dialog">' +
+                    '<div class="modal-content">' +
+                    '<div class="modal-header">' +
+                    '<h4 class="modal-title">افزودن بازه‌ی امتیازی</h4>' +
+                    '<button type="button" class="close" data-dismiss="modal">&times;</button>' +
+                    '</div>' +
+                    '<div class="modal-body">' +
+                    '<form id="addRangeForm' + index + '">' +
+                    '<div class="form-group">' +
+                    '<label for="from">شروع امتیاز</label>' +
+                    '<input type="number" class="form-control" id="from' + index + '" name="from">' +
+                    '</div>' +
+                    '<div class="form-group">' +
+                    '<label for="to">پایان امتیاز</label>' +
+                    '<input type="number" class="form-control" id="to' + index + '" name="to">' +
+                    '</div>' +
+                    '<div class="form-group">' +
+                    '<label for="percentage">درصد</label>' +
+                    '<input type="number" class="form-control" id="percentage' + index + '" name="percentage">' +
+                    '</div>' +
+                    '<div class="form-group">' +
+                    '<label for="maxDiscount">سقف تخفیف</label>' +
+                    '<input type="number" class="form-control" id="maxDiscount' + index + '" name="maxDiscount">' +
+                    '</div>' +
+                    '<input type="hidden" id="levelId' + index + '" name="levelId" value="' + level.Id + '">' +
+                    '</form>' +
+                    '</div>' +
+                    '<div class="modal-footer">' +
+                    '<button type="button" class="btn btn-success" id="addRangeButton' + index + '">افزودن بازه</button>' +
+                    '<button type="button" class="btn btn-danger" data-dismiss="modal">انصراف</button>' +
+                    '</div></div></div></div>';
+                tableBody.append(addRangeModal);
+
+                var ResetPointApprovalModal = '<div class="modal fade" id="resetPointsModal">' +
+                    '<div class="modal-dialog">' +
+                    '<div class="modal-content">' +
+                    '<div class="modal-header">' +
+                    '<h4 class="modal-title">تنظیم مجدد امتیازات کاربران</h4>' +
+                    '<button type="button" class="close" data-dismiss="modal">&times;</button>' +
+                    '</div>' +
+                    '<div class="modal-body">' +
+                    '<p>از انجام عملیات اطمینان دارید؟</p>' +
+                    '</div>' +
+                    '<div class="modal-footer">' +
+                    '<button type="button" class="btn btn-danger" id="resetPointsYesButton">بله</button>' +
+                    '<button type="button" class="btn btn-secondary" data-dismiss="modal">خیر</button>' +
+                    '</div></div></div></div>';
+                tableBody.append(ResetPointApprovalModal);
+
+                var ResetAllPointApprovalModal = '<div class="modal fade" id="resetAllPointsModal">' +
+                    '<div class="modal-dialog">' +
+                    '<div class="modal-content">' +
+                    '<div class="modal-header">' +
+                    '<h4 class="modal-title">تنظیم مجدد امتیازات کاربران در همه سطوح</h4>' +
+                    '<button type="button" class="close" data-dismiss="modal">&times;</button>' +
+                    '</div>' +
+                    '<div class="modal-body">' +
+                    '<p>از انجام عملیات اطمینان دارید؟</p>' +
+                    '</div>' +
+                    '<div class="modal-footer">' +
+                    '<button type="button" class="btn btn-danger" id="resetAllPointsYesButton">بله</button>' +
+                    '<button type="button" class="btn btn-secondary" data-dismiss="modal">خیر</button>' +
+                    '</div></div></div></div>';
+                tableBody.append(ResetAllPointApprovalModal);
+
+                // Insert modal for adding a new price range
+
+                // Handle the click event for the "Add Range" button in the modal
+                $('#addRangeButton' + index).click(function () {
+                    var formData = {
+                        from: parseFloat($('#from' + index).val()),
+                        to: parseFloat($('#to' + index).val()),
+                        percentage: parseInt($('#percentage' + index).val(), 10),
+                        maxDiscount: parseFloat($('#maxDiscount' + index).val()),
+                        levelId: parseInt($('#levelId' + index).val(), 10)
+                    };
+
+                    $.ajax({
+                        type: "post",
+                        url: "@Url.Action("AddPriceRange", "CustomerClub")",
+                        data: JSON.stringify(formData),
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        success: function (response) {
+                            window.location.href = "@Url.Action("Configure", "CustomerClub")";
+                        },
+                        error: function (error) {
+                            console.log(error);
+                        }
+                    });
+                });
+
+                // Handle the click event for the "Edit Customer Club Level" button in the modal
+                $('#editCustomerClubLevelButton' + index).click(function () {
+                    var formData = {
+                        name: $('#Name' + index).val(),
+                        pointsFrom: parseFloat($('#PointsFrom' + index).val()),
+                        pointsTo: parseInt($('#PointsTo' + index).val(), 10),
+                        id: parseInt($('#levelId' + index).val(), 10)
+                    };
+
+                    $.ajax({
+                        type: "post",
+                        url: "@Url.Action("EditCustomerClubLevel", "CustomerClub")",
+                        data: JSON.stringify(formData),
+                        contentType: "application/json; charset=utf-8",
+                        dataType: "json",
+                        success: function (response) {
+                            window.location.href = "@Url.Action("Configure", "CustomerClub")";
+                        },
+                        error: function (error) {
+                            console.log(error);
+                        }
+                    });
+                });
+
+                $(document).ready(function () {
+
+                });
+
+
+            });
+        });
+    }
+
+    function removePriceRange(elem) {
+        var rangeId = $(elem).data('range-id');
+        $.ajax({
+            type: "post",
+            url: "@Url.Action("RemovePriceRange", "CustomerClub")",
+            data: { Id: rangeId },
+            success: function (response) {
+                window.location.href = "@Url.Action("Configure", "CustomerClub")";
+            },
+            error: function (error) {
+                console.log(error);
+            }
+        });
+    }
+
+    // Call the loadJSON function when the page loads
+    $(document).ready(function () {
+        loadJSON();
+    });
+
+    function resetPoints(levelId) {
+        var modalId = 'resetPointsModal';
+        var ResetPointApprovalModal = $('#' + modalId);
+
+        if (ResetPointApprovalModal.length > 0) {
+            ResetPointApprovalModal.modal('show');
+            $('#resetPointsYesButton').on('click', function () {
+                $.ajax({
+                    url: '@Url.Action("ResetCustomerClubPoints", "CustomerClub")',
+                    type: 'POST',
+                    data: { levelId: levelId },
+                    success: function (data) {
+                        window.location.href = "@Url.Action("Configure", "CustomerClub")";
+                    },
+                    error: function (error) {
+                        console.error('Error:', error);
+                    },
+                    complete: function () {
+                        ResetPointApprovalModal.modal('hide');
+                    }
+                });
+                ResetPointApprovalModal.modal('hide');
+            });
+        } else {
+            console.error('Modal not found for ID: ' + modalId);
+        }
+    }
+
+    function resetAllPoints() {
+        var modalId = 'resetAllPointsModal';
+        var ResetAllPointApprovalModal = $('#' + modalId);
+
+        if (ResetAllPointApprovalModal.length > 0) {
+            ResetAllPointApprovalModal.modal('show');
+            $('#resetAllPointsYesButton').on('click', function () {
+                $.ajax({
+                    url: '@Url.Action("ResetAllCustomerClubPoints", "CustomerClub")',
+                    type: 'POST',
+                    success: function (data) {
+                        window.location.href = "@Url.Action("Configure", "CustomerClub")";
+                    },
+                    error: function (error) {
+                        console.error('Error:', error);
+                    },
+                    complete: function () {
+                        ResetAllPointApprovalModal.modal('hide');
+                    }
+                });
+                ResetAllPointApprovalModal.modal('hide');
+            });
+        } else {
+            console.error('Modal not found for ID: ' + modalId);
+        }
+    }
+</script>

@@ -1,0 +1,215 @@
+﻿@using Framework.Extensions
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Catalog
+@model Presentation.Areas.Admin.Models.Festivals.AddFestivalProductSearchModel
+
+<style>
+    .product-isCombination {
+        display: none;
+    }
+</style>
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @T("Admin.FestivalProducts.AddNew")
+    </h1>
+    <div class="pull-right">
+        &nbsp;
+    </div>
+</div>
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+                <form asp-controller="Festival" asp-action="FestivalItemAddPopup"
+                      asp-route-festivalId="@Context.Request.Query["festivalId"]"
+                      asp-route-btnId="btnRefreshFestivalProduct"
+                      asp-route-formId="festivalIdForm">
+                    <div class="card card-default card-search card-popup">
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-sm-6">
+                                    <div class="form-group row">
+                                        <div class="col-sm-5">
+                                            <sitegeek-label asp-for="SearchNameGtinSku" />
+                                        </div>
+                                        <div class="col-sm-7">
+                                            <sitegeek-editor asp-for="SearchNameGtinSku" />
+                                        </div>
+                                    </div>
+                                    <div class="form-group row" @(Model.AvailableCategories.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                        <div class="col-sm-5">
+                                            <sitegeek-label asp-for="SearchCategoryId" />
+                                        </div>
+                                        <div class="col-sm-7">
+                                            <sitegeek-select asp-for="SearchCategoryId" asp-items="Model.AvailableCategories" />
+                                        </div>
+                                    </div>
+                                    <div class="form-group row" @(Model.AvailableVendors.SelectionIsNotPossible() || Model.IsLoggedInAsVendor ? Html.Raw("style='display: none;' ") : null)>
+                                        <div class="col-sm-5">
+                                            <sitegeek-label asp-for="SearchVendorId" />
+                                        </div>
+                                        <div class="col-sm-7">
+                                            <sitegeek-select asp-for="SearchVendorId" asp-items="Model.AvailableVendors" />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="form-group row" @(Model.AvailableStores.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                        <div class="col-sm-5">
+                                            <sitegeek-label asp-for="SearchStoreId" />
+                                        </div>
+                                        <div class="col-sm-7">
+                                            <sitegeek-select asp-for="SearchStoreId" asp-items="Model.AvailableStores" />
+                                        </div>
+                                    </div>
+                                    <div class="form-group row">
+                                        <div class="col-sm-5">
+                                            <sitegeek-label asp-for="SearchProductTypeId" />
+                                        </div>
+                                        <div class="col-sm-7">
+                                            <sitegeek-select asp-for="SearchProductTypeId" asp-items="Model.AvailableProductTypes" />
+                                        </div>
+                                    </div>
+                                    <div class="form-group row" @(Model.AvailableManufacturers.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                        <div class="col-sm-5">
+                                            <sitegeek-label asp-for="SearchManufacturerId" />
+                                        </div>
+                                        <div class="col-sm-7">
+                                            <sitegeek-select asp-for="SearchManufacturerId" asp-items="Model.AvailableManufacturers" />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-sm-12">
+                                    <button type="button" id="search-products" class="btn btn-primary btn-search">
+                                        <i class="fas fa-search"></i>
+                                        @T("Admin.Common.Search")
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+                <div class="card card-default">
+                    <div class="card-body">
+                        @await Html.PartialAsync("Table", new DataTablesModel
+                   {
+                       Name = "products-grid",
+                       UrlRead = new DataUrl("FestivalItemAddPopupList", "Festival", null),
+                       SearchButtonId = "search-products",
+                       Length = Model.PageSize,
+                       LengthMenu = Model.AvailablePageSizes,
+                       Filters = new List<FilterParameter>
+                        {
+                        new FilterParameter(nameof(Model.SearchNameGtinSku)),
+                        new FilterParameter(nameof(Model.SearchCategoryId)),
+                        new FilterParameter(nameof(Model.SearchManufacturerId)),
+                        new FilterParameter(nameof(Model.SearchStoreId)),
+                        new FilterParameter(nameof(Model.SearchVendorId)),
+                        new FilterParameter(nameof(Model.SearchProductTypeId)),
+                        },
+                       ColumnCollection = new List<ColumnProperty>
+                        {
+                        new ColumnProperty(nameof(ProductModel.Id))
+                        {
+                        IsMasterCheckBox = true,
+                        Render = new RenderCheckBox("SelectedProductIds"),
+                        ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                        Width = "50",
+                        },
+                        new ColumnProperty(nameof(ProductModel.Name))
+                        {
+                        Title = T("Admin.Catalog.Products.Fields.Name").Text,
+                        ClassName = "product-name"
+                        },
+                        new ColumnProperty(nameof(ProductModel.ItemName))
+                        {
+                        Title = T("Admin.Catalog.Products.Fields.ItemName").Text,
+                        ClassName = "product-ItemName"
+                        },
+                        new ColumnProperty(nameof(ProductModel.Gtin))
+                        {
+                        Title = T("Admin.Catalog.Products.Fields.Gtin").Text,
+                        ClassName = "product-gtin"
+                        },
+                        new ColumnProperty(nameof(ProductModel.Sku))
+                        {
+                        Title = T("Admin.Catalog.Products.Fields.Sku").Text,
+                        ClassName = "product-sku"
+                        },
+                        new ColumnProperty(nameof(ProductModel.Price))
+                        {
+                        Title = T("Admin.Catalog.Products.Fields.Price").Text,
+                        ClassName ="product-price"
+                        },
+                        new ColumnProperty(nameof(ProductModel.IsCombination))
+                        {
+                        Title = T("Admin.Catalog.Products.Fields.StockQuantity").Text,
+                        ClassName = "product-isCombination",
+                        },
+                        }
+                   })
+                    </div>
+                    <div class="card-footer">
+                        <button name="addItemToFestivalBtn" onclick="addItemToFestival()" class="btn btn-primary">
+                            <i class="far fa-save"></i>
+                            @T("Admin.Common.Save")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+
+<script>
+    function addItemToFestival() {
+        var items = [];
+        var festivalId = @Context.Request.Query["festivalId"];
+
+        //Get checkBoxes which is chekced
+        var checkboxes = document.querySelectorAll('input[name="SelectedProductIds"]:checked');
+
+        //Get data of each row
+        checkboxes.forEach(function (checkbox) {
+            var row = checkbox.closest('tr');
+            var isCombinationEl = row.querySelector('.product-isCombination');
+            var id = parseInt(checkbox.value, 10);
+            var isCombination = isCombinationEl.textContent === 'true';
+            var price = parseInt(row.querySelector('.product-price').innerText, 10);
+
+            items.push({ id: id, isCombination: isCombination, price: price });
+        });
+
+        var postData = {
+            'festivalId': festivalId,
+            'items': items
+        };
+
+        $.ajax({
+            cache: false,
+            dataType: 'json',
+            contentType: 'application/json',
+            type: "POST",
+            url: "@(Url.Action("FestivalItemAddPopup", "Festival"))",
+            data: JSON.stringify(postData),
+            success: function (response) {
+                if (window.opener && !window.opener.closed) {
+                    window.opener.location.reload();
+                    window.close();
+                }
+            },
+            error: function (jqXHR, textStatus, errorThrown) {
+                alert(errorThrown);
+            },
+            complete: function (jqXHR, textStatus) {
+            }
+        });
+    }
+</script>

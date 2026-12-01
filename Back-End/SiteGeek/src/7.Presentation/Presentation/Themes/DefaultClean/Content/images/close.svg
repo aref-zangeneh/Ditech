@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #bfbbc9;
+        opacity: 0.41;
+      }
+
+      .cls-2 {
+        fill: none;
+        stroke: #200e32;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-miterlimit: 10;
+        stroke-width: 1.5px;
+      }
+    </style>
+  </defs>
+  <g id="Plus" transform="translate(6 6)">
+    <circle id="Ellipse_18" data-name="Ellipse 18" class="cls-1" cx="16" cy="16" r="16" transform="translate(-6 -6)"/>
+    <path id="Line_185" class="cls-2" d="M0,0V11.268" transform="translate(6.016 6.006) rotate(-45)"/>
+    <path id="Line_186" class="cls-2" d="M11.279,0H0" transform="translate(6.012 13.978) rotate(-45)"/>
+  </g>
+</svg>

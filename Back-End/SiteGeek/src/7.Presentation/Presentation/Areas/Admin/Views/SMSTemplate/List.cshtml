@@ -1,0 +1,106 @@
+﻿@using Framework.Infrastructure
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Presentation.Areas.Admin.Models.Messages
+@model Presentation.Areas.Admin.Models.Messages.SMSTemplateSearchModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.ContentManagement.SMSTemplate").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("SMSAccount");
+    string editQueryString = string.Empty;
+}
+
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @T("Admin.ContentManagement.SMSTemplate")
+    </h1>
+    <div class="float-right">
+        @*<a asp-action="Create" class="btn btn-primary">
+            <i class="fas fa-plus-square"></i>
+            @T("Admin.Common.AddNew")
+        </a>*@
+        @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSAccountListButtons })
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+                <div class="card card-default">
+                    <div class="card-body">
+                        <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.SMSTemplate", "SMSAccounts" + "OnAdmin")" />
+
+                        @await Html.PartialAsync("Table", new DataTablesModel {
+                       Name = "smsTemplate-grid",
+                       UrlRead = new DataUrl("List", "SMSTemplate", null),
+                       SearchButtonId = "search-smsaccount",
+                       Length = Model.PageSize,
+                       LengthMenu = Model.AvailablePageSizes,
+                       ColumnCollection = new List<ColumnProperty>
+                            {
+                                new ColumnProperty(nameof(SMSTemplateModel.Name))
+                                {
+                                    Title = T("Admin.ContentManagement.SMSTemplate.Fields.Name").Text,
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll
+                                },
+                                new ColumnProperty(nameof(SMSTemplateModel.Body))
+                                {
+                                    Title = T("Admin.ContentManagement.SMSTemplate.Fields.Body").Text,
+                                    //Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll//,
+                                    //Render = new RenderBoolean()
+                                },
+                                new ColumnProperty(nameof(SMSTemplateModel.SMSAccountName))
+                                {
+                                    Title = T("Admin.ContentManagement.SMSTemplate.Fields.SMSAccountName").Text,
+                                    //Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll//,
+                                    //Render = new RenderBoolean()
+                                },
+                                new ColumnProperty(nameof(SMSTemplateModel.IsActive))
+                                {
+                                    Title = T("Admin.contentmanagement.SMSTemplate.Fields.IsActive").Text,
+                                    //Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderBoolean(),
+                                    Editable = true,
+                                    EditType = EditType.Checkbox
+                                },
+                                new ColumnProperty(nameof(SMSTemplateModel.Id))
+                                {
+                                    Title = T("Admin.Common.Edit").Text,
+                                    Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.Button + " column-edit",
+                                    Render = new RenderCustom("renderColumnEdit")
+                                },
+                                //new ColumnProperty(nameof(SMSTemplateModel.Id))
+                                //{
+                                //    Title = T("Admin.Configuration.SMSTemplate.Fields.MarkAsDefaultSMS").Text,
+                                //    Width = "300",
+                                //    ClassName =  SiteGeekColumnClassDefaults.CenterAll + " column-default",
+                        //    Render = new RenderButtonCustom(SiteGeekButtonClassDefaults.Success, T("Admin.Configuration.SMSTemplate.Fields.MarkAsDefaultSMS").Text)
+                                //    {
+                                //        Url = Url.Content("~/Admin/SMS/MarkAsDefaultSMS/")
+                                //    }
+                                //},
+                            }
+                   })
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<script>
+    function renderColumnEdit(data, type, row, meta) {
+        return '<a href="@Url.Content("~/Admin/SMSTemplate/Edit/")' + data + '@(editQueryString)" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</a>';
+    }
+</script>
+<sitegeek-alert asp-alert-id="publishSelectedFailed" />
+<sitegeek-alert asp-alert-id="unpublishSelectedFailed" />

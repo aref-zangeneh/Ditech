@@ -1,0 +1,59 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Guaranties.GuarantyModel
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.GuarantyDetailsTop, additionalData = Model })
+                <div class="card card-default">
+                    <div class="card-body">
+                        <div class="form-group row" id="GuarantyName-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="Name" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="Name" asp-required="true" />
+                                <span asp-validation-for="Name"></span>
+                            </div>
+                        </div>
+                        <div class="form-group row">
+                            <div class="col-sm-3">
+                                <sitegeek-label asp-for="ParentId" />
+                            </div>
+                            <div class="col-sm-9">
+                                <sitegeek-select asp-for="ParentId" asp-items="Model.ParentCategories" />
+                            </div>
+                        </div>
+
+                        <div class="form-group row">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="DisplayOrder" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="DisplayOrder" asp-required="true" />
+                                <span asp-validation-for="DisplayOrder"></span>
+                            </div>
+                        </div>
+
+                        <div class="form-group advanced-setting row">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="LogoId" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="LogoId" />
+                                <span asp-validation-for="LogoId"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.GuarantyDetailsBottom, additionalData = Model })
+            </div>
+        </div>
+    </div>
+</section>

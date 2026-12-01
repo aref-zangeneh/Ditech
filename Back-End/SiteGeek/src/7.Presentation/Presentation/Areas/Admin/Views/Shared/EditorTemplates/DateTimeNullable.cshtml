@@ -1,0 +1,36 @@
+@model DateTime?
+@* Kendo scripts are loaded globally in _AdminScripts.cshtml *@
+
+<input id="@Html.IdForModel()" 
+       name="@Html.NameForModel()"
+       value="@((Model > DateTime.MinValue || Model.HasValue ? Model : null).ToString())" />
+
+<input id="@string.Format("{0}-{1}", Html.IdForModel(), "Time")"
+       value="@string.Format("{0}:{1}", Model.HasValue ? Model.Value.Hour : null, Model.HasValue ? Model.Value.Minute : null)" 
+       style="width:150px;" 
+       class="timepickerinput" />
+
+<script>
+    $(document).ready(function () {
+        $("#@Html.IdForModel()-Time").kendoTimePicker({
+            culture: "fa-IR",
+            change: function () {
+                let date = $("#@Html.IdForModel()").val().substring(0, 10);
+                let time = $("#@Html.IdForModel()-Time").val();
+                $("#@Html.IdForModel()").val(date.concat(' ', time,':00'));
+            }
+        });
+        $("#@Html.IdForModel()").kendoDatePickerShamsi({
+            culture: "fa-IR",
+            change: function () {
+                let date = $("#@Html.IdForModel()").val().substring(0, 10);
+                let time = $("#@Html.IdForModel()-Time").val();
+                $("#@Html.IdForModel()").val(date.concat(' ', time,':00'));
+            },
+            popup: {
+                //position: "bottom right",
+                //origin: "top right"
+            }
+        });
+    });
+</script>

@@ -1,0 +1,152 @@
+﻿@model AddressModel
+@using Domain
+@inject IWebHelper webHelper
+@{
+    var storeLocation = webHelper.GetStoreLocation();
+}
+
+<input class="address-id" asp-for="Id" type="hidden" />
+<div class="edit-address">
+    <div class="inputs">
+        <label asp-for="FirstName" asp-postfix=":"></label>
+        <input asp-for="FirstName" placeholder="@T("Enter.FirstName")"/>
+        <sitegeek-required />
+        <span asp-validation-for="FirstName"></span>
+    </div>
+    <div class="inputs">
+        <label asp-for="LastName" asp-postfix=":"></label>
+        <input asp-for="LastName" placeholder="@T("Enter.LastName")"/>
+        <sitegeek-required />
+        <span asp-validation-for="LastName"></span>
+    </div>
+    @if (Model.PhoneEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="PhoneNumber" asp-postfix=":"></label>
+            <input asp-for="PhoneNumber" placeholder="@T("enter.phonenumber")"/>
+            @if (Model.PhoneRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="PhoneNumber"></span>
+        </div>
+    }
+    @if (Model.StreetAddressEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="Address1" asp-postfix=":"></label>
+            <input asp-for="Address1" placeholder="@T("enter.address")"/>
+            @if (Model.StreetAddressRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="Address1"></span>
+        </div>
+    }
+    @if (Model.ZipPostalCodeEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="ZipPostalCode" asp-postfix=":"></label>
+            <input asp-for="ZipPostalCode"  placeholder="@T("enter.zippostalcode")"/>
+            @if (Model.ZipPostalCodeRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="ZipPostalCode"></span>
+        </div>
+    }
+    @if (Model.StateProvinceEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="StateProvinceId" asp-postfix=":"></label>
+            <select asp-for="StateProvinceId" asp-items="Model.AvailableStateProvinces"
+                onchange="GetSelectedTextValue(this)" onload="GetSelectedTextValue(this)">
+            </select>
+            <script>
+                function GetSelectedTextValue(ddlStateProvince) {
+                    var selectedText = ddlStateProvince.options[ddlStateProvince.selectedIndex].innerHTML;
+                    var selectedValue = ddlStateProvince.value;
+                    var ddlCity = $("#BillingNewAddress_CityId");
+                    $.ajax({
+                        cache: false,
+                        type: "GET",
+                        url: "@(Url.Action("GetStatesByStateProvinceId", "Customer"))",
+                        data: {
+                            "stateProvinceId": selectedValue,
+                            "addAsterisk": "true"
+                        },
+                        success: function (data, textStatus, jqXHR) {
+                            ddlCity.html('');
+                            $.each(data, function (id, option) {
+                                ddlCity.append($('<option></option>').val(option.id).html(option.name));
+                            });
+                        },
+                        error: function (jqXHR, textStatus, errorThrown) {
+                            $("#getStatesByStateProvinceIdAlert").click();
+                        }
+                    });
+                }
+            </script>
+            <sitegeek-required />
+            <span asp-validation-for="StateProvinceId"></span>
+        </div>
+    }
+
+    @if (Model.StateProvinceEnabled && Model.CityEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="CityId" asp-postfix=":"></label>
+            <select asp-for="CityId" asp-items="Model.AvailableCitys"
+                data-trigger="state-select">
+            </select>
+            <span id="states-loading-progress" style="display: none;" class="please-wait">@T("Common.Wait")</span>
+            <span asp-validation-for="CityId"></span>
+        </div>
+    }
+    <div class="submit-input">
+        <input type="button" id="billingaddress-save-button" data-bs-dismiss="modal" aria-label="Close" class="button-1" onclick="saveEditAddress(); return false;" value="@T("Common.Save")" />
+    </div>
+</div>
+
+<script>
+    function saveEditAddress() {
+        var url = '@(storeLocation)checkout/SaveEditAddress/';
+        var Id = $('#BillingNewAddress_Id').val();
+        var FirstName = $('#BillingNewAddress_FirstName').val();
+        var LastName = $('#BillingNewAddress_LastName').val();
+        var StateProvinceId = $('#BillingNewAddress_StateProvinceId').val();
+        var CityId = $('#BillingNewAddress_CityId').val();
+        var City = $('#BillingNewAddress_City option:selected').text();
+        var Address1 = $('#BillingNewAddress_Address1').val();
+        var ZipPostalCode = $('#BillingNewAddress_ZipPostalCode').val();
+        var PhoneNumber = $('#BillingNewAddress_PhoneNumber').val();
+        $.ajax({
+            cache: false,
+            url: url,
+            data: {
+                model: {
+                    BillingNewAddress: {
+                        Id: Id,
+                        FirstName: FirstName,
+                        LastName: LastName,
+                        StateProvinceId: StateProvinceId,
+                        CityId: CityId,
+                        City: City,
+                        Address1: Address1,
+                        ZipPostalCode: ZipPostalCode,
+                        PhoneNumber: PhoneNumber,
+                    }
+                }
+            },
+            type: "POST",
+            success: function (response) {
+                location.reload();
+                //$('#address_grid').html(response);
+                //$('#address_grid_Shipping').html(response);
+            },
+            error: function (err) {
+                alert(err);
+            }
+        });
+    }
+</script>

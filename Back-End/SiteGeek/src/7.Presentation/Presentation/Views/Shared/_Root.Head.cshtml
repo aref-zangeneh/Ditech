@@ -1,0 +1,122 @@
+﻿@using Application.Security
+@using Domain
+@using Framework.Events
+@using StackExchange.Profiling
+@using Domain.Entities.Configuration
+@using Domain.Entities.Common
+@using Domain.Entities.Seo
+@using Application.Events
+@using Application.Security
+@using Framework.Events
+@using Domain
+@using Domain.Entities.Events
+@using SharedKernel.Extensions.Events
+@using SharedKernel.Settings
+@using SharedKernel.Settings.Common
+@using SharedKernel.Settings.Seo
+@inject CommonSettings commonSettings
+@inject IEventPublisher eventPublisher
+@inject IPermissionService permissionService
+@inject IWorkContext workContext
+@inject SeoSettings seoSettings
+@inject AppSettings appSettings
+@inject Application.Localization.Interfaces.ILanguageService languageService
+@{
+    //Html.AppendScriptParts(ResourceLocation.Footer, "~/js/public.stateProvinceselect.js");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/js/public.ajaxcart.js");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/js/public.common.js");
+    Html.AppendScriptParts("~/sticky-js/sticky.min.js");
+    //when jQuery migrate script logging is active you will see the log in the browser console
+    if (commonSettings.JqueryMigrateScriptLoggingActive)
+    {
+        Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/jquery-migrate/jquery-migrate.js");
+    }
+    else
+    {
+        Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/jquery-migrate/jquery-migrate.min.js");
+    }
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/jquery.ui.slider-rtl.package/jquery.ui.slider-rtl.min.js");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/jquery-ui-dist/jquery-ui.min.js");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/jquery-validation-unobtrusive/jquery.validate.unobtrusive.min.js");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/jquery-validation/jquery.validate.min.js");
+    Html.AppendCssFileParts(ResourceLocation.Head, "~/bootstrap/dist/css/bootstrap.css");
+    Html.AppendCssFileParts(ResourceLocation.Head, "~/bootstrap/dist/css/bootstrap-grid.css");
+    Html.AppendCssFileParts(ResourceLocation.Head, "~/bootstrap/dist/css/bootstrap-reboot.css");
+    Html.AppendCssFileParts(ResourceLocation.Head, "~/bootstrap/dist/css/bootstrap-utilities.css");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/bootstrap/dist/js/bootstrap.js");
+    Html.AppendCssFileParts(ResourceLocation.Head, "~/lib_npm/ionicons/css/ionicons.min.css");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/jquery/jquery.min.js");
+
+    //custom tag(s);
+    if (!string.IsNullOrEmpty(seoSettings.CustomHeadTags))
+    {
+        Html.AppendHeadCustomParts(seoSettings.CustomHeadTags);
+    }
+
+    var displayMiniProfiler = appSettings.CommonConfig.MiniProfilerEnabled && await permissionService.AuthorizeAsync(StandardPermissionProvider.AccessProfiling);
+
+    //event
+    await eventPublisher.PublishAsync(new PageRenderingEvent(this.Html));
+}
+<!DOCTYPE html>
+<html lang="@languageService.GetTwoLetterIsoLanguageName(await workContext.GetWorkingLanguageAsync())" @(await this.ShouldUseRtlThemeAsync() ? Html.Raw(" dir=\"rtl\"") : null) @Html.SiteGeekPageCssClasses()>
+<head>
+    <title>@Html.SiteGeekTitle()</title>
+    <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
+    <meta name="description" content="@(Html.SiteGeekMetaDescription())" />
+    <meta name="keywords" content="@(Html.SiteGeekMetaKeywords())" />
+    <meta name="generator" content="sitegeek" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, user-scalable=no">
+    @Html.SiteGeekHeadCustom()
+    @*This is used so that themes can inject content into the header*@
+    @await Html.PartialAsync("Head")
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HeadHtmlTag })
+    @Html.SiteGeekCssFiles(ResourceLocation.Head)
+    @Html.SiteGeekScripts(ResourceLocation.Head)
+    @Html.SiteGeekCanonicalUrls()
+    @*@await Component.InvokeAsync("NewsRssHeaderLink")*@
+    @*@await Component.InvokeAsync("BlogRssHeaderLink")*@
+    @*Insert favicon and app icons head code*@
+    @await Component.InvokeAsync("Favicon")
+    @if (displayMiniProfiler)
+    {
+        <mini-profiler />
+    }
+    @Html.SiteGeekInlineScripts(ResourceLocation.Head)
+    <!--Powered by sitegeek - https://www.sitegeek.com-->
+</head>
+<body>
+    @RenderBody()
+    <script>
+        function getParameterByName(name, url = window.location.href) {
+            name = name.replace(/[\[\]]/g, '\\$&');
+            var regex = new RegExp('[?&]' + name + '(=([^&#]*)|&|#|$)'),
+                results = regex.exec(url);
+            if (!results) return null;
+            if (!results[2]) return '';
+            return decodeURIComponent(results[2].replace(/\+/g, ' '));
+        }
+    </script>
+    @Html.SiteGeekCssFiles(ResourceLocation.Footer)
+    @Html.SiteGeekScripts(ResourceLocation.Footer)
+    @Html.SiteGeekInlineScripts(ResourceLocation.Footer)
+    <script asp-location="Footer">
+        $(".plus-button").on('click', function () {
+            $(".mega-menu-responsive > li > .sublist-wrap > ul").animate({
+                scrollTop: 65
+            }, 100);
+        })
+    </script>
+</body>
+</html>
+
+
+
+<script asp-location="Footer">
+    $(".plus-button").on('click', function () {
+        $(".mega-menu-responsive > li > .sublist-wrap > ul").animate({
+            scrollTop: 65
+        }, 100);
+    })
+</script>

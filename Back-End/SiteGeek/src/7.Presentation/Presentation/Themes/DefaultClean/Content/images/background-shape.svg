@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1059.953" height="1059.953" viewBox="0 0 1059.953 1059.953">
+  <defs>
+    <style>
+      .cls-1 {
+        opacity: 0.08;
+        fill: url(#linear-gradient);
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="0.5" x2="0.5" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#435fcb"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <rect id="Rectangle_94" data-name="Rectangle 94" class="cls-1" width="358" height="1141" rx="179" transform="translate(806.809) rotate(45)"/>
+</svg>

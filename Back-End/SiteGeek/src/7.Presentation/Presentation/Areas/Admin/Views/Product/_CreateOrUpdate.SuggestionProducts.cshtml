@@ -1,0 +1,82 @@
+﻿@model Presentation.Areas.Admin.Models.Catalog.ProductModel
+
+@if(Model.FestivalModel.Id > 0)
+{
+    <div class="card-body">
+        <div class="form-group row">
+                <div class="col-md-3">
+                    <div class="label-wrapper">
+                    <label class="col-form-label">
+                        @T("Admin.Catalong.SuggestionProducts.DeleteFestivalForProduct.Label")
+                    </label>
+                    </div>
+                </div>
+            <div class="col-md-3">
+                <button type="button" id="deleteFestivalButton" class="btn btn-danger">
+                    <i class="far fa-trash-alt"></i>
+                    @T("Admin.Catalog.SuggestionProducts.DeleteFestivalForProduct")
+                </button>
+            </div>
+        </div>
+    </div>
+    @await Html.PartialAsync("~/Areas/Admin/Views/Festival/_CreateOrUpdate.FestivalProducts.cshtml", Model.FestivalModel);
+}
+else if(Model.Id > 0)
+{
+<div class="card-body">
+    <button type="button" id="createFestivalButton" class="btn btn-primary">
+            @T("Admin.Catalog.SuggestionProducts.CreateFestivalForProduct")
+    </button>
+    </div>
+}
+else {
+    <div class="card-body">
+        @T("Admin.Catalog.Products.SuggestionProducts.SaveBeforeEdit")
+    </div>
+}
+
+<script>
+    $(document).ready(function () {
+        $("#createFestivalButton").click(function () {
+            var url = "@Url.Action("CreateFestivalForProduct", "Product")";
+            var token = $('input[name="__RequestVerificationToken"]').val();
+            $.ajax({
+                headers: { 'RequestVerificationToken': token },
+                cache: false,
+                data: {
+                    productId : @Model.Id
+                },
+                type: "POST",
+                url: url,
+                success: function () {
+                    location.reload();
+                },
+                error: function (error) {
+                    console.error("Error:", error);
+                }
+            });
+        });
+    });
+
+    $(document).ready(function () {
+        $("#deleteFestivalButton").click(function () {
+            var url = "@Url.Action("DeleteFestivalForProduct", "Product")";
+            var token = $('input[name="__RequestVerificationToken"]').val();
+            $.ajax({
+                headers: { 'RequestVerificationToken': token },
+                cache: false,
+                data: {
+                    productId : @Model.Id
+                    },
+                type: "POST",
+                url: url,
+                success: function () {
+                    location.reload();
+                },
+                error: function (error) {
+                    console.error("Error:", error);
+                }
+            });
+        });
+    });
+</script>

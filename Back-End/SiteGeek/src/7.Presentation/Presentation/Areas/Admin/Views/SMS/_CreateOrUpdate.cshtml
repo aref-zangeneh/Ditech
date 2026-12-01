@@ -1,0 +1,86 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Messages.SMSAccountModel
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSAccountDetailsTop, additionalData = Model })
+                <div class="card card-default">
+                    <div class="card-body">
+                        <div class="form-group row" id="OperatorName-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="OperatorName" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="OperatorName" asp-required="true" />
+                                <span asp-validation-for="OperatorName"></span>
+                            </div>
+                        </div>
+                        <div class="form-group row" id="SenderNumber-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="SenderNumber" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="SenderNumber" asp-required="true" />
+                                <span asp-validation-for="SenderNumber"></span>
+                            </div>
+                        </div>
+                        <div class="form-group row" id="Token-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="Token" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="Token" asp-required="true" />
+                                <span asp-validation-for="Token"></span>
+                            </div>
+                        </div>
+                        <div class="form-group row" id="IsDefault-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="IsDefault" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="IsDefaultSMSAccount" />
+                                <span asp-validation-for="IsDefaultSMSAccount"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @if (Model.Id > 0) {
+                    <div class="card card-default" id="test-sms-area">
+                        <div class="card-header">
+                            @T("Admin.Configuration.SMSAccounts.SendTestSMS")
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group row">
+                                <div class="col-md-3">
+                                    <sitegeek-label asp-for="SendTestSMSTo" />
+                                </div>
+                                <div class="col-md-9">
+                                    <div class="input-group">
+                                        <sitegeek-editor asp-for="SendTestSMSTo" />
+                                        <div class="input-group-append">
+                                            <button type="submit" name="sendtestsms" class="btn btn-info">
+                                                @T("Admin.Configuration.SMSAccounts.SendTestSMS.Button")
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <span asp-validation-for="SendTestSMSTo"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSAccountDetailsBottom, additionalData = Model })
+            </div>
+        </div>
+    </div>
+</section>

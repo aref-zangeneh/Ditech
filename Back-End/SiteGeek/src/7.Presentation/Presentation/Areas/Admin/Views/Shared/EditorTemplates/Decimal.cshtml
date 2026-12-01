@@ -1,0 +1,20 @@
+@model Decimal
+<input asp-for="@Model" asp-format="{0:F4}" />
+@{
+    var postfix = "";
+    if (ViewData.ContainsKey("postfix") && ViewData["postfix"] != null)
+    {
+        postfix = ViewData["postfix"].ToString();
+    }
+}
+<script>
+    $(document).ready(function () {
+    $("#@Html.IdForModel()").kendoNumericTextBox({
+        min: 0,
+        max: @Html.Raw(decimal.MaxValue),
+        decimals: 4,
+        restrictDecimals: true,
+        format: "#. @(postfix.Contains("IRR") ? T("Admin.ProductPrice.Postfix") : postfix)"
+        });
+    });
+</script>

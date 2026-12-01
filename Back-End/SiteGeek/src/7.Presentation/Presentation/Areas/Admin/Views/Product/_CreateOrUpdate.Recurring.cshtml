@@ -1,0 +1,63 @@
+﻿@using Application.Extensions
+@using Domain.Entities.Catalog.Enums
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Catalog.ProductModel
+
+<script>
+    $(document).ready(function() {
+        $("#@Html.IdFor(model => model.IsRecurring)").click(toggleRecurring);
+        toggleRecurring();
+    });
+
+    function toggleRecurring() {
+        if ($('#@Html.IdFor(model => model.IsRecurring)').is(':checked')) {
+            $('#pnlCycleLength').showElement();
+            $('#pnlCyclePeriod').showElement();
+            $('#pnlTotalCycles').showElement();
+        } else {
+            $('#pnlCycleLength').hideElement();
+            $('#pnlCyclePeriod').hideElement();
+            $('#pnlTotalCycles').hideElement();
+        }
+    }
+</script>
+<div class="card-body">
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="IsRecurring" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="IsRecurring" />
+            <span asp-validation-for="IsRecurring"></span>
+        </div>
+    </div>
+    <sitegeek-nested-setting asp-for="IsRecurring">
+        <div class="form-group row" id="pnlCycleLength">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="RecurringCycleLength" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="RecurringCycleLength" />
+                <span asp-validation-for="RecurringCycleLength"></span>
+            </div>
+        </div>
+        <div class="form-group row" id="pnlCyclePeriod">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="RecurringCyclePeriodId" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-select asp-for="RecurringCyclePeriodId" asp-items="@await (((RecurringProductCyclePeriod)Model.RecurringCyclePeriodId).ToSelectListAsync())" />
+                <span asp-validation-for="RecurringCyclePeriodId"></span>
+            </div>
+        </div>
+        <div class="form-group row" id="pnlTotalCycles">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="RecurringTotalCycles" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="RecurringTotalCycles" />
+                <span asp-validation-for="RecurringTotalCycles"></span>
+            </div>
+        </div>
+    </sitegeek-nested-setting>
+</div>

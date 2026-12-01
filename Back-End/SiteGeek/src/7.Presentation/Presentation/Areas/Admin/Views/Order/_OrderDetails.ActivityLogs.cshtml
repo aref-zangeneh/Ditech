@@ -1,0 +1,18 @@
+﻿@model Presentation.Areas.Admin.Models.Orders.OrderModel
+
+<div class="card-body">
+    @if (Model.Id > 0)
+    {
+        @await Component.InvokeAsync("EntityLogSection", new { entityName = "Order", entityValue = Model.Id })
+
+    }
+    else
+    {
+        <div class="card card-default">
+            <div class="card-body">
+                @T("Admin.Order.ActivityLogs")
+            </div>
+        </div>
+    }
+</div>
+

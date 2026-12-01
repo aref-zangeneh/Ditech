@@ -1,0 +1,98 @@
+﻿@model AddAttributeGroupToCategorySearchModel
+
+@{
+    Layout = "_AdminPopupLayout";
+
+    //page title
+    ViewBag.PageTitle = T("Admin.Catalog.Categories.Products.AddNew").Text;
+}
+
+@if (ViewBag.RefreshPage == true) {
+    <script>
+        try {window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();}
+        catch (e){}
+        window.close();
+    </script>
+} else {
+    <form asp-controller="Category" asp-action="AttributeGroupAddPopup"
+          asp-route-categoryId="@Context.Request.Query["categoryId"]"
+          asp-route-btnId="@Context.Request.Query["btnId"]"
+          asp-route-formId="@Context.Request.Query["formId"]">
+        <div class="content-header clearfix">
+            <h1 class="float-left">
+                @T("Admin.Catalog.Categories.AttributeGroup.AddNew")
+            </h1>
+            <div class="float-right">
+                &nbsp;
+            </div>
+        </div>
+        <section class="content">
+            <div class="container-fluid">
+                <div class="form-horizontal">
+                    <div class="cards-group">
+                        <div class="card card-default card-search card-popup">
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-sm-6">
+                                        <div class="form-group row">
+                                            <div class="col-sm-5">
+                                                <sitegeek-label asp-for="SearchAttributeGroupName" />
+                                            </div>
+                                            <div class="col-sm-7">
+                                                <sitegeek-editor asp-for="SearchAttributeGroupName" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="row">
+                                    <div class="col-sm-12">
+                                        <button type="button" id="search-attributeGroup" class="btn btn-primary btn-search">
+                                            <i class="fas fa-search"></i>
+                                            @T("Admin.Common.Search")
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card card-default">
+                            <div class="card-body">
+                                @await Html.PartialAsync("Table", new DataTablesModel {
+                                Name = "SpecificationAttributeGroup-grid",
+                                UrlRead = new DataUrl("AttributeGroupAddPopupList", "Category", null),
+                                SearchButtonId = "search-attributeGroup",
+                                Length = Model.PageSize,
+                                LengthMenu = Model.AvailablePageSizes,
+                                Filters = new List<FilterParameter>
+                                {
+                                new FilterParameter(nameof(Model.SearchAttributeGroupName)),
+                                },
+                                ColumnCollection = new List<ColumnProperty>
+                                {
+                                new ColumnProperty(nameof(ProductModel.Id))
+                                {
+                                IsMasterCheckBox = true,
+                                Render = new RenderCheckBox(nameof(AddAttributeGroupToCategoryModel.SelectedAttributeCategoryIds)),
+                                ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                                Width = "50"
+                                },
+                                new ColumnProperty(nameof(ProductModel.Name))
+                                {
+                                Title = T("Admin.Catalog.AttributeGroup.Fields.Name").Text
+                                }
+                                }
+                                })
+                            </div>
+                            <div class="card-footer">
+                                <button type="submit" name="save" class="btn btn-primary">
+                                    <i class="far fa-save"></i>
+                                    @T("Admin.Common.Save")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </form>
+}

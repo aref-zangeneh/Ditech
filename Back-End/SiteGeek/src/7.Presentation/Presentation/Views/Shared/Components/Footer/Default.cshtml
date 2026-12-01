@@ -1,0 +1,354 @@
+﻿@model FooterModel
+
+@using Domain
+@using Domain.Entities.Tax
+
+@inject IWorkContext workContext
+@{
+    var grid = Context.Request.Path == "/";
+}
+
+@await Html.PartialAsync("_Usp")
+
+
+<div class="container feature-brand-recently">
+    <div class="row">
+        <div class="feature-box col-md-6 col-sm-12">
+            <div class="feature-title">
+                <div>
+                    <h5>@T("footer.select.latest")</h5>
+                    <p>@T("footer.new.products")</p>
+                </div>
+                @*      <span>@T("footer.more")</span>*@
+
+            </div>
+            <div class="feature-product">
+                @await Component.InvokeAsync("HomepageLastProducts", new { productCount = 6, productThumbPictureSize = 130 })
+            </div>
+        </div>
+        <div class="brand-recently col-md-6 col-sm-12">
+            @await Component.InvokeAsync("HomePageManufacturer", new { productThumbPictureSize = 250, grid = grid })
+            <div class="recently-box">
+                <div class="recently-title">
+                    <div>
+                        <h5>@T("footer.recently.seen")</h5>
+                        <p>@T("footer.recently.seen.products")</p>
+                    </div>
+                </div>
+                <div class="recently-products">
+                    @await Component.InvokeAsync("RecentlyViewedProductsBlock", new { productThumbPictureSize = 100, preparePriceMode = false })
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<div class="footer-background">
+
+<div class="footer-up">
+
+    @*<div class="bird"></div>*@
+    <div class="container">
+        <div class="social-box--mobilesize">
+            <span>
+                @T("header.phonenumber")
+                <i class="ion-android-call"></i>
+            </span>
+            <div class="social-media">
+                <a href="https://www.instagram.com/fares.bazar" target="_blank">
+                    <img src="../../../Themes/DefaultClean/Content/images/instagram-hover.svg" />
+                </a>
+                <a href="https://www.aparat.com/Faresbazar" target="_blank">
+                    <img src="../../../Themes/DefaultClean/Content/images/aparat.svg" />
+                </a>
+                <a href="https://t.me/faresbazar" target="_blank">
+                    <img src="../../../Themes/DefaultClean/Content/images/telegram-share.svg" />
+                </a>
+                <a href="https://www.youtube.com/channel/UCsEWreE8nvX5U58KUQf7NFA" target="_blank">
+                    <img src="../../../Themes/DefaultClean/Content/images/youtube-icon.svg" />
+                </a>
+            </div>
+        </div>
+        <div class="row footer-info-box">
+            <div class="col-md-4 col-sm-12">
+                @await Component.InvokeAsync("TopicBlock", new { systemName = "FooterCondition" })
+            </div>
+            <div class="footer-call-information col-md-4 col-sm-4">
+                <h5>
+                    @T("footer.phone.info")
+                </h5>
+                <div class="info-details">
+                    <div>
+                        <span>
+                            @T("footer.sales.support")
+                        </span>
+                        <span>
+                            @T("footer.sales.num1")
+                        </span>
+                    </div>
+                    <div>
+                        <span>
+                            @T("Response.Time.Text")
+                        </span>
+                        <span>
+                            @T("Response.Time")
+                        </span>
+                    </div>
+                </div>
+                <p class="address">
+                    @T("footer.address")
+                </p>
+                <p class="address">
+                    @T("footer.address.store1")
+                </p>
+                <p class="address">
+                    @T("footer.address.store2")
+                </p>
+                <p class="address">
+                    @T("footer.address.store3")
+                </p>
+            </div>
+            <div class="footer-trust-symbol col-md-4 col-sm-8">
+                <div class="footer-info-link">
+
+                </div>
+                @await Component.InvokeAsync("HeaderTopicLinks")
+            <div class="trust-symbol">
+                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=92886&amp;Code=BsZTAxldpWJMquXEoXWo"><img referrerpolicy="origin" src="../../../Themes/DefaultClean/Content/images/eNamad.png" alt="" style="cursor:pointer" id="BsZTAxldpWJMquXEoXWo"></a>
+                <img referrerpolicy='origin' id='nbqejzpefukzsizpesgtwlao' style='cursor:pointer' onclick='window.open("https://logo.samandehi.ir/Verify.aspx?id=276904&p=uiwkjyoegvkapfvlobpdaods", "Popup","toolbar=no, scrollbars=no, location=no, statusbar=no, menubar=no, resizable=0, width=450, height=630, top=30")' alt='logo-samandehi' src="../../../Themes/DefaultClean/Content/images/samandehi.png" />
+                <img src="../../../Themes/DefaultClean/Content/images/businessAssociation.png" alt="" onclick="window.open('https://ecunion.ir/verify/faresbazar.com?token=4011971627ba9a50ae42', 'Popup','toolbar=no, location=no, statusbar=no, menubar=no, scrollbars=1, resizable=0, width=580, height=600, top=30')" style="cursor:pointer; width: 96px;height: 144px;">
+                     @* <img src="../../../Themes/DefaultClean/Content/images/businessAssociation.png" alt="" onclick="openBusinessAssociation()">*@
+                     @*<img src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQwIiBoZWlnaHQ9IjM2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KCTxwYXRoIGQ9Im0xMjAgMjQzbDk0LTU0IDAtMTA5IC05NCA1NCAwIDEwOSAwIDB6IiBmaWxsPSIjODA4Mjg1Ii8+Cgk8cGF0aCBkPSJtMTIwIDI1NGwtMTAzLTYwIDAtMTE5IDEwMy02MCAxMDMgNjAgMCAxMTkgLTEwMyA2MHoiIHN0eWxlPSJmaWxsOm5vbmU7c3Ryb2tlLWxpbmVqb2luOnJvdW5kO3N0cm9rZS13aWR0aDo1O3N0cm9rZTojMDBhZWVmIi8+Cgk8cGF0aCBkPSJtMjE0IDgwbC05NC01NCAtOTQgNTQgOTQgNTQgOTQtNTR6IiBmaWxsPSIjMDBhZWVmIi8+Cgk8cGF0aCBkPSJtMjYgODBsMCAxMDkgOTQgNTQgMC0xMDkgLTk0LTU0IDAgMHoiIGZpbGw9IiM1ODU5NWIiLz4KCTxwYXRoIGQ9Im0xMjAgMTU3bDQ3LTI3IDAtMjMgLTQ3LTI3IC00NyAyNyAwIDU0IDQ3IDI3IDQ3LTI3IiBzdHlsZT0iZmlsbDpub25lO3N0cm9rZS1saW5lY2FwOnJvdW5kO3N0cm9rZS1saW5lam9pbjpyb3VuZDtzdHJva2Utd2lkdGg6MTU7c3Ryb2tlOiNmZmYiLz4KCTx0ZXh0IHg9IjE1IiB5PSIzMDAiIGZvbnQtc2l6ZT0iMjVweCIgZm9udC1mYW1pbHk9IidCIFlla2FuJyIgc3R5bGU9ImZpbGw6IzI5Mjk1Mjtmb250LXdlaWdodDpib2xkIj7Yudi22Ygg2KfYqtit2KfYr9uM2Ycg2qnYtNmI2LHbjDwvdGV4dD4KCTx0ZXh0IHg9IjgiIHk9IjM0MyIgZm9udC1zaXplPSIyNXB4IiBmb250LWZhbWlseT0iJ0IgWWVrYW4nIiBzdHlsZT0iZmlsbDojMjkyOTUyO2ZvbnQtd2VpZ2h0OmJvbGQiPtqp2LPYqCDZiCDaqdin2LHZh9in24wg2YXYrNin2LLbjDwvdGV4dD4KPC9zdmc+ " alt="" onclick="window.open('https://ecunion.ir/verify/tikakala.com?token=456846660967de39dbdf', 'Popup','toolbar=no, location=no, statusbar=no, menubar=no, scrollbars=1, resizable=0, width=580, height=600, top=30')" style="cursor:pointer; width: 96px;height: 144px;">*@
+                     @*<a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=124695&amp;Code=R5dnPaj6KNnH4OALBazx">
+            <img referrerpolicy="origin" src="../../../Themes/DefaultClean/Content/images/eNamad.png" alt="" style="cursor:pointer" id="R5dnPaj6KNnH4OALBazx">
+        </a>*@
+                     @*<a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=124695&amp;Code=R5dnPaj6KNnH4OALBazx"><img referrerpolicy="origin" src="https://Trustseal.eNamad.ir/logo.aspx?id=124695&amp;Code=R5dnPaj6KNnH4OALBazx" alt="" style="cursor:pointer" id="R5dnPaj6KNnH4OALBazx"></a>
+                <img referrerpolicy="origin" id='nbqejxlznbqeoeuknbqewlao' style='cursor:pointer' onclick='window.open("https://logo.samandehi.ir/Verify.aspx?id=212824&p=uiwkrfthuiwkmcsiuiwkaods", "Popup","toolbar=no, scrollbars=no, location=no, statusbar=no, menubar=no, resizable=0, width=450, height=630, top=30")' alt='logo-samandehi' src='../../../../Themes/DefaultClean/Content/images/samandehi.png' />*@
+
+            </div>
+            </div>
+
+        </div>
+
+    </div>
+</div>
+
+<div class="footer-down">
+    <div class="container">
+        <div class="row mt-4">
+            <div class="logo-side col-md-6 col-sm-12">
+                <div class="footer-logo">
+                    @await Component.InvokeAsync("Logo")
+                </div>
+                <div class="footer-rule">
+                    <span> @T("footer.brandrule")</span>
+                    <span class="font-color-red"> @T("footer.brandinfo")</span>
+                </div>
+            </div>
+            <div class="social-box footer-social-box col-md-6 col-sm-12">
+                @*<ul class="d-flex justify-content-lg-start">
+                    <li class="call-title">
+                        @T("footer.phonenumber.title")
+                    </li>
+                    <li>
+                        <a href="tel:@T("footer.phonenumber")">@T("footer.phonenumber")</a>
+                    </li>
+                    <li>
+                        <img src="../../../Themes/DefaultClean/Content/images/Iconly-Bold-Calling.svg" alt="Alternate Text" />
+                    </li>
+                </ul>*@
+                <div class="social-media p-4">
+                    <a href="https://www.instagram.com/fares.bazar" target="_blank">
+                        <img src="../../../Themes/DefaultClean/Content/images/instagram-hover.svg" />
+                    </a>
+                    <a href="https://www.aparat.com/Faresbazar" target="_blank">
+                        <img src="../../../Themes/DefaultClean/Content/images/aparat.svg" />
+                    </a>
+                    <a href="https://t.me/faresbazar" target="_blank">
+                        <img src="../../../Themes/DefaultClean/Content/images/telegram-share.svg" />
+                    </a>
+                    <a href="https://www.youtube.com/channel/UCsEWreE8nvX5U58KUQf7NFA" target="_blank">
+                        <img src="../../../Themes/DefaultClean/Content/images/youtube-icon.svg" />
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+</div>
+
+@*<div class="footer-upper">
+    <div class="footer-block information">
+        <div class="title">
+            <strong>@T("Footer.Information")</strong>
+        </div>
+        <ul class="list">
+            @if (Model.SitemapEnabled && Model.DisplaySitemapFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("Sitemap")">@T("Sitemap")</a></li>
+            }
+            @foreach (var topic in Model.Topics.Where(x => x.IncludeInFooterColumn1).ToList())
+            {
+                <li><a href="@Url.RouteUrl("Topic", new { SeName = topic.SeName })">@topic.Name</a></li>
+            }
+            @if (Model.DisplayContactUsFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("ContactUs")">@T("ContactUs")</a></li>
+            }
+        </ul>
+    </div>*@
+
+@*<div class="footer-block customer-service">
+        <div class="title">
+            <strong>@T("Footer.CustomerService")</strong>
+        </div>
+        <ul class="list">
+            @if (Model.SearchEnabled && Model.DisplayProductSearchFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("ProductSearch")">@T("Search")</a> </li>
+            }
+            @if (Model.NewsEnabled && Model.DisplayNewsFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("NewsArchive")">@T("News")</a></li>
+            }
+            @if (Model.BlogEnabled && Model.DisplayBlogFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("Blog")">@T("Blog")</a></li>
+            }
+            @if (Model.ForumEnabled && Model.DisplayForumsFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("Boards")">@T("Forum.Forums")</a></li>
+            }
+            @if (Model.RecentlyViewedProductsEnabled && Model.DisplayRecentlyViewedProductsFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("RecentlyViewedProducts")">@T("Products.RecentlyViewedProducts")</a></li>
+            }
+            @if (Model.CompareProductsEnabled && Model.DisplayCompareProductsFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("CompareProducts")">@T("Products.Compare.List")</a></li>
+            }
+            @if (Model.NewProductsEnabled && Model.DisplayNewProductsFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("NewProducts")">@T("Products.NewProducts")</a></li>
+            }
+            @foreach (var topic in Model.Topics.Where(x => x.IncludeInFooterColumn2).ToList())
+            {
+                <li><a href="@Url.RouteUrl("Topic", new {SeName = topic.SeName})">@topic.Name</a></li>
+            }
+            @if (Model.AllowCustomersToCheckGiftCardBalance)
+            {
+                <li><a href="@Url.RouteUrl("CheckGiftCardBalance")">@T("CheckGiftCardBalance")</a></li>
+            }
+        </ul>
+    </div>
+    <div class="footer-block my-account">
+        <div class="title">
+            <strong>@T("Footer.MyAccount")</strong>
+        </div>
+        <ul class="list">
+            @if (Model.DisplayCustomerInfoFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("CustomerInfo")">@T("Account.MyAccount")</a></li>
+            }
+            @if (Model.DisplayCustomerOrdersFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("CustomerOrders")">@T("Account.CustomerOrders")</a></li>
+            }
+            @if (Model.DisplayCustomerAddressesFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("CustomerAddresses")">@T("Account.CustomerAddresses")</a></li>
+            }
+            @if (Model.ShoppingCartEnabled && Model.DisplayShoppingCartFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("ShoppingCart")">@T("ShoppingCart")</a></li>
+            }
+            @if (Model.WishlistEnabled && Model.DisplayWishlistFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("Wishlist")">@T("Wishlist")</a></li>
+            }
+            @if (Model.AllowCustomersToApplyForVendorAccount && Model.DisplayApplyVendorAccountFooterItem)
+            {
+                <li><a href="@Url.RouteUrl("ApplyVendorAccount")">@T("Vendors.ApplyAccount")</a></li>
+            }
+            @foreach (var topic in Model.Topics.Where(x => x.IncludeInFooterColumn3).ToList())
+            {
+                <li><a href="@Url.RouteUrl("Topic", new {SeName = topic.SeName})">@topic.Name</a></li>
+            }
+        </ul>
+    </div>*@
+@*<div class="footer-block follow-us">
+            <div class="social">
+                <div class="title">
+                    <strong>@T("Footer.FollowUs")</strong>
+                </div>
+                @await Component.InvokeAsync("SocialButtons")
+            </div>
+            @await Component.InvokeAsync("NewsletterBox")
+        </div>
+    </div>
+    <div class="footer-lower">
+        <div class="footer-info">
+            <span class="footer-disclaimer">@T("Content.CopyrightNotice", DateTime.Now.Year, Model.StoreName)</span>
+            @if (Model.DisplayTaxShippingInfoFooter)
+            {
+                var inclTax = await workContext.GetTaxDisplayTypeAsync() == TaxDisplayType.IncludingTax;
+                <span class="footer-tax-shipping">
+                    @T(inclTax ? "Footer.TaxShipping.InclTax" : "Footer.TaxShipping.ExclTax", Url.RouteUrl("Topic", new { SeName = await Html.GetTopicSeNameAsync("shippinginfo") }))
+                </span>
+            }
+        </div>
+        @if (!Model.HidePoweredBySiteGeek)
+        {
+            <div class="footer-powered-by">
+                Would you like to remove the "Powered by sitegeek" link in the bottom of the footer?
+                    Please find more info at https://www.sitegeek.com/sitegeek-copyright-removal-key
+                Powered by <a href="@(OfficialSite.Main)">sitegeek</a>
+            </div>
+        }
+        @await Component.InvokeAsync("StoreThemeSelector")
+    </div>
+    @await Component.InvokeAsync("TopicBlock", new { systemName = "AboutUs" })
+
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.Footer })*@
+
+<script asp-location="Footer">
+    $(document).ready(function () {
+        $('.footer-block .title').on('click', function () {
+            var e = window, a = 'inner';
+            if (!('innerWidth' in window)) {
+                a = 'client';
+                e = document.documentElement || document.body;
+            }
+            var result = { width: e[a + 'Width'], height: e[a + 'Height'] };
+            if (result.width < 769) {
+                $(this).siblings('.list').slideToggle('slow');
+            }
+        });
+    });
+</script>
+<script asp-location="Footer">
+    $(document).ready(function () {
+        $('.block .title').on('click', function () {
+            var e = window, a = 'inner';
+            if (!('innerWidth' in window)) {
+                a = 'client';
+                e = document.documentElement || document.body;
+            }
+            var result = { width: e[a + 'Width'], height: e[a + 'Height'] };
+            if (result.width < 1001) {
+                $(this).siblings('.listbox').slideToggle('slow');
+            }
+        });
+    });
+</script>
+
+<script asp-location="Footer">
+    function openBusinessAssociation() {
+        return window.open("https://ecunion.ir/verify/tikakala.com?token=456846660967de39dbdf", "Popup", "toolbar=no, location=no, statusbar=no, menubar=no, scrollbars=1, resizable=0, width=580, height=600, top=30")
+    }
+</script>
+
+

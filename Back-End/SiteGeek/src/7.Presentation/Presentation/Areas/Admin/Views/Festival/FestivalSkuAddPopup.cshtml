@@ -1,0 +1,21 @@
+﻿@model Presentation.Areas.Admin.Models.Festivals.AddFestivalProductSearchModel
+
+@{
+    Layout = "_AdminPopupLayout";
+
+    //page title
+    ViewBag.PageTitle = T("Admin.FestivalSkus.AddNew").Text;
+}
+
+@if (ViewBag.RefreshPage == true)
+{
+    <script>
+        try {window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();}
+        catch (e){}
+        window.close();
+    </script>
+}
+else
+{
+    @await Html.PartialAsync("_AddSkuToFestival", Model)
+}

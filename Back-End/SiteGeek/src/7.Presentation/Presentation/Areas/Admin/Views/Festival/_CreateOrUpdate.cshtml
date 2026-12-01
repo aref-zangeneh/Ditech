@@ -1,0 +1,34 @@
+﻿@model Presentation.Areas.Admin.Models.Festivals.FestivalModel
+@{
+    var showTour = ViewBag.ShowTour ?? false;
+
+    const string hideInfoBlockAttributeName = "ProductPage.HideInfoBlock";
+    var hideInfoBlock = showTour ? false : await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideInfoBlockAttributeName);
+
+    const string hideFestivalProductsBlockAttributeName = "ProductPage.HideFestivalProductsBlock";
+    var hideFestivalProductsBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideFestivalProductsBlockAttributeName, defaultValue: true);
+
+    const string hideSeoBlockAttributeName = "FestivalPage.HideSeoBlock";
+    var hideSeoBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideSeoBlockAttributeName, defaultValue: true);
+}
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <sitegeek-cards id="product-cards">
+                <sitegeek-card asp-name="product-info" asp-icon="fas fa-info" asp-title="@T("Admin.Catalog.Festival.Info")" asp-hide-block-attribute-name="@hideInfoBlockAttributeName" asp-hide="@hideInfoBlock" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.Info", Model)</sitegeek-card>
+                <sitegeek-card asp-name="category-seo" asp-icon="fas fa-search-plus" asp-title="@T("Admin.Common.SEO")" asp-hide-block-attribute-name="@hideSeoBlockAttributeName" asp-hide="@hideSeoBlock" asp-advanced="true">@await Html.PartialAsync("_CreateOrUpdate.Seo", Model)</sitegeek-card>
+
+
+                <sitegeek-tabs id="ProductFestival-List" asp-tab-name-to-select="tab-products" asp-render-selected-tab-input="false">
+                    <sitegeek-tab asp-name="tab-products" asp-title="@T("admin.products.festivalproducts")" asp-default="true">@await Html.PartialAsync("_CreateOrUpdate.FestivalProducts", Model)</sitegeek-tab>
+                </sitegeek-tabs>
+
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductDetailsBlock, additionalData = Model })
+            </sitegeek-cards>
+        </div>
+    </div>
+</section>

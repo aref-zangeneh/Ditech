@@ -1,0 +1,100 @@
+﻿@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Customers
+@model Presentation.Areas.Admin.Models.Customers.CustomerModel
+
+<div class="card-body">
+    @await Html.PartialAsync("Table", new DataTablesModel
+{
+    Name = "customernotes-grid",
+    UrlRead = new DataUrl("CustomerNotesSelect", "Customer", new RouteValueDictionary { [nameof(Model.CustomerNoteSearchModel.CustomerId)] = Model.Id }),
+    UrlDelete = new DataUrl("CustomerNoteDelete", "Customer", new RouteValueDictionary { [nameof(Model.CustomerNoteSearchModel.CustomerId)] = Model.Id }),
+    Length = Model.CustomerNoteSearchModel.PageSize,
+    LengthMenu = Model.CustomerNoteSearchModel.AvailablePageSizes,
+    ColumnCollection = new List<ColumnProperty>
+    {
+    new ColumnProperty(nameof(CustomerNoteModel.CreatedOn))
+    {
+    Title = T("Admin.Customers.CustomerNotes.Fields.CreatedOn").Text,
+    Width = "200",
+    Render = new RenderDate()
+    },
+    new ColumnProperty(nameof(CustomerNoteModel.Note))
+    {
+    Title = T("Admin.Customers.CustomerNotes.Fields.Note").Text,
+    Encode = false
+    },
+    new ColumnProperty(nameof(CustomerNoteModel.WarehouseName))
+    {
+    Title = T("Admin.Customers.CustomerNotes.Fields.WarehouseName").Text,
+    Encode = false
+    },
+    new ColumnProperty(nameof(CustomerNoteModel.IssuerName))
+    {
+    Title = T("Admin.Customers.CustomerNotes.Fields.IssuerName").Text,
+    Encode = false
+    },
+    }
+})
+
+    <div class="card card-default">
+        <div class="card-header">
+            @T("Admin.Customers.CustomerNotes.AddTitle")
+        </div>
+
+        <div class="card-body">
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="AddCustomerNoteMessage" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-textarea asp-for="AddCustomerNoteMessage" />
+                    <span asp-validation-for="AddCustomerNoteMessage"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-9 offset-md-3">
+                    <button type="button" id="addCustomerNote" class="btn btn-primary">@T("Admin.Customers.CustomerNotes.AddButton")</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    $(document).ready(function () {
+        $('#addCustomerNote').click(function () {
+            var customerNoteMessage = $("#@Html.IdFor(model => model.AddCustomerNoteMessage)").val();
+
+            $('#addOrderNote').attr('disabled', true);
+
+            var postData = {
+                customerId: '@Model.Id',
+                note: customerNoteMessage,
+                warehouseId: 1
+            };
+            addAntiForgeryToken(postData);
+
+            $.ajax({
+                cache: false,
+                type: "POST",
+                url: "@(Url.Action("CustomerNoteAdd", "Customer"))",
+                data: postData,
+                success: function (data, textStatus, jqXHR) {
+                    if (data.Result) {
+                        //reload grid
+                        updateTable('#customernotes-grid');
+                    } else {
+                        //display errors if returned
+                        display_sitegeek_error(data);
+                    }
+                },
+                complete: function (jqXHR, textStatus) {
+                    $('#addCustomerNote').attr('disabled', false);
+                }
+            });
+        });
+    });
+</script>

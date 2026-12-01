@@ -1,0 +1,19 @@
+﻿using Domain.Primitives;
+
+namespace Domain.Entities.Vendors;
+
+/// <summary>
+/// Represents a vendor note
+/// </summary>
+public partial class VendorNote : BaseEntity
+{
+    /// <summary>
+    /// Gets or sets the vendor identifier
+    /// </summary>
+    public int VendorId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the note
+    /// </summary>
+    public string Note { get; set; } = string.Empty;
+}

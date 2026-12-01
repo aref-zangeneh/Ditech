@@ -1,0 +1,26 @@
+﻿@using Application.Helpers
+@using Domain
+@using Application.Helpers
+@using Framework.UI
+@using SharedKernel.Settings.Catalog
+@inject IWorkContext workContext
+@inject IThemeContext themeContext
+@inject CatalogSettings catalogSettings
+@inject IUserAgentHelper userAgentHelper
+@{
+    Layout = "";
+    var themeName = await themeContext.GetWorkingThemeNameAsync();
+    var supportRtl = await Html.ShouldUseRtlThemeAsync();
+
+    //add main CSS file
+    Html.AppendCssFileParts($"~/Themes/{themeName}/Content/css/styles{(supportRtl ? ".rtl" : "")}.css");
+
+    //add swiper css file
+    if (catalogSettings.DisplayAllPicturesOnCatalogPages)
+    {
+        Html.AppendCssFileParts("~/lib_npm/swiper/swiper-bundle.min.css");
+    }
+
+    //add jQuery UI css file
+    Html.AppendCssFileParts("~/lib_npm/jquery-ui-dist/jquery-ui.min.css");
+}

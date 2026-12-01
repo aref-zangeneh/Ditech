@@ -1,0 +1,51 @@
+@using Framework.Models.DataTables
+@using Presentation.Areas.Admin.Models.Payments
+@model Presentation.Areas.Admin.Models.Orders.OrderModel
+
+<div class="card-body">
+    @await Html.PartialAsync("Table", new DataTablesModel
+    {
+        Name = "paymentTransaction-grid",
+        UrlRead = new DataUrl("PaymentTransaction", "Order", new RouteValueDictionary { [nameof(Model.OrderNoteSearchModel.OrderId)] = Model.OrderNoteSearchModel.OrderId }),
+        Length = Model.OrderNoteSearchModel.PageSize,
+        LengthMenu = Model.OrderNoteSearchModel.AvailablePageSizes,
+        ColumnCollection = new List<ColumnProperty>
+        {
+            new ColumnProperty(nameof(PaymentTransactionModel.PaymentGateway))
+            {
+                Title = T("Admin.Orders.PaymentTransactionModel.Fields.PaymentGateway").Text,
+            },
+            new ColumnProperty(nameof(PaymentTransactionModel.TrackingNumber))
+            {
+                Title = T("Admin.Orders.PaymentTransactionModel.Fields.TrackingNumber").Text,
+                Width = "150",
+                ClassName =  SiteGeekColumnClassDefaults.CenterAll
+            },
+            new ColumnProperty(nameof(PaymentTransactionModel.CreateDate))
+            {
+                Title = T("Admin.Orders.PaymentTransactionModel.Fields.CreateDate").Text,
+                Width = "150",
+                ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                Render = new RenderDate()
+            },
+            new ColumnProperty(nameof(PaymentTransactionModel.Amount))
+            {
+                Title = T("Admin.Orders.PaymentTransactionModel.Fields.Amount").Text,
+                Width = "150",
+                ClassName =  SiteGeekColumnClassDefaults.CenterAll
+            },
+            new ColumnProperty(nameof(PaymentTransactionModel.TransactionInformation))
+            {
+                Title = T("Admin.Orders.PaymentTransactionModel.Fields.TransactionInformation").Text,
+                Width = "150",
+                ClassName =  SiteGeekColumnClassDefaults.CenterAll
+            },
+            new ColumnProperty(nameof(PaymentTransactionModel.ResCode))
+            {
+                Title = T("Admin.Orders.PaymentTransactionModel.Fields.ResCode").Text,
+                Width = "150",
+                ClassName =  SiteGeekColumnClassDefaults.CenterAll
+            },
+        }
+    })
+</div>

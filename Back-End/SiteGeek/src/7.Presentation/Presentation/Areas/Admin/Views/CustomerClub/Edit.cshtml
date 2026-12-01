@@ -1,0 +1,111 @@
+@using System.Linq
+@using Framework.TagHelpers.Admin
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using SharedKernel.Settings.Common
+@model Presentation.Areas.Admin.Models.CustomerClub.CustomerClubModel
+
+@inject AdminAreaSettings adminAreaSettings
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Customers.Customers.CustomerClubEdit").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("Customers list");
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @T("Admin.Customers.CustomerClub.EditCustomerDetails") - @Model.Customer.FullName
+        <small>
+            <i class="fas fa-arrow-circle-left"></i>
+            <a asp-action="List">@T("Admin.Customers.CustomerClub.BackToList")</a>
+        </small>
+    </h1>
+</div>
+<div class="card-body">
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="Customer" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.Customer.FullName</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="PhoneNumber" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.PhoneNumber</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="Customer.Point" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.Customer.Point</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="Customer.State" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.Customer.State</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="DiscountValue" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.DiscountValue</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="OrderTotal" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.OrderTotal.ToString("#,##")</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="DiscountValue" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.DiscountValue</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="TotalItems" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.TotalItems</strong>
+		</div>
+	</div>
+	<div class="form-group row">
+		<div class="col-md-3">
+			<sitegeek-label asp-for="Warehouse" />
+		</div>
+		<div class="col-md-9">
+			<strong>@Model.Warehouse.Name</strong>
+		</div>
+	</div>
+	@foreach (var item in Model.Items)
+	{
+		<div class="form-group row">
+			<div class="col-md-3">
+				<sitegeek-label asp-for="Items.FirstOrDefault().ProductName" />
+			</div>
+			<div class="col-md-9">
+				<a href="/Admin/Product/Edit/@item.ProductId">@item.ProductName | @item.CustomCode <label>@item.Quantity</label></a>
+			</div>
+		</div>
+	}
+</div>
+

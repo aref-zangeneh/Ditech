@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="FluentMigrator" Version="7.1.0" />
+		<PackageReference Include="FluentMigrator.Runner" Version="7.1.0" />
+		<PackageReference Include="Microsoft.Data.SqlClient" Version="6.0.2" />
+		<PackageReference Include="MySqlConnector" Version="2.4.0" />
+		<PackageReference Include="Npgsql" Version="9.0.3" />
+		<PackageReference Include="System.Configuration.ConfigurationManager" Version="9.0.5" />
+		<PackageReference Include="System.Net.NameResolution" Version="4.3.0" />
+		<PackageReference Include="System.Linq.Dynamic.Core" Version="1.6.5" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <ProjectReference Include="..\..\0.SharedKernel\SharedKernel\SharedKernel.csproj" />
+	  <ProjectReference Include="..\..\1.Domain\Domain\Domain.csproj" />
+	  <ProjectReference Include="..\..\2.Application\Application\Application.csproj" />
+	  <ProjectReference Include="..\..\4.Infrastructure\Infrastructure\Infrastructure.csproj" />
+	</ItemGroup>
+
+</Project>

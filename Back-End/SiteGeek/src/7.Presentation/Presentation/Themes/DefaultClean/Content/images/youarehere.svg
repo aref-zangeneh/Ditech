@@ -1,0 +1,22 @@
+<svg id="Group_950" data-name="Group 950" xmlns="http://www.w3.org/2000/svg" width="93.334" height="23.333" viewBox="0 0 93.334 23.333">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #1dc767;
+      }
+
+      .cls-2 {
+        fill: #fff;
+        font-size: 14px;
+        font-family: YekanBakh-Medium, Yekan Bakh;
+        font-weight: 500;
+      }
+    </style>
+  </defs>
+  <g id="Arrow_-_Down_Square" data-name="Arrow - Down Square">
+    <g id="Group_949" data-name="Group 949">
+      <path id="Arrow_-_Down_Square-2" data-name="Arrow - Down Square" class="cls-1" d="M86.719,23.333H6.6c-3.95,0-6.6-2.776-6.6-6.907V6.895C0,2.771,2.654,0,6.6,0H86.719c3.957,0,6.615,2.771,6.615,6.895v9.532C93.334,20.558,90.675,23.333,86.719,23.333ZM77.292,11.165a.92.92,0,0,0-.618.256.875.875,0,0,0,0,1.237l4.375,4.4a.9.9,0,0,0,1.237,0l4.375-4.4a.875.875,0,0,0,0-1.237.894.894,0,0,0-1.248,0l-2.87,2.893V6.907a.876.876,0,0,0-.875-.875.865.865,0,0,0-.875.875v7.409L77.91,11.422A.893.893,0,0,0,77.292,11.165Z"/>
+    </g>
+  </g>
+  <text id="اینجا_هستید" data-name="اینجا هستید" class="cls-2" transform="translate(38.17 14.667)"><tspan x="-31.535" y="0">اینجا هستید</tspan></text>
+</svg>

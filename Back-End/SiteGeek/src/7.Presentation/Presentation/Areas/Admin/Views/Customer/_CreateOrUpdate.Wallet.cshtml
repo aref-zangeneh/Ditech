@@ -1,0 +1,115 @@
+﻿@model Presentation.Areas.Admin.Models.Customers.CustomerModel
+@using Application.Stores
+@using Framework.Models.DataTables
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Customers
+@inject IStoreService storeService
+<div class="card-body">
+    @await Html.PartialAsync("Table", new DataTablesModel
+    {
+        Name = "customer-wallethistory-grid",
+        UrlRead = new DataUrl("WalletHistorySelect", "Customer", new RouteValueDictionary { [nameof(Model.CustomerRewardPointsSearchModel.CustomerId)] = Model.CustomerRewardPointsSearchModel.CustomerId }),
+		Length = 100,
+		ServerSide = true,
+        ColumnCollection = new List<ColumnProperty>
+        {
+            new ColumnProperty(nameof(CustomerWalletHistoryModel.Amount))
+            {
+                Title = T("Admin.Customers.Customers.RewardPoints.Fields.Amount").Text
+            },
+            new ColumnProperty(nameof(CustomerWalletHistoryModel.Balance))
+            {
+                Title = T("Admin.Customers.Customers.RewardPoints.Fields.Balance").Text
+            },
+            new ColumnProperty(nameof(CustomerWalletHistoryModel.PaymentRefrence))
+            {
+                Title = T("Admin.Customers.Customers.RewardPoints.Fields.PaymentRefrence").Text
+            },
+            new ColumnProperty(nameof(CustomerWalletHistoryModel.AdminComment))
+            {
+                Title = T("Admin.Customers.Customers.RewardPoints.Fields.AdminComment").Text
+            },
+            new ColumnProperty(nameof(CustomerWalletHistoryModel.WalletHistoryNote))
+            {
+                Title = T("Admin.Customers.Customers.RewardPoints.Fields.WalletHistoryNote").Text
+            },
+            new ColumnProperty(nameof(CustomerWalletHistoryModel.CreatedOnString))
+            {
+                Title = T("Admin.Customers.Customers.RewardPoints.Fields.CreatedDate").Text
+            },
+        }
+    })
+
+    <div class="card card-default no-margin">
+        <div class="card-header">
+            @T("Admin.Customers.Customers.Wallet.AddTitle")
+        </div>
+        <div class="card-body">
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="@Model.CustomerWalletPoint.Amount"/>
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="@Model.CustomerWalletPoint.Amount"/>
+                    <span asp-validation-for="@Model.CustomerWalletPoint.Amount"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="@Model.CustomerWalletPoint.AdminComment" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="@Model.CustomerWalletPoint.AdminComment" placeholder="@T("Admin.Customers.Customers.AdminComment")" />
+                    <span asp-validation-for="@Model.CustomerWalletPoint.AdminComment"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="@Model.CustomerWalletPoint.Description"/>
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="@Model.CustomerWalletPoint.Description" placeholder="@T("Admin.Customers.Customers.Description")" />
+                    <span asp-validation-for="@Model.CustomerWalletPoint.Description"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-9 offset-md-3">
+                    <button type="submit" id="addRewardPoints" class="btn btn-primary">@T("Admin.Customers.Customers.WalletPoint.AddButton")</button>
+                </div>
+            </div>
+        </div>
+        <script>
+            $(document).ready(function() {
+                $('#addRewardPoints').click(function() {
+                    $('#addRewardPoints').attr('disabled', true);
+                    var postData = {
+                        Amount: $("#@Html.IdFor(model => model.CustomerWalletPoint.Amount)").val(),
+                        Description: $("#@Html.IdFor(model => model.CustomerWalletPoint.Description)").val(),
+                        AdminComment: $("#@Html.IdFor(model => model.CustomerWalletPoint.AdminComment)").val(),
+                        CustomerId: '@(Model.Id)'
+                    };
+                    addAntiForgeryToken(postData);
+
+                    $.ajax({
+                        cache: false,
+                        type: "POST",
+                        url: "@(Url.Action("WalletHistoryAdd", "Customer"))",
+                        data: postData,
+                        success: function(data, textStatus, jqXHR) {
+                            if (data.Result) {
+                                location.reload();
+                            } else {
+                                //display errors if returned
+                                display_sitegeek_error(data);
+                            }
+                        },
+                        complete: function(jqXHR, textStatus) {
+                            $('#addRewardPoints').attr('disabled', false);
+                        }
+                    });
+                });
+            });
+
+        </script>
+    </div>
+</div>

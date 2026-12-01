@@ -1,0 +1,141 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Directory.CityModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("admin.configuration.cities.editcitydetails", Model.Name).Text;
+}
+
+
+<form asp-controller="StateProvince" asp-action="EditCity" method="post" id="zone-Form">
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("admin.configuration.citys.editcitydetails")
+            <small>
+                <i class="fas fa-arrow-circle-left"></i>
+                <a asp-action="Edit" asp-route-id="@Model.StateProvinceId">@T("Admin.Configuration.City.BackToList")</a>
+            </small>
+        </h1>
+
+        <div class="float-right">
+            <div class="btn-group">
+                <button type="button" class="btn btn-success">
+                    @*<i class="fas fa-download"></i>*@
+                    <i class="far fa-file-excel"></i>
+                    @T("admin.common.excelfile")
+                </button>
+                <button type="button" class="btn btn-success dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
+                    <span class="caret"></span>
+                    <span class="sr-only">&nbsp;</span>
+                </button>
+                <ul class="dropdown-menu" role="menu">
+                    <li class="dropdown-item">
+                        <button asp-action="ExportZoneToExcel" type="submit" name="exportzonetoexcel-all"
+                                asp-route-cityId="@Model.Id">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.exportzonetoexcel.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="exportzoneexcel-selected">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.exportzonetoexcel.Selected")
+                        </button>
+                    </li>
+                    <li class="dropdown-divider"></li>
+                    <li class="dropdown-item">
+                        <button type="button" name="importexcel" data-toggle="modal" data-target="#importzone-window">
+                            <i class="fas fa-upload"></i>
+                            @T("Admin.Common.ImportZone")
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <button type="submit" name="save" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Common.Save")
+            </button>
+            <button type="submit" name="save-continue" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Common.SaveContinue")
+            </button>
+            <span id="smsAccount-delete" class="btn btn-danger">
+                <i class="far fa-trash-alt"></i>
+                @T("Admin.Common.Delete")
+            </span>
+            @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSAccountDetailsButtons, additionalData = Model })
+        </div>
+    </div>
+    @await Html.PartialAsync("_CreateOrUpdate.City", Model)
+</form>
+
+<div id="importzone-window" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="importzone-window">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="importzone-window">@T("Admin.Common.ImportFromExcel")</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <form asp-controller="StateProvince" asp-action="UpdatetOrInsertExcelZone" enctype="multipart/form-data">
+                <div class="form-horizontal">
+                    <div class="modal-body">
+                        <ul class="common-list">
+                            <li>
+                                <em>@T("Admin.Catalog.Products.List.ImportPriceFromExcelTip")</em>
+                            </li>
+                            <li>
+                                <em>@T("Admin.Common.ImportPriceFromExcel.ManyRecordsWarning")</em>
+                            </li>
+                        </ul>
+                        <div class="form-group row">
+                            <div class="col-md-2">
+                                <div class="label-wrapper">
+                                    <label class="col-form-label">
+                                        @T("Admin.Common.ExcelFile")
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-10">
+                                <input type="file" id="importpriceexcelfile" name="importpriceexcelfile" class="form-control" />
+                                <input type="hidden" id="currentCityId" name="currentCityId" value="@Model.Id" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary">
+                            @T("Admin.Common.ImportFromExcel")
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<form asp-controller="StateProvince" asp-action="ExportZoneExcelSelected" method="post" id="export-zone-excel-selected-form">
+    <input type="hidden" id="selectedIds" name="selectedIds" value="" />
+</form>
+
+<script>
+        $(document).ready(function () {
+            $('#exportzoneexcel-selected').click(function (e) {
+                e.preventDefault();
+                var ids = selectedIds.join(",");
+                if (!ids) {
+                    $('#exportExcelSelected-info').text("@T("Admin.Products.NoProducts")");
+                     $("#exportExcelSelected").click();
+                }
+                else {
+                    $('#export-zone-excel-selected-form #selectedIds').val(ids);
+                    $('#export-zone-excel-selected-form').submit();
+                    updateTable('#zone-grid');
+                }
+                return false;
+            });
+        });
+</script>
+<sitegeek-alert asp-alert-id="exportExcelSelected" />

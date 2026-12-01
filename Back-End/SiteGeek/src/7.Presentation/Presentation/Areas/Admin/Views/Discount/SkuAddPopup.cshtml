@@ -1,0 +1,59 @@
+﻿@model Presentation.Areas.Admin.Models.Discounts.AddSkuToDiscountSearchModel
+
+@{
+    Layout = "_AdminPopupLayout";
+
+    //page title
+    ViewBag.PageTitle = T("Admin.Promotions.Discounts.AppliedToSkus.AddNew").Text;
+}
+
+@if (ViewBag.RefreshPage == true)
+{
+    <script>
+        try {window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();}
+        catch (e){}
+        window.close();
+    </script>
+}
+else
+{
+    <form asp-controller="Discount" asp-action="SkuAddPopup"
+          asp-route-discountId="@Context.Request.Query["discountId"]"
+          asp-route-btnId="@Context.Request.Query["btnId"]"
+          asp-route-formId="@Context.Request.Query["formId"]">
+        <div class="content-header clearfix">
+            <h1 class="float-left">
+                @T("admin.promotions.discounts.appliedtoskus.addnew")
+            </h1>
+            <div class="float-right">
+                &nbsp;
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="SearchSku" />
+            </div>
+            <div class="col-md-7">
+                <sitegeek-editor asp-for="SearchSku" />
+                <span asp-validation-for="SearchSku"></span>
+            </div>
+        </div>
+        <div class="card-footer">
+            <button type="submit" name="save" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Common.Save")
+            </button>
+        </div>
+    </form>
+}
+
+<script>
+        $(document).ready(function () {
+        if ('@Model.SearchSku') {
+            warningValidation('@Url.Action("SkuReservedWarning")', '@Html.NameFor(model => model.SearchSku)', { searchSku: '@Model.SearchSku' });
+        }
+        $('#@Html.IdFor(model => model.SearchSku)').on('input change', function () {
+            warningValidation('@Url.Action("SkuReservedWarning")', '@Html.NameFor(model => model.SearchSku)', { searchSku: $(this).val() });
+        });
+    });
+</script>

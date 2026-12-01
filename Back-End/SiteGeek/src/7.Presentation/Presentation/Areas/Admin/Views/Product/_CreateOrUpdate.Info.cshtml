@@ -1,0 +1,960 @@
+﻿@model Presentation.Areas.Admin.Models.Catalog.ProductModel
+
+@inject IStoreService storeService
+
+
+@using Application.Extensions
+@using Application.Stores
+@using Domain.Entities.Catalog.Enums
+@using Framework.Extensions
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Catalog
+
+@{
+    var stores = await storeService.GetAllStoresAsync();
+
+    //resources for product tags input
+    Html.AppendCssFileParts("~/lib_npm/jquery-tageditor/jquery.tag-editor.css");
+    // Note: tagEditor scripts and KendoUI Persian scripts are now loaded globally in _AdminScripts.cshtml
+}
+
+<script>
+    $(document).ready(function() {
+        @if (!Model.IsLoggedInAsVendor)
+        {
+            <text>$("#@Html.IdFor(model => model.ShowOnHomepage)").click(toggleShowOnHomepage);</text>
+        }
+        $("#@Html.IdFor(model => model.ProductTypeId)").change(toggleProductType);
+        $("#@Html.IdFor(model => model.RequireOtherProducts)").click(toggleRequireOtherProducts);
+        $("#@Html.IdFor(model => model.MarkAsNew)").click(toggleMarkAsNew);
+
+        @if (!Model.IsLoggedInAsVendor)
+        {
+            <text>toggleShowOnHomepage();</text>
+        }
+        toggleProductType();
+        toggleRequireOtherProducts();
+        toggleMarkAsNew();
+    });
+
+    function toggleShowOnHomepage() {
+        if ($('#@Html.IdFor(model => model.ShowOnHomepage)').is(':checked')) {
+            $('#pnlDisplayOrder').showElement();
+        } else {
+            $('#pnlDisplayOrder').hideElement();
+        }
+    }
+
+    function toggleProductType() {
+        var simpleProductId = "@((int)ProductType.SimpleProduct)";
+        var groupedProductId = "@((int)ProductType.GroupedProduct)";
+
+
+        var selectedProductTypeId = $("#@Html.IdFor(model => model.ProductTypeId)").val();
+        if (!selectedProductTypeId || selectedProductTypeId == simpleProductId) {
+            $('#group-required-other-products').showElement();
+            $('#group-visible-individually').showElement();
+            $('#group-associated-products').hideElement();
+
+            $('[data-card-name=product-price]').showElement();
+            $('[data-card-name=product-shipping]').showElement();
+            $('[data-card-name=product-inventory]').showElement();
+            $('[data-card-name=product-giftcard]').showElement();
+            $('[data-card-name=product-downloadable]').showElement();
+            $('[data-card-name=product-rental]').showElement();
+            $('[data-card-name=product-recurring]').showElement();
+        } else if (selectedProductTypeId == groupedProductId) {
+            $('#group-required-other-products').hideElement();
+            $('#group-visible-individually').hideElement();
+            $('#group-associated-products').showElement();
+            updateTableWidth('#associatedproducts-grid');
+
+            $('#@Html.IdFor(model => model.VisibleIndividually)').prop('checked', true);
+
+
+            $('[data-card-name=product-price]').hideElement();
+            $('[data-card-name=product-shipping]').hideElement();
+            $('[data-card-name=product-inventory]').hideElement();
+            $('[data-card-name=product-giftcard]').hideElement();
+            $('[data-card-name=product-downloadable]').hideElement();
+            $('[data-card-name=product-rental]').hideElement();
+            $('[data-card-name=product-recurring]').hideElement();
+        }
+
+        //templates
+        var productTypeSupportedValues = {};
+        @foreach (var kvp in Model.ProductsTypesSupportedByProductTemplates)
+        {
+            <text>productTypeSupportedValues['@(kvp.Key)'] = {};</text>
+            foreach (var item in kvp.Value)
+            {
+                <text>productTypeSupportedValues['@(kvp.Key)']['@(item.Value)'] = '@Html.Raw(JavaScriptEncoder.Default.Encode((item.Text)))';</text>
+            }
+        }
+        var productTemplateDropddown = $("#@Html.IdFor(model => model.ProductTemplateId)");
+        var productTemplateSelectedValue = productTemplateDropddown.val();
+        productTemplateDropddown.empty();
+        for (var name in productTypeSupportedValues[selectedProductTypeId]) {
+            productTemplateDropddown.append($("<option></option>").attr("value", name).text(productTypeSupportedValues[selectedProductTypeId][name]));
+        }
+        //previously selected value
+        $('#@Html.IdFor(model => model.ProductTemplateId) option').each(function(){
+            if (this.value == productTemplateSelectedValue) {
+                productTemplateDropddown.val(productTemplateSelectedValue);
+            }
+        });
+
+        if ($('#@Html.IdFor(model => model.ProductTemplateId) option').length > 1) {
+            $('#pnlProductTemplateId').showElement();
+        } else {
+            $('#pnlProductTemplateId').hideElement();
+        }
+    }
+
+    function toggleRequireOtherProducts() {
+        if ($('#@Html.IdFor(model => model.RequireOtherProducts)').is(':checked')) {
+            $('#pnlRequiredProductIds').showElement();
+            $('#pnlAutomaticallyAddRequiredProducts').showElement();
+        } else {
+            $('#pnlRequiredProductIds').hideElement();
+            $('#pnlAutomaticallyAddRequiredProducts').hideElement();
+        }
+    }
+
+    function toggleMarkAsNew() {
+        if ($('#@Html.IdFor(model => model.MarkAsNew)').is(':checked')) {
+            $('#pnlMarkAsNewStartDateTimeUtc').showElement();
+            $('#pnlMarkAsNewEndDateTimeUtc').showElement();
+        } else {
+            $('#pnlMarkAsNewStartDateTimeUtc').hideElement();
+            $('#pnlMarkAsNewEndDateTimeUtc').hideElement();
+        }
+    }
+
+    //tags
+    $(document).ready(function() {
+        @Html.Raw(Model.InitialProductTags)
+        $("#@Html.IdFor(model => model.ProductTags)").tagEditor({
+            autocomplete: {
+                delay: 0,
+                position: { collision: 'flip' },
+                source: initialProductTags
+            },
+            delimiter: ',',
+            placeholder: '@T("Admin.Catalog.Products.Fields.ProductTags.Placeholder")'
+        });
+    });
+
+    //required product friendly names
+    $(document).ready(function() {
+        loadRequiredProductFriendlyNames();
+    });
+
+    $(document).ready(function() {
+        $('#@Html.IdFor(model => model.RequiredProductIds)')
+            .data('timeout', null)
+            .keyup(function() {
+                clearTimeout($(this).data('timeout'));
+                //one second timeout
+                $(this).data('timeout', setTimeout(loadRequiredProductFriendlyNames, 1000));
+            });
+    });
+
+    function loadRequiredProductFriendlyNames() {
+        var inputValue = $('#@Html.IdFor(model => model.RequiredProductIds)').val();
+        if (inputValue) {
+            //load friendly names
+            $('#required-products-check-progress').show();
+
+            var postData = {
+                productIds: inputValue
+            };
+            addAntiForgeryToken(postData);
+
+            $.ajax({
+                cache: false,
+                type: "POST",
+                url: "@Url.Action("LoadProductFriendlyNames", "Product")",
+                data: postData,
+                dataType: "json",
+                success: function (data, textStatus, jqXHR) {
+                    $('#required-product-names').text(data.Text);
+                },
+                error: function (jqXHR, textStatus, errorThrown) {
+                    $('#required-product-names').text('');
+                },
+                complete: function (jqXHR, textStatus) {
+                    $('#required-products-check-progress').hide();
+                }
+            });
+        } else {
+            $('#required-product-names').text('');
+        }
+    }
+
+    $(document).ready(function () {
+        if ('@Model.Sku') {
+            warningValidation('@Url.Action("SkuReservedWarning")', '@Html.NameFor(model => model.Sku)', { productId: @Model.Id, sku: '@Model.Sku' });
+        }
+        $('#@Html.IdFor(model => model.Sku)').on('input change', function () {
+            warningValidation('@Url.Action("SkuReservedWarning")', '@Html.NameFor(model => model.Sku)', { productId: @Model.Id, sku: $(this).val() });
+        });
+    });
+</script>
+
+
+<div class="card-body">
+    <div id="product-details-area">
+        @(await Html.LocalizedEditorAsync<ProductModel, ProductLocalizedModel>("product-info-localized",
+    @<div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="@Model.Locales[item].Name" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="@Model.Locales[item].Name" />
+                <span asp-validation-for="@Model.Locales[item].Name"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="@Model.Locales[item].ShortDescription" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-textarea asp-for="@Model.Locales[item].ShortDescription" />
+                <span asp-validation-for="@Model.Locales[item].ShortDescription"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="@Model.Locales[item].FullDescription" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="@Model.Locales[item].FullDescription" asp-template="RichEditor" />
+                <span asp-validation-for="@Model.Locales[item].FullDescription"></span>
+            </div>
+        </div>
+        <input type="hidden" asp-for="@Model.Locales[item].LanguageId" />
+    </div>
+    ,
+    @<div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="Name" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="Name" asp-required="true" />
+                <span asp-validation-for="Name"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="ShortDescription" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-textarea asp-for="ShortDescription" />
+                <span asp-validation-for="ShortDescription"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="FullDescription" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="FullDescription" asp-template="RichEditor" />
+                <span asp-validation-for="FullDescription"></span>
+            </div>
+        </div>
+        </div>))
+
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="Sku" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="Sku" />
+                <span asp-validation-for="Sku"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="CustomerClubPoint" />
+            </div>
+            <div class="col-md-9">
+				<sitegeek-editor asp-for="CustomerClubPoint" />
+                <span asp-validation-for="CustomerClubPoint"></span>
+            </div>
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="SelectedCategoryIds" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-select asp-for="SelectedCategoryIds" asp-items="Model.AvailableCategories" asp-multiple="true" />
+            <script>
+                (function() {
+                    var fieldId = '#@Html.IdFor(model => model.SelectedCategoryIds)';
+                    var attempts = 0;
+                    var maxAttempts = 30;
+                    
+                    function configureCategoryMultiSelect() {
+                        attempts++;
+                        var categoryIdsInput = $(fieldId).data("kendoMultiSelect");
+                        
+                        if (!categoryIdsInput) {
+                            if (attempts < maxAttempts) {
+                                setTimeout(configureCategoryMultiSelect, 200);
+                            }
+                            return;
+                        }
+                        
+                        try {
+                            categoryIdsInput.setOptions({
+                                autoClose: false,
+                                filter: "contains"
+                            });
+                            
+                            @if (Model.AvailableCategories.Count == 0)
+                            {
+                                <text>
+                                categoryIdsInput.setOptions({
+                                    enable: false,
+                                    placeholder: '@T("Admin.Catalog.Products.Fields.Categories.NoCategoriesAvailable")'
+                                });
+                                categoryIdsInput._placeholder();
+                                categoryIdsInput._enable();
+                                </text>
+                            }
+                        } catch (e) {
+                            console.error('Error configuring category multiselect:', e);
+                        }
+                    }
+                    
+                    $(document).ready(function() {
+                        setTimeout(configureCategoryMultiSelect, 500);
+                    });
+                })();
+            </script>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.Manufacturers ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="SelectedManufacturerIds" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-select asp-for="SelectedManufacturerIds" asp-items="Model.AvailableManufacturers" asp-multiple="true" />
+            <script>
+                (function() {
+                    var fieldId = '#@Html.IdFor(model => model.SelectedManufacturerIds)';
+                    var attempts = 0;
+                    var maxAttempts = 30;
+                    
+                    function configureManufacturerMultiSelect() {
+                        attempts++;
+                        var manufacturersIdsInput = $(fieldId).data("kendoMultiSelect");
+                        
+                        if (!manufacturersIdsInput) {
+                            if (attempts < maxAttempts) {
+                                setTimeout(configureManufacturerMultiSelect, 200);
+                            }
+                            return;
+                        }
+                        
+                        try {
+                            manufacturersIdsInput.setOptions({
+                                autoClose: false,
+                                filter: "contains"
+                            });
+                            
+                            @if (Model.AvailableManufacturers.Count == 0)
+                            {
+                                <text>
+                                manufacturersIdsInput.setOptions({
+                                    enable: false,
+                                    placeholder: '@T("Admin.Catalog.Products.Fields.Manufacturers.NoManufacturersAvailable")'
+                                });
+                                manufacturersIdsInput._placeholder();
+                                manufacturersIdsInput._enable();
+                                </text>
+                            }
+                        } catch (e) {
+                            console.error('Error configuring manufacturer multiselect:', e);
+                        }
+                    }
+                    
+                    $(document).ready(function() {
+                        setTimeout(configureManufacturerMultiSelect, 500);
+                    });
+                })();
+            </script>
+        </div>
+    </div>
+
+
+
+    <div class="form-group row" id="pnlWarehouse">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="GuarantyId" />
+        </div>
+        <div class="col-md-9 guarantyBox">
+            <div style="display:none">
+                <sitegeek-editor asp-for="GuarantyId" />
+                <span asp-validation-for="GuarantyId"></span>
+            </div>
+            <input id="glistInput" onchange="fillGaData($(this).val())" type="text" list="gaList" class="k-input" />
+            <span id="gListName"></span>
+            <datalist id="gaList">
+                @foreach (var item in Model.AvailableGuaranties)
+                {
+                    if (item.Value == Model.GuarantyId.ToString())
+                    {
+                        <option selected value="@item.Value">@item.Text</option>
+                    }
+                    else
+                    {
+                        <option value="@item.Value">@item.Text</option>
+                    }
+                }
+            </datalist>
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-sm-3">
+            <sitegeek-label asp-for="Color" />
+        </div>
+        <div class="col-sm-9">
+            <sitegeek-select onchange="setColor()" asp-for="Color" asp-items="Model.Colors" />
+            <span asp-validation-for="Color"></span>
+        </div>
+    </div>
+
+
+
+    <div class="form-group row @(Model.ProductEditorSettingsModel.Published ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="Published" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="Published" />
+            <span asp-validation-for="Published"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.ProductTags ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="ProductTags" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="ProductTags" />
+            <span asp-validation-for="ProductTags"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.GTIN ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="Gtin" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="Gtin" />
+            <span asp-validation-for="Gtin"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.ManufacturerPartNumber ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="ManufacturerPartNumber" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="ManufacturerPartNumber" />
+            <span asp-validation-for="ManufacturerPartNumber"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.ShowOnHomepage ? null : "advanced-setting")" @(Model.IsLoggedInAsVendor ? Html.Raw("style='display: none;'") : null)>
+        <div class="col-md-3">
+            <sitegeek-label asp-for="ShowOnHomepage" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="ShowOnHomepage" />
+            <span asp-validation-for="ShowOnHomepage"></span>
+        </div>
+    </div>
+    <sitegeek-nested-setting asp-for="ShowOnHomepage">
+        <div class="form-group row @(Model.ProductEditorSettingsModel.ShowOnHomepage  ? null : "advanced-setting")" id="pnlDisplayOrder" @(Model.IsLoggedInAsVendor ? Html.Raw("style='display: none;'") : null)>
+            <div class="col-md-3">
+                <sitegeek-label asp-for="DisplayOrder" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="DisplayOrder" />
+                <span asp-validation-for="DisplayOrder"></span>
+            </div>
+        </div>
+    </sitegeek-nested-setting>
+
+    <div class="form-group row @(Model.ProductEditorSettingsModel.ProductType ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="ProductTypeId" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-select asp-for="ProductTypeId" asp-items="@await (((ProductType)Model.ProductTypeId).ToSelectListAsync())" />
+            <span asp-validation-for="ProductTypeId"></span>
+        </div>
+    </div>
+    @if (Model.Id > 0 && Model.AssociatedToProductId > 0)
+    {
+        <div class="form-group row @(Model.ProductEditorSettingsModel.ProductType ? null : "advanced-setting")">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="AssociatedToProductId" />
+            </div>
+            <div class="col-md-9">
+                <a asp-controller="Product" asp-action="Edit" asp-route-id="@Model.AssociatedToProductId">@Model.AssociatedToProductName</a>
+            </div>
+        </div>
+    }
+<div class="card card-default margin-bottom" id="group-associated-products">
+    <div class="card-header">
+        @T("Admin.Catalog.Products.AssociatedProducts")
+    </div>
+    @if (Model.Id > 0)
+    {
+        <div class="card-body">
+            <ul class="common-list">
+                <li>
+                    @T("Admin.Catalog.Products.AssociatedProducts.Note1")
+                </li>
+                <li>
+                    @T("Admin.Catalog.Products.AssociatedProducts.Note2")
+                </li>
+            </ul>
+
+            @await Html.PartialAsync("Table", new DataTablesModel
+            {
+                Name = "associatedproducts-grid",
+                UrlRead = new DataUrl("AssociatedProductList", "Product", new RouteValueDictionary { [nameof(Model.AssociatedProductSearchModel.ProductId)] = Model.AssociatedProductSearchModel.ProductId }),
+                UrlDelete = new DataUrl("AssociatedProductDelete", "Product", null),
+                UrlUpdate = new DataUrl("AssociatedProductUpdate", "Product", null),
+                Length = Model.AssociatedProductSearchModel.PageSize,
+                LengthMenu = Model.AssociatedProductSearchModel.AvailablePageSizes,
+                ColumnCollection = new List<ColumnProperty>
+                {
+                    new ColumnProperty(nameof(AssociatedProductModel.ProductName))
+                    {
+                        Title = T("Admin.Catalog.Products.AssociatedProducts.Fields.Product").Text
+                    },
+                    new ColumnProperty(nameof(AssociatedProductModel.DisplayOrder))
+                    {
+                        Title = T("Admin.Catalog.Products.AssociatedProducts.Fields.DisplayOrder").Text,
+                        Width = "150",
+                        ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                        Editable = true,
+                        EditType = EditType.Number
+                    },
+                    new ColumnProperty(nameof(AssociatedProductModel.Id))
+                    {
+                        Title = T("Admin.Common.View").Text,
+                        Width = "150",
+                        ClassName = SiteGeekColumnClassDefaults.Button,
+                        Render = new RenderButtonView(new DataUrl("~/Admin/Product/Edit/", nameof(AssociatedProductModel.Id)))
+                    },
+                    new ColumnProperty(nameof(AssociatedProductModel.Id))
+                    {
+                        Title = T("Admin.Common.Edit").Text,
+                        Width = "200",
+                        ClassName =  SiteGeekColumnClassDefaults.Button,
+                        Render = new RenderButtonsInlineEdit()
+                    },
+                    new ColumnProperty(nameof(AssociatedProductModel.Id))
+                    {
+                        Title = T("Admin.Common.Delete").Text,
+                        Width = "100",
+                        Render = new RenderButtonRemove(T("Admin.Common.Delete").Text),
+                        ClassName = SiteGeekColumnClassDefaults.Button
+                    }
+                }
+            })
+        </div>
+        <div class="card-footer">
+            <button type="submit" id="btnAddNewAssociatedProduct" onclick="javascript:OpenWindow('@(Url.Action("AssociatedProductAddPopup", "Product", new {productId = Model.Id, btnId = "btnRefreshAssociatedProducts", formId = "product-form"}))', 800, 800, true); return false;" class="btn btn-primary">
+                @T("Admin.Catalog.Products.AssociatedProducts.AddNew")
+            </button>
+            <button type="submit" id="btnRefreshAssociatedProducts" style="display: none"></button>
+            <script>
+                $(document).ready(function () {
+                    $('#btnRefreshAssociatedProducts').click(function () {
+                        //refresh grid
+                        updateTable('#associatedproducts-grid');
+
+                        //return false to don't reload a page
+                        return false;
+                    });
+                });
+                function fillGaData(val) {
+                    $('#GuarantyId').val(val)
+                    var name = $(`#gaList option[value=${val}]`).text();
+                    $('#gListName').text(name);
+                }
+                $(document).ready(function () {
+                    var selected = $(`#gaList option[selected]`);
+                    if (selected.length > 0) {
+                        $("#glistInput:text").val(selected.val());
+                        fillGaData(selected.val());
+                    }
+                })
+            </script>
+        </div>
+    }
+    else
+    {
+        <div class="card-body">
+            @T("Admin.Catalog.Products.AssociatedProducts.SaveBeforeEdit")
+        </div>
+    }
+</div>
+<div class="form-group row @(Model.ProductEditorSettingsModel.ProductTemplate ? null : "advanced-setting")" @(Model.AvailableProductTemplates.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null) id="nnpnlProductTemplateId">
+    <div class="col-md-3">
+        <sitegeek-label asp-for="ProductTemplateId" />
+    </div>
+    <div class="col-md-9">
+        <sitegeek-select asp-for="ProductTemplateId" asp-items="Model.AvailableProductTemplates" />
+        <span asp-validation-for="ProductTemplateId"></span>
+    </div>
+</div>
+
+@* BUNDLED PRODUCTS *@
+@* <div class="card card-default margin-bottom" id="group-bundle-products">
+    <div class="card-header">
+        @T("Admin.Catalog.Products.BundledProducts")
+    </div>
+    @if (Model.Id > 0)
+    {
+        <div class="card-body">
+            <ul class="common-list">
+                <li>
+                    @T("Admin.Catalog.Products.BundledProducts.Note1")
+                </li>
+                <li>
+                    @T("Admin.Catalog.Products.BundledProducts.Note2")
+                </li>
+            </ul>
+        </div>
+        <div class="card-footer">
+            <button type="submit" id="btnAddNewBundledProduct" onclick="javascript:OpenWindow('@(Url.Action("BundledProductAddPopup", "Product", new {productId = Model.Id, btnId = "btnRefreshBundledProducts", formId = "product-form"}))', 800, 800, true); return false;" class="btn btn-primary">
+                @T("Admin.Catalog.Products.BundledProducts.AddNew")
+            </button>
+            <button type="submit" id="btnRefreshBundledProducts" style="display: none"></button>
+            <script>
+                $(document).ready(function () {
+                    $('#btnRefreshBundledProducts').click(function () {
+                        //refresh grid
+                        updateTable('#bundledproducts-grid');
+
+                        //return false to don't reload a page
+                        return false;
+                    });
+                });
+                function fillGaData(val) {
+                    $('#GuarantyId').val(val)
+                    var name = $(`#gaList option[value=${val}]`).text();
+                    $('#gListName').text(name);
+                }
+                $(document).ready(function () {
+                    var selected = $(`#gaList option[selected]`);
+                    if (selected.length > 0) {
+                        $("#glistInput:text").val(selected.val());
+                        fillGaData(selected.val());
+                    }
+                })
+            </script>
+        </div>
+    }
+    else
+    {
+        <div class="card-body">
+            @T("Admin.Catalog.Products.BundledProducts.SaveBeforeEdit")
+        </div>
+    }
+</div>
+
+ *@
+<div class="form-group row @(Model.ProductEditorSettingsModel.VisibleIndividually ? null : "advanced-setting")" id="group-visible-individually">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="VisibleIndividually" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="VisibleIndividually" />
+            <span asp-validation-for="VisibleIndividually"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.ACL ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="SelectedCustomerRoleIds" />
+        </div>
+        <div class="col-md-9">
+            <div class="row">
+                <div class="col-md-4">
+                    <sitegeek-select asp-for="SelectedCustomerRoleIds" asp-items="Model.AvailableCustomerRoles" asp-multiple="true" />
+                    <script>
+                    (function() {
+                        var fieldId = '#@Html.IdFor(model => model.SelectedCustomerRoleIds)';
+                        var attempts = 0;
+                        var maxAttempts = 30;
+                        
+                        function configureRoleMultiSelect() {
+                            attempts++;
+                            var rolesIdsInput = $(fieldId).data("kendoMultiSelect");
+                            
+                            if (!rolesIdsInput) {
+                                if (attempts < maxAttempts) {
+                                    setTimeout(configureRoleMultiSelect, 200);
+                                }
+                                return;
+                            }
+                            
+                            try {
+                                rolesIdsInput.setOptions({
+                                    autoClose: false,
+                                    filter: "contains"
+                                });
+                                
+                                @if (Model.AvailableCustomerRoles.Count == 0)
+                                {
+                                    <text>
+                                    rolesIdsInput.setOptions({
+                                        enable: false,
+                                        placeholder: 'No customer roles available'
+                                    });
+                                    rolesIdsInput._placeholder();
+                                    rolesIdsInput._enable();
+                                    </text>
+                                }
+                            } catch (e) {
+                                console.error('Error configuring role multiselect:', e);
+                            }
+                        }
+                        
+                        $(document).ready(function() {
+                            setTimeout(configureRoleMultiSelect, 500);
+                        });
+                    })();
+                    </script>
+                </div>
+                <div class="col-md-8">
+                    @await Component.InvokeAsync("AclDisabledWarning")
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.Stores ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="SelectedStoreIds" />
+        </div>
+        <div class="col-md-9">
+            <div class="row">
+                <div class="col-md-4">
+                    <sitegeek-select asp-for="SelectedStoreIds" asp-items="Model.AvailableStores" asp-multiple="true" />
+                    <script>
+                    (function() {
+                        var fieldId = '#@Html.IdFor(model => model.SelectedStoreIds)';
+                        var attempts = 0;
+                        var maxAttempts = 30;
+                        
+                        function configureStoreMultiSelect() {
+                            attempts++;
+                            var storesIdsInput = $(fieldId).data("kendoMultiSelect");
+                            
+                            if (!storesIdsInput) {
+                                if (attempts < maxAttempts) {
+                                    setTimeout(configureStoreMultiSelect, 200);
+                                }
+                                return;
+                            }
+                            
+                            try {
+                                storesIdsInput.setOptions({
+                                    autoClose: false,
+                                    filter: "contains"
+                                });
+                                
+                                @if (Model.AvailableStores.Count == 0)
+                                {
+                                    <text>
+                                    storesIdsInput.setOptions({
+                                        enable: false,
+                                        placeholder: 'No stores available'
+                                    });
+                                    storesIdsInput._placeholder();
+                                    storesIdsInput._enable();
+                                    </text>
+                                }
+                            } catch (e) {
+                                console.error('Error configuring store multiselect:', e);
+                            }
+                        }
+                        
+                        $(document).ready(function() {
+                            setTimeout(configureStoreMultiSelect, 500);
+                        });
+                    })();
+                    </script>
+                </div>
+                <div class="col-md-8">
+                    @await Component.InvokeAsync("MultistoreDisabledWarning")
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.Vendor ? null : "advanced-setting")" @(Model.IsLoggedInAsVendor ? Html.Raw("style='display: none;'") : null)>
+        <div class="col-md-3">
+            <sitegeek-label asp-for="VendorId" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-select asp-for="VendorId" asp-items="Model.AvailableVendors" />
+            <span asp-validation-for="VendorId"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.RequireOtherProductsAddedToCart ? null : "advanced-setting")" id="group-required-other-products">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="RequireOtherProducts" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="RequireOtherProducts" />
+            <span asp-validation-for="RequireOtherProducts"></span>
+        </div>
+    </div>
+    <sitegeek-nested-setting asp-for="RequireOtherProducts">
+        <div class="form-group row @(Model.ProductEditorSettingsModel.RequireOtherProductsAddedToCart ? null : "advanced-setting")" id="pnlRequiredProductIds">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="RequiredProductIds" />
+                <span id="required-products-check-progress" style="display: none; float: right; clear: both" class="please-wait">
+                    @T("Common.Wait")
+                </span>
+            </div>
+            <div class="col-md-9">
+                <div class="input-group">
+                    <sitegeek-editor asp-for="RequiredProductIds" />
+                    <div class="input-group-append">
+                        <button type="submit" id="btnRefreshRequiredProducts" style="display: none"></button>
+                        <script>
+                            $(document).ready(function () {
+                                $('#btnRefreshRequiredProducts').click(function () {
+                                    //refresh product list
+                                    loadRequiredProductFriendlyNames();
+
+                                    //return false to don't reload a page
+                                    return false;
+                                });
+                            });
+                        </script>
+                        <button type="submit" id="btnAddNewRequiredProduct" onclick="javascript:OpenWindow('@(Url.Action("RequiredProductAddPopup", "Product", new {btnId = "btnRefreshRequiredProducts", productIdsInput = "RequiredProductIds"}))', 800, 850, true); return false;" class="btn btn-info">
+                            @T("Admin.Catalog.Products.Fields.RequiredProductIds.AddNew")
+                        </button>
+                    </div>
+                </div>
+                <span id="required-product-names"></span>
+                @Html.ValidationMessageFor(model => model.RequiredProductIds)
+            </div>
+        </div>
+        <div class="form-group row @(Model.ProductEditorSettingsModel.RequireOtherProductsAddedToCart ? null : "advanced-setting")" id="pnlAutomaticallyAddRequiredProducts">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="AutomaticallyAddRequiredProducts" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="AutomaticallyAddRequiredProducts" />
+                <span asp-validation-for="AutomaticallyAddRequiredProducts"></span>
+            </div>
+        </div>
+    </sitegeek-nested-setting>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.AllowCustomerReviews ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="AllowCustomerReviews" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="AllowCustomerReviews" />
+            <span asp-validation-for="AllowCustomerReviews"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.AvailableStartDate ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="AvailableStartDateTimeUtc" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="AvailableStartDateTimeUtc" />
+            <span asp-validation-for="AvailableStartDateTimeUtc"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.AvailableEndDate ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="AvailableEndDateTimeUtc" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="AvailableEndDateTimeUtc" />
+            <span asp-validation-for="AvailableEndDateTimeUtc"></span>
+        </div>
+    </div>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.MarkAsNew ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="MarkAsNew" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="MarkAsNew" />
+            <span asp-validation-for="MarkAsNew"></span>
+        </div>
+    </div>
+    <sitegeek-nested-setting asp-for="MarkAsNew">
+        <div class="form-group row @(Model.ProductEditorSettingsModel.MarkAsNew  ? null : "advanced-setting")" id="pnlMarkAsNewStartDateTimeUtc">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="MarkAsNewStartDateTimeUtc" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="MarkAsNewStartDateTimeUtc" />
+                <span asp-validation-for="MarkAsNewStartDateTimeUtc"></span>
+            </div>
+        </div>
+        <div class="form-group row @(Model.ProductEditorSettingsModel.MarkAsNew  ? null : "advanced-setting")" id="pnlMarkAsNewEndDateTimeUtc">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="MarkAsNewEndDateTimeUtc" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="MarkAsNewEndDateTimeUtc" />
+                <span asp-validation-for="MarkAsNewEndDateTimeUtc"></span>
+            </div>
+        </div>
+    </sitegeek-nested-setting>
+    <div class="form-group row @(Model.ProductEditorSettingsModel.AdminComment ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="AdminComment" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-textarea asp-for="AdminComment" />
+            <span asp-validation-for="AdminComment"></span>
+        </div>
+    </div>
+    <div class="row @(String.IsNullOrEmpty(Model.CreatedOn) ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="CreatedOn" />
+        </div>
+        <div class="col-md-9">
+           <strong class="createdon">@Model.CreatedOn</strong>
+        </div>
+    </div>
+    <div class="row @(String.IsNullOrEmpty(Model.UpdatedOn) ? null : "advanced-setting")">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="UpdatedOn" />
+        </div>
+        <div class="col-md-9">
+            <strong class="updateon">@Model.UpdatedOn</strong>
+        </div>
+    </div>
+</div>
+<script>
+    $(document).ready(setColor());
+    function setColor() {
+        var color = $('#Color option:selected').text().split('-');
+        if (color[color.length - 1] == undefined) {
+            $('#Color').css('background-color', '#fff');
+        } else {
+            $('#Color').css('background-color', color[1]);
+        }
+    }
+</script>

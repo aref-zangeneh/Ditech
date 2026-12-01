@@ -1,0 +1,99 @@
+@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Orders.OrderModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Orders.EditOrderDetails").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("Orders");
+}
+
+@{
+    const string hideInfoBlockAttributeName = "OrderPage.HideInfoBlock";
+    var hideInfoBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideInfoBlockAttributeName);
+
+    const string hideBillingAndShippingBlockAttributeName = "OrderPage.HideBillingAndShippingBlock";
+    var hideBillingAndShippingBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideBillingAndShippingBlockAttributeName);
+
+    const string hideProductsBlockAttributeName = "OrderPage.HideProductsBlock";
+    var hideProductsBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideProductsBlockAttributeName);
+
+    const string hideNotesBlockAttributeName = "OrderPage.HideNotesBlock";
+    var hideNotesBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideNotesBlockAttributeName);
+    
+    const string hideNotesBlockTransaction = "OrderPage.HideTransactionBlock";
+    var hideTransactionBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideNotesBlockTransaction);
+
+    const string hideActivityLog = "OrderPage.HideActivityLog";
+    var hideActivityLogBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideActivityLog);
+}
+
+<form asp-controller="Order" asp-action="Edit" method="post" id="order-form">
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("Admin.Orders.EditOrderDetails") - @Model.CustomOrderNumber
+            <small>
+                <i class="fas fa-arrow-circle-left"></i>
+                <a asp-action="List">@T("Admin.Orders.BackToList")</a>
+            </small>
+        </h1>
+        <div class="float-right">
+            @*<a asp-action="PdfInvoice" asp-route-orderId="@Model.Id" class="btn btn-info">*@
+            <a asp-action="CustomPdfPackagingSlip" asp-route-orderId="@Model.Id" class="btn btn-info">
+                <i class="far fa-file-pdf"></i>
+                @T("Admin.Orders.Pdflabel")
+            </a>
+            <a asp-action="CustomPdfInvoice" asp-route-orderId="@Model.Id" class="btn btn-info">
+                <i class="far fa-file-pdf"></i>
+                @T("Admin.Orders.PdfInvoice")
+            </a>
+            @if (!Model.IsLoggedInAsVendor)
+            {
+                <span id="order-delete" class="btn btn-danger">
+                    <i class="far fa-trash-alt"></i>
+                    @T("Admin.Common.Delete")
+                </span>
+            }
+
+            <button type="submit" id="btnRefreshPage" style="display: none"></button>
+            <script>
+                $(document).ready(function () {
+                    $('#btnRefreshPage').click(function () {
+                        //refresh pageed
+                        location.reload();
+                    });
+                });
+            </script>
+            @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.OrderDetailsButtons, additionalData = Model })
+        </div>
+    </div>
+
+    <div asp-validation-summary="All"></div>
+
+    <section class="content">
+        <div class="container-fluid">
+            <div class="form-horizontal">
+
+                <sitegeek-cards id="order-cards">
+                    <sitegeek-card asp-name="order-info" asp-icon="fas fa-info" asp-title="@T("Admin.Orders.Info")" asp-hide-block-attribute-name="@hideInfoBlockAttributeName" asp-hide="@hideInfoBlock" asp-advanced="false">@await Html.PartialAsync("_OrderDetails.Info", Model)</sitegeek-card>
+                    <sitegeek-card asp-name="order-billing-shipping" asp-icon="fas fa-truck" asp-title="@T("Admin.Orders.BillingShippingInfo")" asp-hide-block-attribute-name="@hideBillingAndShippingBlockAttributeName" asp-hide="@hideBillingAndShippingBlock" asp-advanced="false">@await Html.PartialAsync("_OrderDetails.BillingShipping", Model)</sitegeek-card>
+                    <sitegeek-card asp-name="order-products" asp-icon="fas fa-th-list" asp-title="@T("Admin.Orders.Products")" asp-hide-block-attribute-name="@hideProductsBlockAttributeName" asp-hide="@hideProductsBlock" asp-advanced="true">@await Html.PartialAsync("_OrderDetails.Products", Model)</sitegeek-card>
+
+                    @if (!Model.IsLoggedInAsVendor)
+                    {
+                        <sitegeek-card asp-name="order-notes" asp-icon="far fa-sticky-note" asp-title="@T("Admin.Orders.OrderNotes")" asp-hide-block-attribute-name="@hideNotesBlockAttributeName" asp-hide="@hideNotesBlock" asp-advanced="true">@await Html.PartialAsync("_OrderDetails.Notes", Model)</sitegeek-card>
+                    }
+                    <sitegeek-card asp-name="order-transaction" asp-icon="far fa-sticky-transaction" asp-title="@T("Admin.Orders.Transaction")" asp-hide-block-attribute-name="@hideNotesBlockTransaction" asp-hide="@hideTransactionBlock" asp-advanced="true">@await Html.PartialAsync("_OrderDetails.PaymentTransaction", Model)</sitegeek-card>
+                    <sitegeek-card asp-name="order-activityLog" asp-icon="far fa-sticky-log" asp-title="@T("Admin.Orders.ActivityLog")" asp-hide-block-attribute-name="@hideActivityLog" asp-hide="@hideActivityLogBlock" asp-advanced="true">@await Html.PartialAsync("_OrderDetails.ActivityLogs", Model)</sitegeek-card>
+
+                    @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.OrderDetailsBlock, additionalData = Model })
+                </sitegeek-cards>
+            </div>
+        </div>
+    </section>
+</form>
+<sitegeek-delete-confirmation asp-model-id="@Model.Id" asp-button-id="order-delete" />

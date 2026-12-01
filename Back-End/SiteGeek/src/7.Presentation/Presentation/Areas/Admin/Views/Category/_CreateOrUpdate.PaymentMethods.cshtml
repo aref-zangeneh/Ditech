@@ -1,0 +1,13 @@
+﻿@model CategoryModel
+<div class="card-body">
+    @if (Model.Id > 0)
+    {
+        <div></div>
+    }
+    else
+    {
+        <div class="card-body">
+            @T("Admin.Catalog.Categories.PaymentMethods.SaveBeforeEdit")
+        </div>
+    }
+</div>

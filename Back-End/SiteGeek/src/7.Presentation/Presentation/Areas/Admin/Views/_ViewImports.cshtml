@@ -1,0 +1,60 @@
+﻿@inherits Framework.Mvc.Razor.SiteGeekRazorPage<TModel>
+
+@inject IGenericAttributeService genericAttributeService
+@inject IWorkContext workContext
+
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@addTagHelper *, Framework
+
+@inject ISiteGeekHtmlHelper SiteGeekHtml
+
+@using System.Text.Encodings.Web
+@using Application.Common.Interfaces
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@using Microsoft.AspNetCore.Routing
+@using Microsoft.Extensions.Primitives
+@using Domain
+@using Domain.Entities.Common
+@using Domain.Entities.Events
+@using SharedKernel.Infrastructure
+@using Application.Common
+@using Presentation.Areas.Admin.Models.Affiliates
+@using Presentation.Areas.Admin.Models.Catalog
+@using Presentation.Areas.Admin.Models.Cms
+@using Presentation.Areas.Admin.Models.Common
+@using Presentation.Areas.Admin.Models.Customers
+@using Presentation.Areas.Admin.Models.Directory
+@using Presentation.Areas.Admin.Models.Discounts
+@using Presentation.Areas.Admin.Models.ExternalAuthentication
+@using Presentation.Areas.Admin.Models.Forums
+@using Presentation.Areas.Admin.Models.Home
+@using Presentation.Areas.Admin.Models.Localization
+@using Presentation.Areas.Admin.Models.Logging
+@using Presentation.Areas.Admin.Models.Messages
+@using Presentation.Areas.Admin.Models.MultiFactorAuthentication
+@using Presentation.Areas.Admin.Models.Orders
+@using Presentation.Areas.Admin.Models.Payments
+@using Presentation.Areas.Admin.Models.Reports
+@using Presentation.Areas.Admin.Models.Security
+@using Presentation.Areas.Admin.Models.Settings
+@using Presentation.Areas.Admin.Models.Shipping
+@using Presentation.Areas.Admin.Models.ShoppingCart
+@using Presentation.Areas.Admin.Models.Stores
+@using Presentation.Areas.Admin.Models.Tasks
+@using Presentation.Areas.Admin.Models.Tax
+@using Presentation.Areas.Admin.Models.Templates
+@using Presentation.Areas.Admin.Models.Festivals
+@using Presentation.Areas.Admin.Models.Topics
+@using Presentation.Areas.Admin.Models.Vendors
+@using Presentation.Extensions
+@using Framework
+@using Framework.Menu
+@using Framework.Models
+@using Framework.Events
+@using Framework.Extensions
+@using Framework.Infrastructure
+@using Framework.Models.DataTables
+@using Framework.Security.Captcha
+@using Framework.Security.Honeypot
+@using Framework.Themes
+@using Framework.UI

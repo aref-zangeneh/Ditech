@@ -1,0 +1,202 @@
+﻿@model AddressModel
+@using Domain
+@inject IWebHelper webHelper
+@{
+    var storeLocation = webHelper.GetStoreLocation();
+}
+
+<input class="address-id" asp-for="Id" type="hidden" />
+<div class="edit-address">
+    <div class="inputs">
+        <label asp-for="FirstName" asp-postfix=":"></label>
+        <input asp-for="FirstName" placeholder="@T("Enter.FirstName")" />
+        <sitegeek-required />
+        <span asp-validation-for="FirstName"></span>
+    </div>
+    <div class="inputs">
+        <label asp-for="LastName" asp-postfix=":"></label>
+        <input asp-for="LastName" placeholder="@T("Enter.LastName")" />
+        <sitegeek-required />
+        <span asp-validation-for="LastName"></span>
+    </div>
+    @if (Model.PhoneEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="PhoneNumber" asp-postfix=":"></label>
+            <input asp-for="PhoneNumber" placeholder="@T("Enter.PhoneNumber")" />
+            @if (Model.PhoneRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="PhoneNumber"></span>
+        </div>
+    }
+    <div class="inputs">
+        <label asp-for="Email" asp-postfix=":"></label>
+        <input asp-for="Email" />
+        <sitegeek-required />
+        <span asp-validation-for="Email"></span>
+    </div>
+    @if (Model.StreetAddressEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="Address1" asp-postfix=":"></label>
+            <input asp-for="Address1" placeholder="@T("Enter.Address")" />
+            @if (Model.StreetAddressRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="Address1"></span>
+        </div>
+    }
+    @if (Model.ZipPostalCodeEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="ZipPostalCode" asp-postfix=":"></label>
+            <input asp-for="ZipPostalCode" placeholder="@T("Enter.ZipPostalCode")" />
+            @if (Model.ZipPostalCodeRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="ZipPostalCode"></span>
+        </div>
+    }
+    @if (Model.StateProvinceEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="StateProvinceId" asp-postfix=":"></label>
+            <select asp-for="StateProvinceId" asp-items="Model.AvailableStateProvinces"
+                    onchange="GetSelectedTextValue(this)" onload="GetSelectedTextValue(this)">
+            </select>
+            <script asp-location="Footer">
+                function GetSelectedTextValue(ddlStateProvince) {
+                    var selectedText = ddlStateProvince.options[ddlStateProvince.selectedIndex].innerHTML;
+                    var selectedValue = ddlStateProvince.value;
+                    var ddlCity = $("#Address_CityId");
+                    $.ajax({
+                        cache: false,
+                        type: "GET",
+                        url: "@(Url.Action("GetStatesByStateProvinceId", "Customer"))",
+                        data: {
+                            "stateProvinceId": selectedValue,
+                            "addAsterisk": "true"
+                        },
+                        success: function (data, textStatus, jqXHR) {
+                            ddlCity.html('');
+                            $.each(data, function (id, option) {
+                                ddlCity.append($('<option></option>').val(option.id).html(option.name));
+                            });
+                        },
+                        error: function (jqXHR, textStatus, errorThrown) {
+                            $("#getStatesByStateProvinceIdAlert").click();
+                        }
+                    });
+                }
+            </script>
+            <sitegeek-required />
+            <span asp-validation-for="StateProvinceId"></span>
+        </div>
+    }
+
+    @if (Model.StateProvinceEnabled && Model.CityEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="CityId" asp-postfix=":"></label>
+            <select asp-for="CityId" onchange="$('#Address_City').val($('#Address_CityId option:selected').text())" asp-items="Model.AvailableCitys"
+                    data-trigger="city-select">
+            </select>
+            <span id="states-loading-progress" style="display: none;" class="please-wait">@T("Common.Wait")</span>
+            <span asp-validation-for="CityId"></span>
+        </div>
+        <div class="inputs" style="display:none">
+            <label asp-for="City" asp-postfix=":"></label>
+            <input asp-for="City" />
+            @if (Model.CityRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="City"></span>
+        </div>
+    }
+    @if (Model.CustomAddressAttributes.Count > 0)
+    {
+        @await Html.PartialAsync("_AddressAttributes", Model.CustomAddressAttributes)
+    }
+    @if (Model.CompanyEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="Company" asp-postfix=":"></label>
+            <input asp-for="Company" />
+            @if (Model.CompanyRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="Company"></span>
+        </div>
+    }
+    <div class="submit-input">
+        <input type="button" id="billingaddress-save-button" data-bs-dismiss="modal" aria-label="Close" class="button-1" onclick="saveEditAddress(); return false;" value="@T("Common.Save")" />
+    </div>
+</div>
+<script asp-location="Footer">
+    $(document).ready(function () {
+        $('#address_attribute_8').parent('.inputs').remove();
+        $('#address_attribute_10').parent('.inputs').remove();
+    })
+        function saveEditAddress() {
+            var url = '@(storeLocation)checkout/AddressLegalAdd/';
+            var Id = $('#addNewLegalBilling-new-form #BillingNewAddress_Id').val();
+            var FirstName = $('#addNewLegalBilling-new-form #BillingNewAddress_FirstName').val();
+            var LastName = $('#addNewLegalBilling-new-form #BillingNewAddress_LastName').val();
+            var Email = $('#addNewLegalBilling-new-form #BillingNewAddress_Email').val();
+            var Company = $('#addNewLegalBilling-new-form #BillingNewAddress_Company').val();
+            var StateProvinceId = $('#addNewLegalBilling-new-form #BillingNewAddress_StateProvinceId').val();
+            var CityId = $('#addNewLegalBilling-new-form #BillingNewAddress_CityId').val();
+            //var County = $('#addNewLegalBilling-new-form #BillingNewAddress_County').val();
+            //var City = $('#addNewLegalBilling-new-form #BillingNewAddress_City option:selected').text();
+            var Address1 = $('#addNewLegalBilling-new-form #BillingNewAddress_Address1').val();
+            //var Address2 = $('#addNewLegalBilling-new-form #BillingNewAddress_Address2').val();
+            var ZipPostalCode = $('#addNewLegalBilling-new-form #BillingNewAddress_ZipPostalCode').val();
+            var PhoneNumber = $('#addNewLegalBilling-new-form #BillingNewAddress_PhoneNumber').val();
+            var Sabt = $('#addNewLegalBilling-new-form #address_attribute_11').val();
+            var ShenaseMelli = $('#addNewLegalBilling-new-form #address_attribute_12').val();
+            var CodeEghtesadi = $('#addNewLegalBilling-new-form #address_attribute_13').val();
+            var Sheba = $('#addNewLegalBilling-new-form #address_attribute_9').val();
+            var TelephoneSabt = $('#addNewLegalBilling-new-form #address_attribute_14').val();
+            //var FaxNumber = $('#addNewLegalBilling-new-form #BillingNewAddress_FaxNumber').val();
+        $.ajax({
+            cache: false,
+            url: url,
+            data: {
+                model: {
+                    Id: Id,
+                    FirstName: FirstName,
+                    LastName: LastName,
+                    Email: Email,
+                    Company: Company,
+                    StateProvinceId: StateProvinceId,
+                    CityId: CityId,
+                    //County: County,
+                    //City: City,
+                    Address1: Address1,
+                    Address2: Address2,
+                    ZipPostalCode: ZipPostalCode,
+                    PhoneNumber: PhoneNumber,
+                    //FaxNumber: FaxNumber,
+                    Sabt: Sabt,
+                    ShenaseMelli: ShenaseMelli,
+                    CodeEghtesadi: CodeEghtesadi,
+                    Sheba: Sheba,
+                }
+            },
+            type: "POST",
+            success: function (response) {
+                location.reload();
+                $('#addNewLegalBilling .back-to-order').trigger('click');
+            },
+            error: function (err) {
+                alert(err);
+            }
+        });
+    }
+</script>

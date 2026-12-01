@@ -1,0 +1,11 @@
+﻿using Framework.Models;
+
+namespace Presentation.Areas.Admin.Models.Messages
+{
+    /// <summary>
+    /// Represents a queued email list model
+    /// </summary>
+    public partial record QueuedSMSListModel : BasePagedListModel<QueuedSMSModel>
+    {
+    }
+}

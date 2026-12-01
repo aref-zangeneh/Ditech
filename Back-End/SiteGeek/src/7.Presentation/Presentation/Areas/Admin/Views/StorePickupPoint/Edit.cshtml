@@ -1,0 +1,27 @@
+@model Domain.Entities.PickupInSStore.StorePickupPoint
+
+<h2>Edit Store Pickup Point</h2>
+<form asp-action="Edit" method="post">
+    <input type="hidden" asp-for="Id" />
+    <div class="form-group">
+        <label asp-for="Name"></label>
+        <input asp-for="Name" class="form-control" />
+    </div>
+    <div class="form-group">
+        <label asp-for="Description"></label>
+        <input asp-for="Description" class="form-control" />
+    </div>
+    <div class="form-group">
+        <label asp-for="PickupFee"></label>
+        <input asp-for="PickupFee" class="form-control" />
+    </div>
+    <div class="form-group">
+        <label asp-for="OpeningHours"></label>
+        <input asp-for="OpeningHours" class="form-control" />
+    </div>
+    <div class="form-group">
+        <label asp-for="StoreId"></label>
+        <input asp-for="StoreId" class="form-control" />
+    </div>
+    <button type="submit" class="btn btn-primary">Save</button>
+</form> 

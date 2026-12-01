@@ -1,0 +1,23 @@
+﻿using Domain.Entities.Customers;
+
+namespace Application.Events.Customers;
+
+/// <summary>
+/// "Customer is change multi-factor authentication provider" event
+/// </summary>
+public class CustomerChangeMultiFactorAuthenticationProviderEvent
+{
+    /// <summary>
+    /// Ctor
+    /// </summary>
+    /// <param name="customer">Customer</param>
+    public CustomerChangeMultiFactorAuthenticationProviderEvent(Customer customer)
+    {
+        Customer = customer;
+    }
+
+    /// <summary>
+    /// Get or set the customer
+    /// </summary>
+    public Customer Customer { get; }
+}

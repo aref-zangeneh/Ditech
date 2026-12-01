@@ -1,0 +1,86 @@
+@model Presentation.Areas.Admin.Models.Settings.GeneralCommonSettingsModel
+
+<div class="card-body">
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.CustomerClubIsActive" asp-input="StoreInformationSettings.CustomerClubIsActive" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <sitegeek-label asp-for="StoreInformationSettings.CustomerClubIsActive" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="StoreInformationSettings.CustomerClubIsActive" />
+            <span asp-validation-for="StoreInformationSettings.CustomerClubIsActive"></span>
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+			<sitegeek-override-store-checkbox asp-for="StoreInformationSettings.CustomerClubDiscountExpireAfter" asp-input="StoreInformationSettings.CustomerClubDiscountExpireAfter" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+			<sitegeek-label asp-for="StoreInformationSettings.CustomerClubDiscountExpireAfter" />
+        </div>
+        <div class="col-md-9">
+			<sitegeek-editor asp-for="StoreInformationSettings.CustomerClubDiscountExpireAfter" />
+			<span asp-validation-for="StoreInformationSettings.CustomerClubDiscountExpireAfter"></span>
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="StoreInformationSettings.CustomerClubPriceRange"/>
+        </div>
+        <div class="col-md-9" id="priceRangeItems">
+			<input type="hidden" asp-for="StoreInformationSettings.CustomerClubPriceRangeJSON" />
+            @foreach (var item in Model.StoreInformationSettings.CustomerClubPriceRange)
+            {
+                <div class="box">
+                    <div class="input-group">
+                        <div class="input-group-prepend">
+                            <span class="input-group-text" id="basic-addon1">%</span>
+                            <span class="input-group-text" id="basic-addon3">Order From</span>
+                        </div>
+                        <input type="text" value="@item.Percentage" min="1" max="100" class="form-control" value="1" placeholder="Discount (%)" />
+                        <input type="number" value="@item.From" placeholder="Order From" class="form-control">
+                        <input type="number" value="@item.To" placeholder="Order To" class="form-control">
+                    </div>
+                </div>
+            }
+            <button type="button" value="Add" class="btn btn-primary" onclick="addItem()">Add Record</button>
+            <button type="button" class="btn btn-success" onclick="submitpricerange()">Submit PriceRange List</button>
+        </div>
+    </div>
+</div>
+<script asp-location="Footer">
+    function addItem() {
+        $('#priceRangeItems').append(
+            $(`<hr>
+                <div class="box">
+                    <div class="input-group">
+                        <div class="input-group-prepend">
+                            <span class="input-group-text" id="basic-addon1">%</span>
+                            <span class="input-group-text" id="basic-addon3">Order To</span>
+                        </div>
+                        <input type="number" min="1" max="100" class="form-control" value="1" placeholder="Discount (%)" />
+                        <input type="number" placeholder="Order From" class="form-control">
+                        <input type="number" placeholder="Order To" class="form-control">
+                    </div>
+                </div>`));
+    }
+
+    function submitpricerange() {
+        var inputs = document.querySelectorAll('.box input');
+        var bxes = document.querySelectorAll('.box');
+        var data = [];
+        var j = 0;
+        for (var i = 0; i < inputs.length; i += 3) {
+            var discountPercent = inputs[i].value;
+            var from = inputs[i + 1].value;
+            var to = inputs[i + 2].value;
+            var obj = {
+                "from": from,
+                "to": to,
+                "percentage": discountPercent
+            };
+            data.push(obj);
+            bxes[j].remove();
+            j++;
+        }
+		document.getElementById("StoreInformationSettings_CustomerClubPriceRangeJSON").value = JSON.stringify(data);
+    }
+</script>

@@ -1,0 +1,18 @@
+﻿@model CategoryModel
+
+<div class="card-body">
+    @if (Model.Id > 0)
+    {
+        @await Component.InvokeAsync("EntityLogSection", new { entityName = "Category", entityValue = Model.Id })
+
+    }
+    else
+    {
+        <div class="card card-default">
+            <div class="card-body">
+                @T("Admin.Category.ActivityLogs")
+            </div>
+        </div>
+    }
+</div>
+

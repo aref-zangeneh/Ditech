@@ -1,0 +1,50 @@
+@using Framework.Models.DataTables
+@using Presentation.Areas.Admin.Models.Logging
+@model Presentation.Areas.Admin.Models.Customers.CustomerModel
+
+<div class="card-body">
+    @await Html.PartialAsync("Table", new DataTablesModel
+    {
+    Name = "walletactivityLog-grid",
+    UrlRead = new DataUrl("WalletAcitivityLogList", "Customer", new RouteValueDictionary { [nameof(Model.CustomerActivityLogSearchModel.CustomerId)] = Model.CustomerActivityLogSearchModel.CustomerId }),
+    Length = Model.CustomerActivityLogSearchModel.PageSize,
+    LengthMenu = Model.CustomerActivityLogSearchModel.AvailablePageSizes,
+    Filters = new List<FilterParameter>
+    {
+    new FilterParameter(nameof(Model.ActivityLogSearchModel.CreatedOnTo)),
+    new FilterParameter(nameof(Model.ActivityLogSearchModel.CreatedOnFrom)),
+    new FilterParameter(nameof(Model.ActivityLogSearchModel.IpAddress)),
+    new FilterParameter(nameof(Model.ActivityLogSearchModel.Username)),
+    new FilterParameter(nameof(Model.ActivityLogSearchModel.ActivityLogTypeId))
+    },
+    ColumnCollection = new List<ColumnProperty>
+    {
+    new ColumnProperty(nameof(ActivityLogModel.ActivityLogTypeName))
+    {
+    Title = T("Admin.Customers.ActivityLog.Fields.ActivityLogType").Text,
+    Width = "200"
+    },
+    new ColumnProperty(nameof(ActivityLogModel.NameAndPhonenumber))
+    {
+    Title = T("Admin.Customers.ActivityLog.Fields.CustomerInfo").Text,
+    Width = "100",
+    Render = new RenderLink(new DataUrl("~/Admin/Customer/Edit", nameof(ActivityLogModel.CustomerId)))
+    },
+    new ColumnProperty(nameof(ActivityLogModel.IpAddress))
+    {
+    Title = T("Admin.Customers.ActivityLog.Fields.IpAddress").Text,
+    Width = "100"
+    },
+    new ColumnProperty(nameof(ActivityLogModel.Comment))
+    {
+    Title = T("Admin.Customers.ActivityLog.Fields.Comment").Text
+    },
+    new ColumnProperty(nameof(ActivityLogModel.CreatedOn))
+    {
+    Title = T("Admin.Customers.ActivityLog.Fields.CreatedOn").Text,
+    Width = "200",
+    Render = new RenderDate()
+    }
+    }
+    })
+</div>

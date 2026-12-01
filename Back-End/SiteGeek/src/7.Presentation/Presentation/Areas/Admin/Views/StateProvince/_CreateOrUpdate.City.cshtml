@@ -1,0 +1,29 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Directory.CityModel
+
+@{
+    var showTour = ViewBag.ShowTour ?? false;
+
+    const string hideInfoBlockAttributeName = "CityPage.HideInfoBlock";
+    var hideInfoBlock = showTour ? false : await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideInfoBlockAttributeName);
+
+    const string hideZoneBlockAttributeName = "CityPage.HideZoneBlock";
+    var hideZoneBlock = showTour ? false : await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideZoneBlockAttributeName);
+}
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <sitegeek-cards id="product-cards">
+                <sitegeek-card asp-name="city-info" asp-icon="fas fa-info" asp-title="@T("admin.configuration.citys.info")" asp-hide-block-attribute-name="@hideInfoBlockAttributeName" asp-hide="@hideInfoBlock" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.City.Info", Model)</sitegeek-card>
+                <sitegeek-card asp-name="city-zone" asp-icon="fas fa-info" asp-title="@T("admin.configuration.citys.zone")" asp-hide-block-attribute-name="@hideZoneBlockAttributeName" asp-hide="@hideZoneBlock" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.City.Zone", Model)</sitegeek-card>
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductDetailsBlock, additionalData = Model })
+            </sitegeek-cards>
+        </div>
+    </div>
+</section>

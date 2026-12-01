@@ -1,0 +1,297 @@
+﻿@using Application.Extensions
+@using Domain.Entities.Catalog.Enums
+@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Catalog.ProductAttributeValueModel
+
+@{
+    Html.AddScriptParts("~/lib_npm/farbstastic/farbtastic.min.js");
+    Html.AddCssFileParts("~/lib_npm/farbstastic/farbtastic.css");
+    Model.IsPublished = Model.DisplayColorSquaresRgb;
+}
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+<input asp-for="ProductAttributeMappingId" type="hidden" />
+<input asp-for="DisplayColorSquaresRgb" type="hidden" />
+<input asp-for="DisplayImageSquaresPicture" type="hidden" />
+
+@if (ViewBag.RefreshPage == true)
+{
+<script>
+    try {
+        window.opener.document.getElementById("@(Context.Request.Query["btnId"])").click();
+        @*window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();*@
+    }
+    catch (e){alert(e)}
+    window.close();
+</script>
+}
+
+<script>
+    $(document).ready(function () {
+        //$("#@Html.IdFor(model => model.AttributeValueTypeId)").val(10)
+        $("#@Html.IdFor(model => model.AttributeValueTypeId)").change(toggleProductType);
+        $("#@Html.IdFor(model => model.CustomerEntersQty)").change(toggleCustomerEntersQty);
+        toggleProductType();
+    });
+
+    function toggleProductType() {
+        var selectedProductTypeId = $("#@Html.IdFor(model => model.AttributeValueTypeId)").val();
+        if (selectedProductTypeId == @(((int) AttributeValueType.Simple).ToString())) {
+            $('#group-associated-product').hideElement();
+            $('#group-customer-enters-qty').hideElement();
+            $('#group-quantity').hideElement();
+            $('#group-price-adjustment').showElement();
+            $('#group-price-adjustment-percentage').showElement();
+            $('#group-weight-adjustment').showElement();
+            $('#group-cost').showElement();
+        } else if (selectedProductTypeId == @(((int) AttributeValueType.AssociatedToProduct).ToString())) {
+            $('#group-associated-product').showElement();
+            $('#group-customer-enters-qty').showElement();
+            $('#group-price-adjustment').showElement();
+            $('#group-oldprice-adjustment').showElement();
+            $('#group-price-adjustment-percentage').hideElement();
+            $('#group-weight-adjustment').hideElement();
+            $('#group-cost').showElement();
+            toggleCustomerEntersQty();
+        }
+    };
+
+    function toggleCustomerEntersQty() {
+        if ($("#@Html.IdFor(model => model.CustomerEntersQty)").is(':checked')) {
+            $('#group-quantity').hideElement();
+        }
+        else {
+            $('#group-quantity').showElement();
+        }
+    }
+</script>
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="form-horizontal">
+                <div class="cards-group">
+                    @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductAttributeValueDetailsTop, additionalData = Model })
+                    <div class="card card-default card-popup card-popup">
+                        <div class="card-body">
+                            <div class="form-group row" style="display:none">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="AttributeValueTypeId" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-select asp-for="AttributeValueTypeId" asp-items="@await (((AttributeValueType)Model.AttributeValueTypeId).ToSelectListAsync())" />
+                                    <span asp-validation-for="AttributeValueTypeId"></span>
+                                </div>
+                            </div>
+							@{
+							    if (Model.DisplayColorSquaresRgb)
+							    {
+							        <div class="form-group row">
+                                        <div class="col-sm-3">
+                                            <sitegeek-label asp-for="ColorSquaresRgb" />
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(Model.ColorSquaresRgb))
+                                        {
+                                            <div class="col-sm-9">
+                                                <span style="display:block;height:25px;background-color:@Model.ColorSquaresRgb"></span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="col-sm-9">
+                                                <sitegeek-select onchange="setColor()" asp-for="ColorSquaresRgb" asp-items="Model.Colors" />
+                                                <span asp-validation-for="ColorSquaresRgb"></span>
+                                            </div>
+                                        }
+                                        @Html.HiddenFor(x => x.ColorSquaresRgb)
+                                    </div>
+							    }
+							}
+                            <div class="form-group row" id="namelabel">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="Name" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="Name" />
+                                    <span asp-validation-for="Name"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row" style="display: none" id="group-quantity">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="Quantity" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="Quantity" />
+                                    <span asp-validation-for="Quantity"></span>
+                                </div>
+                            </div>
+                            @*<div>
+                                @(await Html.LocalizedEditorAsync<ProductAttributeValueModel, ProductAttributeValueLocalizedModel>("productattributevalue-localized",
+                                    @<div>
+                                        <div class="form-group row">
+                                            <div class="col-sm-3">
+                                                <sitegeek-label asp-for="@Model.Locales[item].Name" />
+                                            </div>
+                                            <div class="col-sm-9">
+                                                <sitegeek-editor asp-for="@Model.Locales[item].Name" />
+                                                <span asp-validation-for="@Model.Locales[item].Name"></span>
+                                            </div>
+                                        </div>
+                                        <input type="hidden" asp-for="@Model.Locales[item].LanguageId" />
+                                    </div>
+          ,
+                                                    @<div>
+                                                        <div class="form-group row">
+                                                            <div class="col-sm-3">
+                                                                <sitegeek-label asp-for="Name" />
+                                                            </div>
+                                                            <div class="col-sm-9">
+                                                                <sitegeek-editor asp-for="Name" asp-required="true" />
+                                                                <span asp-validation-for="Name"></span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                          ))
+                            </div>*@
+
+                            @if (Model.DisplayImageSquaresPicture)
+                            {
+                                <div class="form-group row">
+                                    <div class="col-sm-3">
+                                        <sitegeek-label asp-for="ImageSquaresPictureId" />
+                                    </div>
+                                    <div class="col-sm-9">
+                                        <sitegeek-editor asp-for="ImageSquaresPictureId" />
+                                        <span asp-validation-for="ImageSquaresPictureId"></span>
+                                    </div>
+                                </div>
+                            }
+                            <div class="form-group row" style="display:none" id="group-price-adjustment">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="PriceAdjustment" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="PriceAdjustment" />
+                                    <span asp-validation-for="PriceAdjustment"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row" style="display:none" id="group-oldprice-adjustment">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="OldPriceAdjustment" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="OldPriceAdjustment" />
+                                    <span asp-validation-for="OldPriceAdjustment"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row" style="display: none" id="group-price-adjustment-percentage">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="PriceAdjustmentUsePercentage" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="PriceAdjustmentUsePercentage" />
+                                    <span asp-validation-for="PriceAdjustmentUsePercentage"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row" style="display:none" id="group-weight-adjustment">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="WeightAdjustment" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="WeightAdjustment" />
+                                    <span asp-validation-for="WeightAdjustment"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row" style="display:none" id="group-cost">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="Cost" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="Cost" />
+                                    <span asp-validation-for="Cost"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="IsPreSelected" />
+                                </div>
+                                <div class="col-sm-9 ">
+                                    <sitegeek-editor asp-for="IsPreSelected" />
+                                    <span asp-validation-for="IsPreSelected"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="IsPublished" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="IsPublished" />
+                                    <span asp-validation-for="IsPublished"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="DisplayOrder" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="DisplayOrder" />
+                                    <span asp-validation-for="DisplayOrder"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="PictureId" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <div class="attribute-picture-selection-block clearfix">
+                                        <div class="form-check">
+                                            <label class="form-check-label">
+                                                <input class="form-check-input" type="radio" name="@Html.NameFor(x => x.PictureId)" value="0" id="id_image_0"
+                                                       @if (Model.PictureId == 0) { <text> checked="checked" </text> }>
+                                                @T("Admin.Catalog.Products.ProductAttributes.Attributes.Values.Fields.Picture.NoPicture")
+                                            </label>
+                                        </div>
+                                        @foreach (var picture in Model.ProductPictureModels)
+                                        {
+                                            <div class="form-check">
+                                                <label class="form-check-label">
+                                                    <input class="form-check-input" type="radio" name="@Html.NameFor(x => x.PictureId)" value="@picture.PictureId" id="id_image_@picture.PictureId"
+                                                           @if (picture.PictureId == Model.PictureId) { <text> checked="checked" </text> }>
+                                                    <img src="@picture.PictureUrl" alt="" title="" width="75" class="mb-1">
+                                                </label>
+                                            </div>
+                                        }
+                                    </div>
+                                    <span asp-validation-for="PictureId"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductAttributeValueDetailsBottom, additionalData = Model })
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    $(document).ready(setColor());
+    function setColor() {
+		if ($('#ColorSquaresRgb').length == 1) {
+			$('#namelabel').hide();
+        }
+        var color = $('#ColorSquaresRgb option:selected').text().split('-');
+        $('#ColorSquaresRgb').css('background-color', color[color.length - 1]);
+        $('#Name').val(color[color.length - 2]);
+        var name = "";
+        for (var i = 0; i < color.length - 1; i++) {
+            name = name = color[i] + "-";
+        }
+        name = name.substr(0, name.length - 1)
+    }
+</script>

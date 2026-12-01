@@ -1,0 +1,14 @@
+@model Presentation.Areas.Admin.Models.Settings.GeneralCommonSettingsModel
+
+<div class="card-body">
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-override-store-checkbox asp-for="AdminAreaSettings.UseRichEditorInMessageTemplates_OverrideForStore" asp-input="AdminAreaSettings.UseRichEditorInMessageTemplates" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <sitegeek-label asp-for="AdminAreaSettings.UseRichEditorInMessageTemplates" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="AdminAreaSettings.UseRichEditorInMessageTemplates" />
+            <span asp-validation-for="AdminAreaSettings.UseRichEditorInMessageTemplates"></span>
+        </div>
+    </div>
+</div>

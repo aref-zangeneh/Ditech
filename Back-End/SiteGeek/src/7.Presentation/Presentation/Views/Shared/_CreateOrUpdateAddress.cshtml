@@ -1,0 +1,398 @@
+﻿@model AddressModel
+@using Domain
+@inject IWebHelper webHelper
+@{
+    var storeLocation = webHelper.GetStoreLocation();
+}
+<div id="chooseInfoType">
+    <span>افزودن آدرس جدید</span>
+</div>
+<input class="address-id" asp-for="Id" type="hidden" />
+<div class="edit-address">
+    <div class="inputs">
+        <label asp-for="FirstName" asp-postfix=""></label>
+        <input asp-for="FirstName" placeholder="@T("Enter.FirstName")" />
+        <sitegeek-required />
+        <span asp-validation-for="FirstName"></span>
+    </div>
+    <div class="inputs">
+        <label asp-for="LastName" asp-postfix=""></label>
+        <input asp-for="LastName" placeholder="@T("Enter.LastName")" />
+        <sitegeek-required />
+        <span asp-validation-for="LastName"></span>
+    </div>
+    <div class="inputs">
+        <label asp-for="NationalCode" asp-postfix=""></label>
+        <input asp-for="NationalCode" onchange="useTestNationalCode(this.value)" maxlength="10" placeholder="@T("Enter.NationalCode")" />
+        <sitegeek-required />
+        <span asp-validation-for="NationalCode"></span>
+        <script asp-location="Footer">
+            function useTestNationalCode(nationalCode) {
+                new Promise((resolve) => {
+                    resolve(fixNumbers(nationalCode))
+                }).then((str) => {
+                    console.log("step two")
+                    if (String(str).toLowerCase().match(/^[0-9]{10}$/)) {
+                        let nationalCodeString = str.toString();
+                        let nationalCodeArray = nationalCodeString.split('');
+                        switch (nationalCodeString) {
+                            case "0000000000":
+                            case "1111111111":
+                            case "22222222222":
+                            case "33333333333":
+                            case "4444444444":
+                            case "5555555555":
+                            case "6666666666":
+                            case "7777777777":
+                            case "8888888888":
+                            case "9999999999":
+                                return alert("کد ملی وارد شده صحیح نمی باشد")
+                        }
+                        let num9 = nationalCodeArray[9];
+                        let sumNationalCode = (nationalCodeArray[0] * 10) + (nationalCodeArray[1] * 9) + (nationalCodeArray[2] * 8) + (nationalCodeArray[3] * 7) + (nationalCodeArray[4] * 6) + (nationalCodeArray[5] * 5) + (nationalCodeArray[6] * 4) + (nationalCodeArray[7] * 3) + (nationalCodeArray[8] * 2);
+                        // let divideNationalCode = sumNationalCode - Math.floor(((sumNationalCode / 11) * 11));
+                        let divideNationalCode = Math.floor(sumNationalCode % 11);
+                        if (divideNationalCode < 2 && num9 == divideNationalCode || divideNationalCode >= 2 && num9 == Math.abs(11 - divideNationalCode)) {
+                            console.log(str)
+                            return str;
+                        }
+                        else {
+                            return alert("کد ملی نامعتبر است")
+                        }
+
+                    }
+                    else {
+                        return alert("کد ملی نامعتبر است")
+                    }
+                })
+            }
+        </script>
+    </div>
+    @if (Model.PhoneEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="PhoneNumber" asp-postfix=""></label>
+            <input asp-for="PhoneNumber" maxlength="11" placeholder="@T("Enter.PhoneNumber")" />
+            @if (Model.PhoneRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="PhoneNumber"></span>
+            @*<script asp-location="Footer">
+               function useTestPhoneNumber(phonenumber) {
+                   new Promise((resolve) => {
+                       resolve(fixNumbers(phonenumber))
+                   }).then((str) => {
+                       if (String(str).toLowerCase().match('(0|98|0098|98)?([ ]|-|[()]){0,2}9[0-9]([ ]|-|[()]){0,2}(?:[0-9]([ ]|-|[()]){0,2}){8}')) {
+                           return str;
+                       } else {
+                           alert("فرمت موبایل صحیح نیست")
+                       }
+                   })
+               }
+            </script>*@
+        </div>
+    }
+    <div class="inputs">
+        <label asp-for="Email" asp-postfix=""></label>
+        <input asp-for="Email" type="email" placeholder="@T("Enter.Email")" />
+        <sitegeek-required />
+        <span asp-validation-for="Email"></span>
+        @*<script asp-location="Footer">
+                function useTestEmail(email) {
+                    if (String(nationalCode).toLowerCase().match(/^([a-zA-Z0-9_.+-])+\@(([a-zA-Z0-9-])+\.)+([a-zA-Z0-9]{2,4})+$/)) {
+                        return;
+                    }
+            };
+            </script>*@
+    </div>
+    @if (Model.StateProvinceEnabled)
+    {
+        @*<div class="inputs states">
+            <label asp-for="StateProvinceId" asp-postfix=":"></label>
+            <select asp-for="StateProvinceId" asp-items="Model.AvailableStateProvinces"
+            onchange="GetSelectedTextValue(this)" onload="GetSelectedTextValue(this)">
+            </select>
+
+            <span asp-validation-for="StateProvinceId"></span>
+            </div>*@
+        <div class="inputs">
+            <img src="#" id="test-img" alt="Alternate Text" onload="selectedTextValue()" class="d-none" />
+            @*in img felan pak nashavad - onload rooye select ya div kar nemikone, baraye hamin az img estefade shod *@
+
+            <label asp-for="StateProvinceId" asp-postfix=""></label>
+            <select asp-for="StateProvinceId" asp-items="Model.AvailableStateProvinces" id="province-select"
+                    onchange="GetselectedTextValue(this)" onload="GetselectedTextValue(this)">
+                <sitegeek-required />
+            </select>
+
+            <script asp-location="Footer">
+                document.querySelector('#test-img').addEventListener('load', selectedTextValue());
+                function getProvince(selectedText, selectedValue) {
+                    var ddlCity = $("#Address_CityId");
+                    $(".ajax-loading-block-window").show();
+                     $.ajax({
+                        cache: false,
+                        type: "GET",
+                        url: "@(Url.Action("GetStatesByStateProvinceId", "Customer"))",
+                        data: {
+                            "stateProvinceId": selectedValue,
+                            "addAsterisk": "true"
+                        },
+                         success: function (data, textStatus, jqXHR) {
+                            ddlCity.html('');
+                             $.each(data, function (id, option) {
+                                 if (option.name == "*")
+                                     ddlCity.append($('<option></option>'));
+                                 else
+                                     ddlCity.append($('<option></option>').val(option.id).html(option.name));
+                             });
+                             $(ddlCity).select2({ placeholder: 'انتخاب شهر'});
+                             $(".ajax-loading-block-window").hide();
+                        },
+                        error: function (jqXHR, textStatus, errorThrown) {
+                            $("#getStatesByStateProvinceIdAlert").click();
+                        }
+                    });
+                };
+                function selectedTextValue() {
+                    //let prSelect = document.querySelector('#province-select')
+                    let prSelect = document.querySelector('#city-select')
+                    var selectedText1 = prSelect.options[prSelect.selectedIndex].innerHTML;
+                    var selectedValue1 = prSelect.value;
+                    getProvince(selectedText1, selectedValue1);
+
+                }
+                function GetselectedTextValue(ddlStateProvince) {
+                    var selectedText2 = ddlStateProvince.options[ddlStateProvince.selectedIndex].innerHTML;
+                    var selectedValue2 = ddlStateProvince.value;
+                    getProvince(selectedText2, selectedValue2);
+                }
+            </script>
+            <sitegeek-required />
+            <span asp-validation-for="StateProvinceId"></span>
+        </div>
+    }
+
+    @if (Model.StateProvinceEnabled && Model.CityEnabled)
+    {
+        <div class="inputs citylist">
+            <label asp-for="CityId" asp-postfix=""></label>
+            <select class="city-select" asp-for="CityId" asp-items="Model.AvailableCitys" data-trigger="city-select"
+                    onchange="GetselectedZoneTextValue(this)" onload="GetselectedZoneTextValue(this)">
+                <sitegeek-required />
+            </select>
+            <span id="states-loading-progress" style="display: none;" class="please-wait">@T("Common.Wait")</span>
+            <span asp-validation-for="CityId"></span>
+        </div>
+        <div style="display: none">
+            <div class="inputs">
+                <label asp-for="City" asp-postfix=""></label>
+                <input asp-for="City" />
+            </div>
+
+
+            <script asp-location="Footer">
+                document.querySelector('#test-img').addEventListener('load', selectedTextValue());
+                function getZone(selectedText, selectedValue) {
+                    var ddlZone = $("#Address_ZoneId");
+                    $(".ajax-loading-block-window").show();
+                    $("#Address_ZoneId").prop('required', 'false');
+                     $.ajax({
+                        cache: false,
+                        type: "GET",
+                        url: "@(Url.Action("GetZonesByCityId", "Customer"))",
+                        data: {
+                            "cityId": selectedValue,
+                            "addAsterisk": "true"
+                        },
+                         success: function (data, textStatus, jqXHR) {
+                             ddlZone.html('');
+                             if (data.length > 1) {
+                                 $('.zonelist').show();
+                                 $.each(data, function (id, option) {
+                                     if (option.name == "*") {
+                                         ddlZone.append($('<option></option>'));
+                                         $("#Address_ZoneId").rules("add", {
+                                             required: true,
+                                             messages: {
+                                                 required: "منطقه ضروری است"
+                                             }
+                                         });
+                                     }
+                                     else {
+                                         ddlZone.append($('<option></option>').val(option.id).html(option.name));
+                                         $("#Address_ZoneId").prop('required', 'false');
+                                     }
+                                 });
+                                 $(ddlZone).select2({ placeholder: 'انتخاب منطقه' });
+                             } else {
+                                 $('.zonelist').hide();
+                                 $("#Address_ZoneId").val(0);
+                             }
+                             $(".ajax-loading-block-window").hide();
+                        },
+                        error: function (jqXHR, textStatus, errorThrown) {
+                            $("#getStatesByStateProvinceIdAlert").click();
+                        }
+                    });
+                };
+                function selectedZoneTextValue() {
+                    //let prSelect = document.querySelector('#province-select')
+                    let prSelect = document.querySelector('#zone-select')
+                    var selectedText1 = prSelect.options[prSelect.selectedIndex].innerHTML;
+                    var selectedValue1 = prSelect.value;
+                    getZone(selectedText1, selectedValue1);
+
+                }
+                function GetselectedZoneTextValue(ddlCity) {
+                    var selectedText2 = ddlCity.options[ddlCity.selectedIndex].innerHTML;
+                    var selectedValue2 = ddlCity.value;
+                    getZone(selectedText2, selectedValue2);
+
+                }
+            </script>
+
+            @if (Model.CityRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="City"></span>
+        </div>
+    }
+
+    @if (Model.StateProvinceEnabled && Model.CityEnabled)
+    {
+        <div class="inputs zonelist" style="display:none">
+            <label asp-for="ZoneId" asp-postfix=""></label>
+            <select asp-for="ZoneId" asp-items="Model.AvailableZones"
+                    data-trigger="zone-select">
+                <sitegeek-required />
+            </select>
+            <span id="states-loading-progress" style="display: none;" class="please-wait">@T("Common.Wait")</span>
+            <span id="states-loading-progress" style="display: none;" class="please-wait">@T("Common.Wait")</span>
+            <span asp-validation-for="ZoneId"></span>
+        </div>
+        <div class="inputs" style="display:none">
+            <label asp-for="Zone" asp-postfix=""></label>
+            <input asp-for="Zone" />
+            @if (Model.ZoneRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="Zone"></span>
+        </div>
+    }
+    @if (Model.StreetAddressEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="Address1" asp-postfix=""></label>
+            <input asp-for="Address1" placeholder="@T("Enter.Address")" />
+            @if (Model.StreetAddressRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="Address1"></span>
+            <script asp-location="Footer">
+                $('#Address_Address1').on('keypress', function (e) {
+                    if ($.inArray(e.keyCode, [46, 8, 9, 27, 13]) !== -1 ||
+                        ((e.charCode == 65 || e.charCode == 97) && e.ctrlKey === true) ||
+                        (e.keyCode >= 35 && e.keyCode <= 39)) {
+                        return;
+                    }
+
+                    if (-1 == $.inArray(String.fromCharCode(e.charCode), ['،',',','_', '/', '-', ',', '‌', ' ', 'آ', 'ا', 'ب', 'پ', 'ت', 'ث', 'ج', 'چ', 'ح', 'خ', 'د', 'ذ', 'ر', 'ز', 'ژ', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ع', 'غ', 'ف', 'ق', 'ک', 'گ', 'ل', 'م', 'ن', 'و', 'ه', 'ی', 'ي', 'ك', 'ة', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '‌۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'])) {
+                        e.preventDefault();
+                    }
+
+                });
+            </script>
+        </div>
+    }
+    @if (Model.ZipPostalCodeEnabled)
+    {
+        <div class="inputs">
+            <label asp-for="ZipPostalCode" asp-postfix=""></label>
+            <input asp-for="ZipPostalCode" onchange="fixNumbers(this.value)" maxlength="10" placeholder="@T("Enter.ZipPostalCode")" />
+            @if (Model.ZipPostalCodeRequired)
+            {
+                <sitegeek-required />
+            }
+            <span asp-validation-for="ZipPostalCode"></span>
+        </div>
+    }
+
+
+</div>
+@*<script asp-location="Footer">
+        $(document).ready(function () {
+            var legal = getParameterByName('legal')
+            var checkout = getParameterByName('checkout')
+            if (legal == 'true') {
+                $('.address-edit-page h1').text('افزودن اطلاعات حقوقی')
+                $('#insertLegal').remove();
+                $('#address_attribute_8').parent('.inputs').remove();
+                $('#address_attribute_10').parent('.inputs').remove();
+            } else {
+                $('.address-edit-page h1').text('افزودن اطلاعات حقیقی')
+                $('#insertPersonal').remove();
+                $('#address_attribute_10').parent('.inputs').remove();
+                $('#address_attribute_11').parent('.inputs').remove();
+                $('#address_attribute_12').parent('.inputs').remove();
+                $('#address_attribute_13').parent('.inputs').remove();
+                $('#Address_Company').parent('.inputs').remove();
+                $('#address_attribute_14').parent('.inputs').remove();
+            }
+            if (checkout !== null) {
+                $('#address_attribute_9').parent('.inputs').remove();
+            }
+        })
+    </script>*@
+<script asp-location="Footer">
+    $('#Address_CityId').on('change', function () {
+        var val = $('#Address_CityId option:selected').text();
+        $('#Address_City').val(val);
+    })
+</script>
+<script asp-location="Footer">
+    var
+        persianNumbers = [/۰/g, /۱/g, /۲/g, /۳/g, /۴/g, /۵/g, /۶/g, /۷/g, /۸/g, /۹/g],
+        arabicNumbers = [/٠/g, /١/g, /٢/g, /٣/g, /٤/g, /٥/g, /٦/g, /٧/g, /٨/g, /٩/g],
+        fixNumbers = function (str) {
+            console.log("step one")
+            if (typeof str === 'string') {
+                for (var i = 0; i < 10; i++) {
+                    str = str.replace(persianNumbers[i], i).replace(arabicNumbers[i], i);
+                }
+            }
+            return str;
+        };
+</script>
+
+<script asp-location="Footer">
+    $(document).ready(function () {
+        $("#province-select").select2();
+    })
+</script>
+
+<script asp-location="Footer">
+    $('#Address_Email').on('keypress', function (e) {
+        var unicode = e.charCode ? e.charCode : e.keyCode;
+        if (unicode >= 1536 && unicode <= 1791) {
+            e.preventDefault();
+            return false;
+        }
+        return true;
+    })
+</script>
+
+<script asp-location="Footer">
+    $("#Address_FirstName , #Address_LastName").on('keypress', function (e) {
+        var myregex = new RegExp("^[\u0600-\u06FF\uFB8A\u067E\u0686\u06AF\\s]+$");
+        if (myregex.test(e.key)) {
+            return true;
+        }
+        e.preventDefault();
+        return false;
+    });
+</script>

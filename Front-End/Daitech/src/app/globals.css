@@ -1,0 +1,234 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Yekan Bakh";
+  src: url("/fonts/YekanBakh-Regular.woff") format("woff");
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Yekan Bakh";
+  src: url("/fonts/YekanBakh-Bold.woff") format("woff");
+  font-weight: bold;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "faNum";
+  src: url("/fonts/YekanBakhfaNum-Regular.woff") format("woff");
+  font-weight: normal;
+  font-style: normal;
+}
+
+.faNum {
+  font-family: "faNum", sans-serif;
+}
+
+.faNumImp {
+  font-family: "faNum", sans-serif!important;
+}
+.yekanImp {
+  font-family: "Yekan Bakh", sans-serif!important;
+}
+
+* {
+  font-family: "Yekan Bakh", sans-serif;
+  box-sizing: border-box;
+}
+
+body {
+  direction: rtl;
+  text-align: right;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  height: 100%;
+}
+
+.swiper {
+  width: 72%;
+  height: 402px;
+  margin: 65px 0px;
+  position: relative;
+}
+
+.swiper-slide {
+  text-align: center;
+  font-size: 18px;
+  background: #f57313;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 20px;
+}
+
+.swiper-slide img {
+  display: block;
+  width: 70%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.swiper-pagination {
+  position: absolute;
+  left: 840px;
+  bottom: 50px;
+  display: flex;
+  z-index: 10;
+  justify-content: flex-start; /* چیدمان از سمت چپ */
+  gap: 8px;
+}
+
+
+span.swiper-pagination-bullet {
+  width: 8px;
+  height: 8px;
+  border-radius: 2.1px;
+  background-color: red;
+  opacity: 0.5;
+  transition: background-color 0.3s, transform 0.3s;
+}
+
+span.swiper-pagination-bullet.swiper-pagination-bullet-active {
+  background-color: #f57313;
+  transform: scale(1.5);
+}
+
+.categorySwiper {
+  width: 100%;
+  height: 100%;
+}
+
+.categorySwiper .swiper-slide {
+  text-align: center;
+  font-size: 18px;
+  background-color: #fff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 20px;
+}
+
+.categorySwiper .swiper-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+
+.discountSwiper {
+  width: 100%;
+  height: 100%;
+}
+
+.discountSwiper .swiper-slide {
+  text-align: center;
+  font-size: 18px;
+  background-color: #fff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 20px;
+}
+
+.discountSwiper .swiper-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+
+.blogSwiper {
+  width: 100%;
+  height: 100%;
+}
+
+.blogSwiper .swiper-slide {
+  text-align: center;
+  font-size: 18px;
+  background-color: #fff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 20px;
+}
+
+.blogSwiper .swiper-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.productSwiper {
+  width: 100%;
+  height: 100%;
+}
+
+.productSwiper .swiper-slide {
+  text-align: center;
+  font-size: 18px;
+  background-color: #fff;
+  display: flex;
+  justify-content: start;
+  align-items: start;
+  border-radius: 20px;
+}
+
+.productSwiper .swiper-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.brandsSwiper {
+  width: 100%;
+  height: 40%;
+}
+
+.brandsSwiper .swiper-slide {
+  text-align: center;
+  font-size: 18px;
+  background-color: #fff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 20px;
+}
+
+.brandsSwiper .swiper-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.swiperMobile {
+  width: 90%;
+  height: 158px;
+  margin: 16px;
+  position: relative;
+}
+
+.swiperMobile .swiper-slide {
+  text-align: center;
+  font-size: 18px;
+  background: #f57313;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 20px;
+}
+
+.swiperMobile .swiper-slide img {
+  display: block;
+  width: 70%;
+  height: 100%;
+  object-fit: cover;
+}
+
+

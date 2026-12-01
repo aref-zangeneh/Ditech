@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22.226" height="22.226" viewBox="0 0 22.226 22.226">
+  <defs>
+    <style>
+      .cls-1 {
+      fill: none;
+      stroke: #0074BC;
+      stroke-miterlimit: 10;
+      stroke-width: 1.5px;
+      }
+    </style>
+  </defs>
+  <g id="Group_586" data-name="Group 586" transform="translate(878.94 -2131.211) rotate(45)">
+    <path id="Path_174" data-name="Path 174" class="cls-1" d="M896.122,2123.858l-2.389,2.389a3.184,3.184,0,0,0,0,4.5l2.389,2.389a3.183,3.183,0,0,0,2.251.932h8.293a3.183,3.183,0,0,0,3.183-3.183v-4.779a3.184,3.184,0,0,0-3.183-3.183h-8.293A3.184,3.184,0,0,0,896.122,2123.858Z" transform="translate(0 0)"/>
+    <circle id="Ellipse_22" data-name="Ellipse 22" class="cls-1" cx="1.586" cy="1.586" r="1.586" transform="translate(897.023 2126.912)"/>
+  </g>
+</svg>

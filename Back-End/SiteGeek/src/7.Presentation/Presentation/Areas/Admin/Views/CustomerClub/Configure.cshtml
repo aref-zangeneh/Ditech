@@ -1,0 +1,78 @@
+﻿@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.CustomerClub.CustomerClubMainSettingsModel
+
+@{
+    Layout = "_AdminLayout";
+}
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="col-md-12 p-2 mt-2 ml-2 h5 font-weight-bold">
+            مدیریت باشگاه مشتریان
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="col-md-12 text-right p-2">
+            <button type="button" class="btn btn-warning mr-1" onclick="resetAllPoints()" data-modal-id="resetAllPointsModal">تنظیم مجدد امتیازات کاربران در همه سطوح</button>
+        </div>
+    </div>
+</div>
+<hr>
+
+
+@if (!(Model.CustomerClubProductIdShow || Model.LoyalRoleSystemNameShow || Model.RegisterPointShow))
+{
+    <form asp-controller="CustomerClub" asp-action="Configure" method="post" id="customerclublevelsgrid">
+        <div class="card card-default card-search">
+            <div class="card-body">
+                <div id="CustomerClubadditionalSettings">
+                    <div class="row">
+                        <div class="col-md-7">
+                            <div class="form-group row">
+                                <div class="col-md-4">
+                                    <sitegeek-label asp-for="Active" />
+                                </div>
+                                <div class="col-md-8">
+                                    <sitegeek-editor asp-for="Active" />
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-md-4">
+                                    <sitegeek-label asp-for="CustomerClubProductId" />
+                                </div>
+                                <div class="col-md-8">
+                                    <sitegeek-editor asp-for="CustomerClubProductId" />
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-md-4">
+                                    <sitegeek-label asp-for="LoyalRoleSystemName" />
+                                </div>
+                                <div class="col-md-8">
+                                    <sitegeek-editor asp-for="LoyalRoleSystemName" />
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-md-4">
+                                    <sitegeek-label asp-for="RegisterPoint" />
+                                </div>
+                                <div class="col-md-8">
+                                    <sitegeek-editor asp-for="RegisterPoint" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="text-center col-12">
+                            <button type="submit" name="save" class="btn btn-success btn-default">@T("admin.customerclub.settings.save.label")</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+}
+
+
+@await Html.PartialAsync("_CustomerClubLevels")

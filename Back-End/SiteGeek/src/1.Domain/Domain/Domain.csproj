@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net9.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>disable</Nullable>
+		<Description>The Domain project contains a set of core classes for siteGeek, such as caching, events, helpers, and business objects (for example, Order and Customer entities).</Description>
+	</PropertyGroup>
+
+	<ItemGroup>
+	  <Compile Remove="Data\**" />
+	  <EmbeddedResource Remove="Data\**" />
+	  <None Remove="Data\**" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <ProjectReference Include="..\..\0.SharedKernel\SharedKernel\SharedKernel.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <None Include="Interfaces\Persistence\ISiteGeekConnectionStringInfo.cs" />
+	  <None Include="Interfaces\Persistence\ISiteGeekDataProvider.cs" />
+	  <None Include="Interfaces\Persistence\ITempDataStorage.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <PackageReference Include="AWSSDK.S3" Version="3.7.8.4" />
+	  <PackageReference Include="MailKit" Version="4.12.1" />
+	</ItemGroup>
+</Project>

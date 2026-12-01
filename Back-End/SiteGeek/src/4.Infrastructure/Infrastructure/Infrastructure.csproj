@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Localization\**" />
+    <EmbeddedResource Remove="Localization\**" />
+    <None Remove="Localization\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\2.Application\Application\Application.csproj" />
+  </ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="FluentValidation.AspNetCore" Version="11.3.0" />
+		<PackageReference Include="LigerShark.WebOptimizer.Core" Version="3.0.436" />
+		<PackageReference Include="WebMarkupMin.AspNetCoreLatest" Version="2.18.1" />
+		<PackageReference Include="WebMarkupMin.NUglify" Version="2.18.1" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <ProjectReference Include="..\..\0.SharedKernel\SharedKernel\SharedKernel.csproj" />
+	  <ProjectReference Include="..\..\1.Domain\Domain\Domain.csproj" />
+	</ItemGroup>
+
+</Project>

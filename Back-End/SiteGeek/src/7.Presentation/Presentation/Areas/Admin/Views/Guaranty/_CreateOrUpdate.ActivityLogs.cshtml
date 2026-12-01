@@ -1,0 +1,18 @@
+﻿@model Presentation.Areas.Admin.Models.Guaranties.GuarantyModel
+
+<div class="card-body">
+    @if (Model.Id > 0)
+    {
+        @await Component.InvokeAsync("EntityLogSection", new { entityName = "Guaranty", entityValue = Model.Id })
+
+    }
+    else
+    {
+        <div class="card card-default">
+            <div class="card-body">
+                @T("Admin.Guaranty.ActivityLogs")
+            </div>
+        </div>
+    }
+</div>
+

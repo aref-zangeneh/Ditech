@@ -1,0 +1,3685 @@
+﻿using Application.Affiliates;
+using Application.Catalog.Interfaces;
+using Application.Common.Interfaces;
+using Application.Configuration;
+using Application.Customers.Interfaces;
+using Application.Directory.Interfaces;
+using Application.Discounts.Interfaces;
+using Application.Events.Orders;
+using Application.Festivals;
+using Application.Helpers;
+using Application.Localization.Interfaces;
+using Application.Logging;
+using Application.Messages.Interfaces;
+using Application.Orders.Dto;
+using Application.Orders.Interfaces;
+using Application.Orders.Parameters;
+using Application.Orders.Results;
+using Application.Payments.Interfaces;
+using Application.Payments.Requests;
+using Application.Payments.Results;
+using Application.Security;
+using Application.Shipping;
+using Application.Shipping.Events;
+using Application.Tax.Interfaces;
+using Application.Vendors.Interfaces;
+using Domain;
+using Domain.Entities.Catalog;
+using Domain.Entities.Catalog.Enums;
+using Domain.Entities.Common;
+using Domain.Entities.Customers;
+using Domain.Entities.Customers.Enums;
+using Domain.Entities.Directory;
+using Domain.Entities.Discounts;
+using Domain.Entities.Localization;
+using Domain.Entities.Logging.Enums;
+using Domain.Entities.Orders;
+using Domain.Entities.Orders.Enums;
+using Domain.Entities.Payments.Enums;
+using Domain.Entities.Shipping;
+using Domain.Entities.Shipping.Enums;
+using Domain.Entities.Tax.Enums;
+using Domain.Entities.Vendors;
+using Domain.Extensions.Customers;
+using Microsoft.AspNetCore.Http;
+using Newtonsoft.Json;
+using RestSharp;
+using SharedKernel.Defaults;
+using SharedKernel.Enums;
+using SharedKernel.Exceptions;
+using SharedKernel.Extensions.Events;
+using SharedKernel.Helpers;
+using SharedKernel.Settings.Customers;
+using SharedKernel.Settings.Directory;
+using SharedKernel.Settings.Localization;
+using SharedKernel.Settings.Orders;
+using SharedKernel.Settings.Payment;
+using SharedKernel.Settings.Shipping;
+using SharedKernel.Settings.Tax;
+using System.Globalization;
+using System.Text;
+
+
+namespace Application.Orders
+{
+    /// <summary>
+    /// Order processing service
+    /// </summary>
+    public partial class OrderProcessingService : IOrderProcessingService
+    {
+        #region Fields
+
+        private readonly CurrencySettings _currencySettings;
+        private readonly IAddressService _addressService;
+        private readonly IAffiliateService _affiliateService;
+        private readonly ICheckoutAttributeFormatter _checkoutAttributeFormatter;
+        private readonly IStateProvinceService _stateProvinceService;
+        private readonly ICurrencyService _currencyService;
+        private readonly ICustomerActivityService _customerActivityService;
+        private readonly ICustomerService _customerService;
+        private readonly ICustomNumberFormatter _customNumberFormatter;
+        private readonly IDiscountService _discountService;
+        private readonly IEncryptionService _encryptionService;
+        private readonly IEventPublisher _eventPublisher;
+        private readonly IGenericAttributeService _genericAttributeService;
+        private readonly IGiftCardService _giftCardService;
+        private readonly ILanguageService _languageService;
+        private readonly ILocalizationService _localizationService;
+        private readonly ILogger _logger;
+        private readonly IOrderService _orderService;
+        private readonly IOrderTotalCalculationService _orderTotalCalculationService;
+        private readonly IPaymentService _paymentService;
+        private readonly IPaymentMethodManager _paymentMethodManager;
+        private readonly IPdfService _pdfService;
+        private readonly IPriceCalculationService _priceCalculationService;
+        private readonly IPriceFormatter _priceFormatter;
+        private readonly IProductAttributeFormatter _productAttributeFormatter;
+        private readonly IProductAttributeParser _productAttributeParser;
+        private readonly IProductService _productService;
+        private readonly IRewardPointService _rewardPointService;
+        private readonly IShipmentService _shipmentService;
+        private readonly IShippingService _shippingService;
+        private readonly IShoppingCartService _shoppingCartService;
+        private readonly ICityService _cityService;
+        private readonly ITaxService _taxService;
+        private readonly IVendorService _vendorService;
+        private readonly IWebHelper _webHelper;
+        private readonly IWorkContext _workContext;
+        private readonly IWorkflowMessageService _workflowMessageService;
+        private readonly LocalizationSettings _localizationSettings;
+        private readonly OrderSettings _orderSettings;
+        private readonly PaymentSettings _paymentSettings;
+        private readonly RewardPointsSettings _rewardPointsSettings;
+        private readonly ShippingSettings _shippingSettings;
+        private readonly TaxSettings _taxSettings;
+        private readonly IWorkflowSMSService _workflowSMSService;
+        private readonly IPaymentTransactionService _paymentTransactionService;
+        private readonly IProductAttributeService _productAttributeService;
+        private readonly IDateTimeHelper _dateTimeHelper;
+        private readonly ICustomerClubService _customerClubService;
+        private readonly ISettingService _settingService;
+        private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly IFestivalService _festivalService;
+        private readonly IStoreContext _storeContext;
+
+        #endregion
+
+        #region Ctor
+
+        public OrderProcessingService(CurrencySettings currencySettings,
+            IAddressService addressService,
+            IAffiliateService affiliateService,
+            ICheckoutAttributeFormatter checkoutAttributeFormatter,
+            IStateProvinceService stateProvinceService,
+            ICurrencyService currencyService,
+            ICustomerActivityService customerActivityService,
+            ICustomerService customerService,
+            ICustomNumberFormatter customNumberFormatter,
+            IDiscountService discountService,
+            IEncryptionService encryptionService,
+            IEventPublisher eventPublisher,
+            IGenericAttributeService genericAttributeService,
+            IGiftCardService giftCardService,
+            ILanguageService languageService,
+            ILocalizationService localizationService,
+            ILogger logger,
+            IOrderService orderService,
+            IOrderTotalCalculationService orderTotalCalculationService,
+            IPaymentService paymentService,
+            IPdfService pdfService,
+            IPriceCalculationService priceCalculationService,
+            IPriceFormatter priceFormatter,
+            IProductAttributeFormatter productAttributeFormatter,
+            IProductAttributeParser productAttributeParser,
+            IProductService productService,
+            IRewardPointService rewardPointService,
+            IShipmentService shipmentService,
+            IShippingService shippingService,
+            IShoppingCartService shoppingCartService,
+            ICityService cityService,
+            ITaxService taxService,
+            IVendorService vendorService,
+            IWebHelper webHelper,
+            IWorkContext workContext,
+            IWorkflowMessageService workflowMessageService,
+            LocalizationSettings localizationSettings,
+            OrderSettings orderSettings,
+            PaymentSettings paymentSettings,
+            RewardPointsSettings rewardPointsSettings,
+            ShippingSettings shippingSettings,
+            IDateTimeHelper dateTimeHelper,
+            TaxSettings taxSettings,
+            IWorkflowSMSService workflowSMSService,
+            IPaymentTransactionService paymentTransactionService,
+            IProductAttributeService productAttributeService,
+            ICustomerClubService customerClubService,
+            ISettingService settingService,
+            IHttpContextAccessor httpContextAccessor,
+            IFestivalService festivalService,
+            IStoreContext storeContext,
+            IPaymentMethodManager paymentMethodManager)
+        {
+            _currencySettings = currencySettings;
+            _addressService = addressService;
+            _affiliateService = affiliateService;
+            _checkoutAttributeFormatter = checkoutAttributeFormatter;
+            _stateProvinceService = stateProvinceService;
+            _currencyService = currencyService;
+            _customerActivityService = customerActivityService;
+            _customerService = customerService;
+            _customNumberFormatter = customNumberFormatter;
+            _discountService = discountService;
+            _encryptionService = encryptionService;
+            _eventPublisher = eventPublisher;
+            _genericAttributeService = genericAttributeService;
+            _giftCardService = giftCardService;
+            _languageService = languageService;
+            _localizationService = localizationService;
+            _logger = logger;
+            _orderService = orderService;
+            _orderTotalCalculationService = orderTotalCalculationService;
+            _paymentService = paymentService;
+            _pdfService = pdfService;
+            _priceCalculationService = priceCalculationService;
+            _priceFormatter = priceFormatter;
+            _productAttributeFormatter = productAttributeFormatter;
+            _productAttributeParser = productAttributeParser;
+            _productService = productService;
+            _rewardPointService = rewardPointService;
+            _shipmentService = shipmentService;
+            _shippingService = shippingService;
+            _shoppingCartService = shoppingCartService;
+            _cityService = cityService;
+            _taxService = taxService;
+            _vendorService = vendorService;
+            _webHelper = webHelper;
+            _workContext = workContext;
+            _workflowMessageService = workflowMessageService;
+            _localizationSettings = localizationSettings;
+            _orderSettings = orderSettings;
+            _paymentSettings = paymentSettings;
+            _rewardPointsSettings = rewardPointsSettings;
+            _shippingSettings = shippingSettings;
+            _taxSettings = taxSettings;
+            _workflowSMSService = workflowSMSService;
+            _paymentTransactionService = paymentTransactionService;
+            _productAttributeService = productAttributeService;
+            _dateTimeHelper = dateTimeHelper;
+            _customerClubService = customerClubService;
+            _settingService = settingService;
+            _httpContextAccessor = httpContextAccessor;
+            _festivalService = festivalService;
+            _storeContext = storeContext;
+            _paymentMethodManager = paymentMethodManager;
+        }
+
+        #endregion
+
+        #region Nested classes
+
+        /// <summary>
+        /// PlaceOrder container
+        /// </summary>
+        protected class PlaceOrderContainer
+        {
+            public PlaceOrderContainer()
+            {
+                Cart = new List<ShoppingCartItem>();
+                AppliedDiscounts = new List<Discount>();
+                AppliedGiftCards = new List<AppliedGiftCard>();
+            }
+
+            /// <summary>
+            /// Customer
+            /// </summary>
+            public Customer Customer { get; set; }
+
+            /// <summary>
+            /// Customer language
+            /// </summary>
+            public Language CustomerLanguage { get; set; }
+
+            /// <summary>
+            /// Affiliate identifier
+            /// </summary>
+            public int AffiliateId { get; set; }
+
+            /// <summary>
+            /// TAx display type
+            /// </summary>
+            public TaxDisplayType CustomerTaxDisplayType { get; set; }
+
+            /// <summary>
+            /// Selected currency
+            /// </summary>
+            public string CustomerCurrencyCode { get; set; }
+
+            /// <summary>
+            /// Customer currency rate
+            /// </summary>
+            public decimal CustomerCurrencyRate { get; set; }
+
+            /// <summary>
+            /// Billing address
+            /// </summary>
+            public Address BillingAddress { get; set; }
+
+            /// <summary>
+            /// Shipping address
+            /// </summary>
+            public Address ShippingAddress { get; set; }
+
+            /// <summary>
+            /// Shipping status
+            /// </summary>
+            public ShippingStatus ShippingStatus { get; set; }
+
+            /// <summary>
+            /// Selected shipping method
+            /// </summary>
+            public string ShippingMethodName { get; set; }
+
+            /// <summary>
+            /// Shipping rate computation method system name
+            /// </summary>
+            public string ShippingRateComputationMethodSystemName { get; set; }
+
+            /// <summary>
+            /// Is pickup in store selected?
+            /// </summary>
+            public bool PickupInStore { get; set; }
+
+            /// <summary>
+            /// Selected pickup address
+            /// </summary>
+            public Address PickupAddress { get; set; }
+
+            /// <summary>
+            /// Is recurring shopping cart
+            /// </summary>
+            public bool IsRecurringShoppingCart { get; set; }
+
+            /// <summary>
+            /// Initial order (used with recurring payments)
+            /// </summary>
+            public Order InitialOrder { get; set; }
+
+            /// <summary>
+            /// Checkout attributes
+            /// </summary>
+            public string CheckoutAttributeDescription { get; set; }
+
+            /// <summary>
+            /// Shopping cart
+            /// </summary>
+            public string CheckoutAttributesXml { get; set; }
+
+            /// <summary>
+            /// 
+            /// </summary>
+            public IList<ShoppingCartItem> Cart { get; set; }
+
+            /// <summary>
+            /// Applied discounts
+            /// </summary>
+            public List<Discount> AppliedDiscounts { get; set; }
+
+            /// <summary>
+            /// Applied gift cards
+            /// </summary>
+            public List<AppliedGiftCard> AppliedGiftCards { get; set; }
+
+            /// <summary>
+            /// Order subtotal (incl tax)
+            /// </summary>
+            public decimal OrderSubTotalInclTax { get; set; }
+
+            /// <summary>
+            /// Order subtotal (excl tax)
+            /// </summary>
+            public decimal OrderSubTotalExclTax { get; set; }
+
+            /// <summary>
+            /// Subtotal discount (incl tax)
+            /// </summary>
+            public decimal OrderSubTotalDiscountInclTax { get; set; }
+
+            /// <summary>
+            /// Subtotal discount (excl tax)
+            /// </summary>
+            public decimal OrderSubTotalDiscountExclTax { get; set; }
+
+            /// <summary>
+            /// Shipping (incl tax)
+            /// </summary>
+            public decimal OrderShippingTotalInclTax { get; set; }
+
+            /// <summary>
+            /// Shipping (excl tax)
+            /// </summary>
+            public decimal OrderShippingTotalExclTax { get; set; }
+
+            /// <summary>
+            /// Payment additional fee (incl tax)
+            /// </summary>
+            public decimal PaymentAdditionalFeeInclTax { get; set; }
+
+            /// <summary>
+            /// Payment additional fee (excl tax)
+            /// </summary>
+            public decimal PaymentAdditionalFeeExclTax { get; set; }
+
+            /// <summary>
+            /// Tax
+            /// </summary>
+            public decimal OrderTaxTotal { get; set; }
+
+            /// <summary>
+            /// VAT number
+            /// </summary>
+            public string VatNumber { get; set; }
+
+            /// <summary>
+            /// Tax rates
+            /// </summary>
+            public string TaxRates { get; set; }
+
+            /// <summary>
+            /// Order total discount amount
+            /// </summary>
+            public decimal OrderDiscountAmount { get; set; }
+
+            /// <summary>
+            /// Redeemed reward points
+            /// </summary>
+            public int RedeemedRewardPoints { get; set; }
+
+            /// <summary>
+            /// Redeemed reward points amount
+            /// </summary>
+            public decimal RedeemedRewardPointsAmount { get; set; }
+
+            /// <summary>
+            /// Order total
+            /// </summary>
+            public decimal OrderTotal { get; set; }
+
+            /// <summary>
+            /// Gets or sets the order customer club discount (applied to order total)
+            /// </summary>
+            public decimal CustomerClubDiscount { get; set; }
+        }
+
+        #endregion
+
+        #region Utilities
+
+        /// <summary>
+        /// Add order note
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="note">Note text</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task AddOrderNoteAsync(Order order, string note)
+        {
+            await _orderService.InsertOrderNoteAsync(new OrderNote
+            {
+                OrderId = order.Id,
+                Note = note,
+                DisplayToCustomer = false,
+                CreatedOnUtc = DateTime.UtcNow
+            });
+        }
+
+        /// <summary>
+        /// Prepare details to place an order. It also sets some properties to "processPaymentRequest"
+        /// </summary>
+        /// <param name="processPaymentRequest">Process payment request</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the details
+        /// </returns>
+        protected virtual async Task<PlaceOrderContainer> PreparePlaceOrderDetailsAsync(ProcessPaymentRequest processPaymentRequest)
+        {
+            var details = new PlaceOrderContainer
+            {
+                //customer
+                Customer = await _customerService.GetCustomerByIdAsync(processPaymentRequest.CustomerId)
+            };
+            if (details.Customer == null)
+                throw new ArgumentException("Customer is not set");
+
+            //affiliate
+            var affiliate = await _affiliateService.GetAffiliateByIdAsync(details.Customer.AffiliateId);
+            if (affiliate != null && affiliate.Active && !affiliate.Deleted)
+                details.AffiliateId = affiliate.Id;
+
+            //check whether customer is guest
+            if (await _customerService.IsGuestAsync(details.Customer) && !_orderSettings.AnonymousCheckoutAllowed)
+                throw new SiteGeekException("Anonymous checkout is not allowed");
+
+            //customer currency
+            var currencyTmp = await _currencyService.GetCurrencyByIdAsync(
+                await _genericAttributeService.GetAttributeAsync<int>(details.Customer, SiteGeekCustomerDefaults.CurrencyIdAttribute, processPaymentRequest.StoreId));
+            var customerCurrency = currencyTmp != null && currencyTmp.Published ? currencyTmp : await _workContext.GetWorkingCurrencyAsync();
+            var primaryStoreCurrency = await _currencyService.GetCurrencyByIdAsync(_currencySettings.PrimaryStoreCurrencyId);
+            details.CustomerCurrencyCode = customerCurrency.CurrencyCode;
+            details.CustomerCurrencyRate = customerCurrency.Rate / primaryStoreCurrency.Rate;
+
+            //customer language
+            details.CustomerLanguage = await _languageService.GetLanguageByIdAsync(
+                await _genericAttributeService.GetAttributeAsync<int>(details.Customer, SiteGeekCustomerDefaults.LanguageIdAttribute, processPaymentRequest.StoreId));
+            if (details.CustomerLanguage == null || !details.CustomerLanguage.Published)
+                details.CustomerLanguage = await _workContext.GetWorkingLanguageAsync();
+
+            //billing address
+            if (details.Customer.BillingAddressId is null)
+            {
+                var addresses = await _customerService.GetAddressesByCustomerIdAsync(details.Customer.Id);
+                if (!addresses.Any())
+                    throw new SiteGeekException("Billing address is not provided");
+                else
+                {
+                    details.Customer.BillingAddressId = addresses.FirstOrDefault().Id;
+                }
+            }
+
+            var billingAddress = await _customerService.GetCustomerBillingAddressAsync(details.Customer);
+
+
+            if (!CommonHelper.IsValidEmail(string.IsNullOrEmpty(billingAddress.Email) ? details.Customer.Email : billingAddress.Email))
+                if (!string.IsNullOrEmpty(details.Customer.Username))
+                {
+                    var customer = details.Customer;
+                    customer.Email = $"{customer.Username}@faresbazar.com";
+                    await _customerService.UpdateCustomerAsync(customer);
+                }
+                else
+                {
+                    throw new SiteGeekException("Email is not valid");
+                }
+
+            details.BillingAddress = _addressService.CloneAddress(billingAddress);
+
+            if (await _stateProvinceService.GetStateProvinceByAddressAsync(details.BillingAddress) is StateProvince billingStateProvince && !billingStateProvince.AllowsBilling)
+                throw new SiteGeekException($"StateProvince '{billingStateProvince.Name}' is not allowed for billing");
+
+            //checkout attributes
+            details.CheckoutAttributesXml = await _genericAttributeService.GetAttributeAsync<string>(details.Customer, SiteGeekCustomerDefaults.CheckoutAttributes, processPaymentRequest.StoreId);
+            details.CheckoutAttributeDescription = await _checkoutAttributeFormatter.FormatAttributesAsync(details.CheckoutAttributesXml, details.Customer);
+
+            //load shopping cart
+            details.Cart = await _shoppingCartService.GetShoppingCartAsync(details.Customer, ShoppingCartType.ShoppingCart, processPaymentRequest.StoreId);
+
+            if (!details.Cart.Any())
+                throw new SiteGeekException("Cart is empty");
+
+            //validate the entire shopping cart
+            var warnings = await _shoppingCartService.GetShoppingCartWarningsAsync(details.Cart, details.CheckoutAttributesXml, true);
+            if (warnings.Any())
+                throw new SiteGeekException(warnings.Aggregate(string.Empty, (current, next) => $"{current}{next};"));
+
+            //validate individual cart items
+            foreach (var sci in details.Cart)
+            {
+                var product = await _productService.GetProductByIdAsync(sci.ProductId);
+
+                var sciWarnings = await _shoppingCartService.GetShoppingCartItemWarningsAsync(details.Customer,
+                    sci.ShoppingCartType, product, processPaymentRequest.StoreId, sci.AttributesXml,
+                    sci.CustomerEnteredPrice, sci.RentalStartDateUtc, sci.RentalEndDateUtc, sci.Quantity, false, sci.Id, currentPrice: sci.CurrentPrice);
+                if (sciWarnings.Any())
+                    throw new SiteGeekException(sciWarnings.Aggregate(string.Empty, (current, next) => $"{current}{next};"));
+            }
+
+            //min totals validation
+            if (!await ValidateMinOrderSubtotalAmountAsync(details.Cart))
+            {
+                var minOrderSubtotalAmount = await _currencyService.ConvertFromPrimaryStoreCurrencyAsync(_orderSettings.MinOrderSubtotalAmount, await _workContext.GetWorkingCurrencyAsync());
+                throw new SiteGeekException(string.Format(await _localizationService.GetResourceAsync("Checkout.MinOrderSubtotalAmount"),
+                    await _priceFormatter.FormatPriceAsync(minOrderSubtotalAmount, true, false)));
+            }
+
+            if (!await ValidateMinOrderTotalAmountAsync(details.Cart))
+            {
+                var minOrderTotalAmount = await _currencyService.ConvertFromPrimaryStoreCurrencyAsync(_orderSettings.MinOrderTotalAmount, await _workContext.GetWorkingCurrencyAsync());
+                throw new SiteGeekException(string.Format(await _localizationService.GetResourceAsync("Checkout.MinOrderTotalAmount"),
+                    await _priceFormatter.FormatPriceAsync(minOrderTotalAmount, true, false)));
+            }
+
+
+            //tax display type
+            if (_taxSettings.AllowCustomersToSelectTaxDisplayType)
+                details.CustomerTaxDisplayType = (TaxDisplayType)await _genericAttributeService.GetAttributeAsync<int>(details.Customer, SiteGeekCustomerDefaults.TaxDisplayTypeIdAttribute, processPaymentRequest.StoreId);
+            else
+                details.CustomerTaxDisplayType = _taxSettings.TaxDisplayType;
+
+            //sub total (incl tax)
+            var (orderSubTotalDiscountAmount, orderSubTotalAppliedDiscounts, subTotalWithoutDiscountBase, _, _) = await _orderTotalCalculationService.GetShoppingCartSubTotalAsync(details.Cart, true);
+            details.OrderSubTotalInclTax = subTotalWithoutDiscountBase;
+            details.OrderSubTotalDiscountInclTax = orderSubTotalDiscountAmount;
+
+            //discount history
+            foreach (var disc in orderSubTotalAppliedDiscounts)
+                if (!_discountService.ContainsDiscount(details.AppliedDiscounts, disc))
+                    details.AppliedDiscounts.Add(disc);
+
+            //sub total (excl tax)
+            (orderSubTotalDiscountAmount, _, subTotalWithoutDiscountBase, _, _) = await _orderTotalCalculationService.GetShoppingCartSubTotalAsync(details.Cart, false);
+            details.OrderSubTotalExclTax = subTotalWithoutDiscountBase;
+            details.OrderSubTotalDiscountExclTax = orderSubTotalDiscountAmount;
+
+            //shipping info
+            if (await _shoppingCartService.ShoppingCartRequiresShippingAsync(details.Cart))
+            {
+                var pickupPoint = await _genericAttributeService.GetAttributeAsync<PickupPoint>(details.Customer,
+                    SiteGeekCustomerDefaults.SelectedPickupPointAttribute, processPaymentRequest.StoreId);
+                if (_shippingSettings.AllowPickupInStore && pickupPoint != null)
+                {
+                    var stateProvince = await _stateProvinceService.GetStateProvinceByTwoLetterIsoCodeAsync(pickupPoint.StateProvinceCode);
+                    //var city = await _cityService.GetCityByAbbreviationAsync(pickupPoint.StateAbbreviation, stateProvince?.Id);
+
+                    details.PickupInStore = true;
+                    details.PickupAddress = new Address
+                    {
+                        Address1 = pickupPoint.Address,
+                        City = pickupPoint.City,
+                        County = "County",
+                        CityId = stateProvince?.Id,
+                        ZipPostalCode = pickupPoint.ZipPostalCode,
+                        CreatedOnUtc = DateTime.UtcNow
+                    };
+                }
+                else
+                {
+                    if (details.Customer.ShippingAddressId == null && details.Customer.BillingAddressId != null)
+                        details.Customer.ShippingAddressId = details.Customer.BillingAddressId;
+
+                    if (details.Customer.ShippingAddressId == null)
+                        throw new SiteGeekException("Shipping address is not provided");
+
+                    var shippingAddress = await _customerService.GetCustomerShippingAddressAsync(details.Customer);
+
+                    if (!CommonHelper.IsValidEmail(string.IsNullOrEmpty(shippingAddress.Email) ? details.Customer.Email : shippingAddress.Email))
+                        throw new SiteGeekException("Email is not valid");
+
+                    //clone shipping address
+                    details.ShippingAddress = _addressService.CloneAddress(shippingAddress);
+
+                    if (await _stateProvinceService.GetStateProvinceByAddressAsync(details.ShippingAddress) is StateProvince shippingStateProvince && !shippingStateProvince.AllowsShipping)
+                        throw new SiteGeekException($"StateProvince '{shippingStateProvince.Name}' is not allowed for shipping");
+                }
+
+                var shippingOption = await _genericAttributeService.GetAttributeAsync<ShippingOption>(details.Customer,
+                    SiteGeekCustomerDefaults.SelectedShippingOptionAttribute, processPaymentRequest.StoreId);
+                if (shippingOption != null)
+                {
+                    details.ShippingMethodName = shippingOption.Name;
+                    details.ShippingRateComputationMethodSystemName = shippingOption.ShippingRateComputationMethodSystemName;
+                }
+
+                details.ShippingStatus = ShippingStatus.NotYetShipped;
+            }
+            else
+                details.ShippingStatus = ShippingStatus.ShippingNotRequired;
+
+            //shipping total
+            var (orderShippingTotalInclTax, _, shippingTotalDiscounts) = await _orderTotalCalculationService.GetShoppingCartShippingTotalAsync(details.Cart, true);
+            var (orderShippingTotalExclTax, _, _) = await _orderTotalCalculationService.GetShoppingCartShippingTotalAsync(details.Cart, false);
+            if (!orderShippingTotalInclTax.HasValue || !orderShippingTotalExclTax.HasValue)
+                throw new SiteGeekException("Shipping total couldn't be calculated");
+
+            details.OrderShippingTotalInclTax = orderShippingTotalInclTax.Value;
+            details.OrderShippingTotalExclTax = orderShippingTotalExclTax.Value;
+
+            foreach (var disc in shippingTotalDiscounts)
+                if (!_discountService.ContainsDiscount(details.AppliedDiscounts, disc))
+                    details.AppliedDiscounts.Add(disc);
+
+            //payment total
+            var paymentAdditionalFee = processPaymentRequest.PaymentMethodSystemName == "Wallet" ? 0 : await _paymentService.GetAdditionalHandlingFeeAsync(details.Cart, processPaymentRequest.PaymentMethodSystemName);
+            details.PaymentAdditionalFeeInclTax = (await _taxService.GetPaymentMethodAdditionalFeeAsync(paymentAdditionalFee, true, details.Customer)).price;
+            details.PaymentAdditionalFeeExclTax = (await _taxService.GetPaymentMethodAdditionalFeeAsync(paymentAdditionalFee, false, details.Customer)).price;
+
+            //tax amount
+            SortedDictionary<decimal, decimal> taxRatesDictionary;
+            (details.OrderTaxTotal, taxRatesDictionary) = await _orderTotalCalculationService.GetTaxTotalAsync(details.Cart);
+
+            //VAT number
+            var customerVatStatus = (VatNumberStatus)await _genericAttributeService.GetAttributeAsync<int>(details.Customer, SiteGeekCustomerDefaults.VatNumberStatusIdAttribute);
+            if (_taxSettings.EuVatEnabled && customerVatStatus == VatNumberStatus.Valid)
+                details.VatNumber = await _genericAttributeService.GetAttributeAsync<string>(details.Customer, SiteGeekCustomerDefaults.VatNumberAttribute);
+
+            //tax rates
+            details.TaxRates = taxRatesDictionary.Aggregate(string.Empty, (current, next) =>
+                $"{current}{next.Key.ToString(CultureInfo.InvariantCulture)}:{next.Value.ToString(CultureInfo.InvariantCulture)};   ");
+
+            //order total (and applied discounts, gift cards, reward points)
+            var (orderTotal, orderDiscountAmount, orderAppliedDiscounts, appliedGiftCards, redeemedRewardPoints, redeemedRewardPointsAmount, customerClubDiscount) = await _orderTotalCalculationService.GetShoppingCartTotalAsync(details.Cart);
+            if (!orderTotal.HasValue)
+                throw new SiteGeekException("Order total couldn't be calculated");
+
+            details.OrderDiscountAmount = orderDiscountAmount;
+            details.RedeemedRewardPoints = redeemedRewardPoints;
+            details.RedeemedRewardPointsAmount = redeemedRewardPointsAmount;
+            details.CustomerClubDiscount = customerClubDiscount;
+            details.AppliedGiftCards = appliedGiftCards;
+            details.OrderTotal = orderTotal.Value;
+
+            //discount history
+            foreach (var disc in orderAppliedDiscounts)
+                if (!_discountService.ContainsDiscount(details.AppliedDiscounts, disc))
+                    details.AppliedDiscounts.Add(disc);
+
+            processPaymentRequest.OrderTotal = details.OrderTotal;
+
+            //recurring or standard shopping cart?
+            details.IsRecurringShoppingCart = await _shoppingCartService.ShoppingCartIsRecurringAsync(details.Cart);
+            if (!details.IsRecurringShoppingCart)
+                return details;
+
+            var (recurringCyclesError, recurringCycleLength, recurringCyclePeriod, recurringTotalCycles) = await _shoppingCartService.GetRecurringCycleInfoAsync(details.Cart);
+
+            if (!string.IsNullOrEmpty(recurringCyclesError))
+                throw new SiteGeekException(recurringCyclesError);
+
+            processPaymentRequest.RecurringCycleLength = recurringCycleLength;
+            processPaymentRequest.RecurringCyclePeriod = recurringCyclePeriod;
+            processPaymentRequest.RecurringTotalCycles = recurringTotalCycles;
+
+            return details;
+        }
+
+        /// <summary>
+        /// Prepare details to place order based on the recurring payment.
+        /// </summary>
+        /// <param name="processPaymentRequest">Process payment request</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the details
+        /// </returns>
+        protected virtual async Task<PlaceOrderContainer> PrepareRecurringOrderDetailsAsync(ProcessPaymentRequest processPaymentRequest)
+        {
+            var details = new PlaceOrderContainer
+            {
+                IsRecurringShoppingCart = true,
+                //load initial order
+                InitialOrder = processPaymentRequest.InitialOrder
+            };
+
+            if (details.InitialOrder == null)
+                throw new ArgumentException("Initial order is not set for recurring payment");
+
+            processPaymentRequest.PaymentMethodSystemName = details.InitialOrder.PaymentMethodSystemName;
+
+            //customer
+            details.Customer = await _customerService.GetCustomerByIdAsync(processPaymentRequest.CustomerId);
+            if (details.Customer == null)
+                throw new ArgumentException("Customer is not set");
+
+            //affiliate
+            var affiliate = await _affiliateService.GetAffiliateByIdAsync(details.Customer.AffiliateId);
+            if (affiliate != null && affiliate.Active && !affiliate.Deleted)
+                details.AffiliateId = affiliate.Id;
+
+            //check whether customer is guest
+            if (await _customerService.IsGuestAsync(details.Customer) && !_orderSettings.AnonymousCheckoutAllowed)
+                throw new SiteGeekException("Anonymous checkout is not allowed");
+
+            //customer currency
+            details.CustomerCurrencyCode = details.InitialOrder.CustomerCurrencyCode;
+            details.CustomerCurrencyRate = details.InitialOrder.CurrencyRate;
+
+            //customer language
+            details.CustomerLanguage = await _languageService.GetLanguageByIdAsync(details.InitialOrder.CustomerLanguageId);
+            if (details.CustomerLanguage == null || !details.CustomerLanguage.Published)
+                details.CustomerLanguage = await _workContext.GetWorkingLanguageAsync();
+
+            //billing address
+            if (details.InitialOrder.BillingAddressId == 0)
+                throw new SiteGeekException("Billing address is not available");
+
+            var billingAddress = await _addressService.GetAddressByIdAsync(details.InitialOrder.BillingAddressId);
+
+            details.BillingAddress = _addressService.CloneAddress(billingAddress);
+            if (await _stateProvinceService.GetStateProvinceByAddressAsync(billingAddress) is StateProvince billingStateProvince && !billingStateProvince.AllowsBilling)
+                throw new SiteGeekException($"StateProvince '{billingStateProvince.Name}' is not allowed for billing");
+
+            //checkout attributes
+            details.CheckoutAttributesXml = details.InitialOrder.CheckoutAttributesXml;
+            details.CheckoutAttributeDescription = details.InitialOrder.CheckoutAttributeDescription;
+
+            //tax display type
+            details.CustomerTaxDisplayType = details.InitialOrder.CustomerTaxDisplayType;
+
+            //sub total
+            details.OrderSubTotalInclTax = details.InitialOrder.OrderSubtotalInclTax;
+            details.OrderSubTotalExclTax = details.InitialOrder.OrderSubtotalExclTax;
+            details.OrderSubTotalDiscountExclTax = details.InitialOrder.OrderSubTotalDiscountExclTax;
+            details.OrderSubTotalDiscountInclTax = details.InitialOrder.OrderSubTotalDiscountInclTax;
+
+            //shipping info
+            if (details.InitialOrder.ShippingStatus != ShippingStatus.ShippingNotRequired)
+            {
+                details.PickupInStore = details.InitialOrder.PickupInStore;
+                if (!details.PickupInStore)
+                {
+                    if (!details.InitialOrder.ShippingAddressId.HasValue || await _addressService.GetAddressByIdAsync(details.InitialOrder.ShippingAddressId.Value) is not Address shippingAddress)
+                        throw new SiteGeekException("Shipping address is not available");
+
+                    //clone shipping address
+                    details.ShippingAddress = _addressService.CloneAddress(shippingAddress);
+                    if (await _stateProvinceService.GetStateProvinceByAddressAsync(details.ShippingAddress) is StateProvince shippingStateProvince && !shippingStateProvince.AllowsShipping)
+                        throw new SiteGeekException($"StateProvince '{shippingStateProvince.Name}' is not allowed for shipping");
+                }
+                else if (details.InitialOrder.PickupAddressId.HasValue && await _addressService.GetAddressByIdAsync(details.InitialOrder.PickupAddressId.Value) is Address pickupAddress)
+                    details.PickupAddress = _addressService.CloneAddress(pickupAddress);
+
+                details.ShippingMethodName = details.InitialOrder.ShippingMethod;
+                details.ShippingRateComputationMethodSystemName = details.InitialOrder.ShippingRateComputationMethodSystemName;
+                details.ShippingStatus = ShippingStatus.NotYetShipped;
+            }
+            else
+                details.ShippingStatus = ShippingStatus.ShippingNotRequired;
+
+            //shipping total
+            details.OrderShippingTotalInclTax = details.InitialOrder.OrderShippingInclTax;
+            details.OrderShippingTotalExclTax = details.InitialOrder.OrderShippingExclTax;
+
+            //payment total
+            details.PaymentAdditionalFeeInclTax = details.InitialOrder.PaymentMethodAdditionalFeeInclTax;
+            details.PaymentAdditionalFeeExclTax = details.InitialOrder.PaymentMethodAdditionalFeeExclTax;
+
+            //tax total
+            details.OrderTaxTotal = details.InitialOrder.OrderTax;
+
+            //tax rates
+            details.TaxRates = details.InitialOrder.TaxRates;
+
+            //VAT number
+            details.VatNumber = details.InitialOrder.VatNumber;
+
+            //discount history (the same)
+            foreach (var duh in await _discountService.GetAllDiscountUsageHistoryAsync(orderId: details.InitialOrder.Id))
+            {
+                var d = await _discountService.GetDiscountByIdAsync(duh.DiscountId);
+                if (d != null)
+                    details.AppliedDiscounts.Add(d);
+            }
+
+            //order total
+            details.OrderDiscountAmount = details.InitialOrder.OrderDiscount;
+            details.OrderTotal = details.InitialOrder.OrderTotal;
+            processPaymentRequest.OrderTotal = details.OrderTotal;
+
+            return details;
+        }
+
+        /// <summary>
+        /// Save order and add order notes
+        /// </summary>
+        /// <param name="processPaymentRequest">Process payment request</param>
+        /// <param name="processPaymentResult">Process payment result</param>
+        /// <param name="details">Details</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the order
+        /// </returns>
+        protected virtual async Task<Order> SaveOrderDetailsAsync(ProcessPaymentRequest processPaymentRequest,
+            ProcessPaymentResult processPaymentResult, PlaceOrderContainer details)
+        {
+            var order = new Order
+            {
+                StoreId = processPaymentRequest.StoreId,
+                OrderGuid = processPaymentRequest.OrderGuid,
+                CustomerId = details.Customer.Id,
+                CustomerLanguageId = details.CustomerLanguage.Id,
+                CustomerTaxDisplayType = details.CustomerTaxDisplayType,
+                CustomerIp = _webHelper.GetCurrentIpAddress(),
+                OrderSubtotalInclTax = details.OrderSubTotalInclTax,
+                OrderSubtotalExclTax = details.OrderSubTotalExclTax,
+                OrderSubTotalDiscountInclTax = details.OrderSubTotalDiscountInclTax,
+                OrderSubTotalDiscountExclTax = details.OrderSubTotalDiscountExclTax,
+                OrderShippingInclTax = details.OrderShippingTotalInclTax,
+                OrderShippingExclTax = details.OrderShippingTotalExclTax,
+                PaymentMethodAdditionalFeeInclTax = details.PaymentAdditionalFeeInclTax,
+                PaymentMethodAdditionalFeeExclTax = details.PaymentAdditionalFeeExclTax,
+                TaxRates = details.TaxRates,
+                OrderTax = details.OrderTaxTotal,
+                OrderTotal = details.OrderTotal,
+                RefundedAmount = decimal.Zero,
+                OrderDiscount = details.OrderDiscountAmount,
+                CustomerClubDiscount = details.CustomerClubDiscount,
+                CheckoutAttributeDescription = details.CheckoutAttributeDescription,
+                CheckoutAttributesXml = details.CheckoutAttributesXml,
+                CustomerCurrencyCode = details.CustomerCurrencyCode,
+                CurrencyRate = details.CustomerCurrencyRate,
+                AffiliateId = details.AffiliateId,
+                OrderStatus = OrderStatus.Pending,
+                AllowStoringCreditCardNumber = processPaymentResult.AllowStoringCreditCardNumber,
+                CardType = processPaymentResult.AllowStoringCreditCardNumber ? _encryptionService.EncryptText(processPaymentRequest.CreditCardType) : string.Empty,
+                CardName = processPaymentResult.AllowStoringCreditCardNumber ? _encryptionService.EncryptText(processPaymentRequest.CreditCardName) : string.Empty,
+                CardNumber = processPaymentResult.AllowStoringCreditCardNumber ? _encryptionService.EncryptText(processPaymentRequest.CreditCardNumber) : string.Empty,
+                MaskedCreditCardNumber = _encryptionService.EncryptText(_paymentService.GetMaskedCreditCardNumber(processPaymentRequest.CreditCardNumber)),
+                CardCvv2 = processPaymentResult.AllowStoringCreditCardNumber ? _encryptionService.EncryptText(processPaymentRequest.CreditCardCvv2) : string.Empty,
+                CardExpirationMonth = processPaymentResult.AllowStoringCreditCardNumber ? _encryptionService.EncryptText(processPaymentRequest.CreditCardExpireMonth.ToString()) : string.Empty,
+                CardExpirationYear = processPaymentResult.AllowStoringCreditCardNumber ? _encryptionService.EncryptText(processPaymentRequest.CreditCardExpireYear.ToString()) : string.Empty,
+                PaymentMethodSystemName = processPaymentRequest.PaymentMethodSystemName,
+                AuthorizationTransactionId = processPaymentResult.AuthorizationTransactionId,
+                AuthorizationTransactionCode = processPaymentResult.AuthorizationTransactionCode,
+                AuthorizationTransactionResult = processPaymentResult.AuthorizationTransactionResult,
+                CaptureTransactionId = processPaymentResult.CaptureTransactionId,
+                CaptureTransactionResult = processPaymentResult.CaptureTransactionResult,
+                SubscriptionTransactionId = processPaymentResult.SubscriptionTransactionId,
+                PaymentStatus = processPaymentResult.NewPaymentStatus,
+                PaidDateUtc = null,
+                PickupInStore = details.PickupInStore,
+                ShippingStatus = details.ShippingStatus,
+                ShippingMethod = details.ShippingMethodName,
+                ShippingRateComputationMethodSystemName = details.ShippingRateComputationMethodSystemName,
+                CustomValuesXml = _paymentService.SerializeCustomValues(processPaymentRequest),
+                VatNumber = details.VatNumber,
+                CreatedOnUtc = DateTime.UtcNow,
+                CustomOrderNumber = string.Empty
+            };
+
+            if (details.BillingAddress is null)
+                throw new SiteGeekException("Billing address is not provided");
+
+            await _addressService.InsertAddressAsync(details.BillingAddress);
+            order.BillingAddressId = details.BillingAddress.Id;
+
+            if (details.PickupAddress != null)
+            {
+                await _addressService.InsertAddressAsync(details.PickupAddress);
+                order.PickupAddressId = details.PickupAddress.Id;
+            }
+
+            if (details.ShippingAddress != null)
+            {
+                await _addressService.InsertAddressAsync(details.ShippingAddress);
+                order.ShippingAddressId = details.ShippingAddress.Id;
+            }
+
+            await _orderService.InsertOrderAsync(order);
+
+            //generate and set custom order number
+            order.CustomOrderNumber = _customNumberFormatter.GenerateOrderCustomNumber(order);
+            await _orderService.UpdateOrderAsync(order);
+
+            //reward points history
+            if (details.RedeemedRewardPointsAmount <= decimal.Zero)
+                return order;
+
+            order.RedeemedRewardPointsEntryId = await _rewardPointService.AddRewardPointsHistoryEntryAsync(details.Customer, -details.RedeemedRewardPoints, order.StoreId,
+                string.Format(await _localizationService.GetResourceAsync("RewardPoints.Message.RedeemedForOrder", order.CustomerLanguageId), order.CustomOrderNumber),
+                order, details.RedeemedRewardPointsAmount);
+            await _customerService.UpdateCustomerAsync(details.Customer);
+            await _orderService.UpdateOrderAsync(order);
+
+            return order;
+        }
+
+        /// <summary>
+        /// Send "order placed" notifications and save order notes
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task SendNotificationsAndSaveNotesAsync(Order order)
+        {
+            //notes, messages
+            await AddOrderNoteAsync(order, _workContext.OriginalCustomerIfImpersonated != null
+                ? $"Order placed by a store owner ('{_workContext.OriginalCustomerIfImpersonated.Email}'. ID = {_workContext.OriginalCustomerIfImpersonated.Id}) impersonating the customer."
+                : "Order placed");
+
+            //send email notifications
+            var orderPlacedStoreOwnerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderPlacedStoreOwnerNotificationAsync(order, _localizationSettings.DefaultAdminLanguageId);
+            if (orderPlacedStoreOwnerNotificationQueuedEmailIds.Any())
+                await AddOrderNoteAsync(order, $"\"Order placed\" email (to store owner) has been queued. Queued email identifiers: {string.Join(", ", orderPlacedStoreOwnerNotificationQueuedEmailIds)}.");
+
+            var orderPlacedAttachmentFilePath = _orderSettings.AttachPdfInvoiceToOrderPlacedEmail ?
+                (await _pdfService.PrintOrderToPdfAsync(order)) : null;
+            var orderPlacedAttachmentFileName = _orderSettings.AttachPdfInvoiceToOrderPlacedEmail ?
+                "order.pdf" : null;
+            var orderPlacedCustomerNotificationQueuedEmailIds = await _workflowMessageService
+                .SendOrderPlacedCustomerNotificationAsync(order, order.CustomerLanguageId, orderPlacedAttachmentFilePath, orderPlacedAttachmentFileName);
+            await _workflowSMSService.SendOrderPlacedCustomerNotificationAsync(order);
+            if (orderPlacedCustomerNotificationQueuedEmailIds.Any())
+                await AddOrderNoteAsync(order, $"\"Order placed\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderPlacedCustomerNotificationQueuedEmailIds)}.");
+
+            var vendors = await GetVendorsInOrderAsync(order);
+            foreach (var vendor in vendors)
+            {
+                var orderPlacedVendorNotificationQueuedEmailIds = await _workflowMessageService.SendOrderPlacedVendorNotificationAsync(order, vendor, _localizationSettings.DefaultAdminLanguageId);
+                if (orderPlacedVendorNotificationQueuedEmailIds.Any())
+                    await AddOrderNoteAsync(order, $"\"Order placed\" email (to vendor) has been queued. Queued email identifiers: {string.Join(", ", orderPlacedVendorNotificationQueuedEmailIds)}.");
+            }
+
+            if (order.AffiliateId == 0)
+                return;
+
+            var orderPlacedAffiliateNotificationQueuedEmailIds = await _workflowMessageService.SendOrderPlacedAffiliateNotificationAsync(order, _localizationSettings.DefaultAdminLanguageId);
+            if (orderPlacedAffiliateNotificationQueuedEmailIds.Any())
+                await AddOrderNoteAsync(order, $"\"Order placed\" email (to affiliate) has been queued. Queued email identifiers: {string.Join(", ", orderPlacedAffiliateNotificationQueuedEmailIds)}.");
+        }
+
+        /// <summary>
+        /// Award (earn) reward points (for placing a new order)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task AwardRewardPointsAsync(Order order)
+        {
+            if (order is null)
+                throw new ArgumentNullException(nameof(order));
+
+            var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+            var totalForRewardPoints = _orderTotalCalculationService
+                .CalculateApplicableOrderTotalForRewardPoints(order.OrderShippingInclTax, order.OrderTotal);
+            var points = totalForRewardPoints > decimal.Zero ?
+                await _orderTotalCalculationService.CalculateRewardPointsAsync(customer, totalForRewardPoints) : 0;
+            if (points == 0)
+                return;
+
+            //Ensure that reward points were not added (earned) before. We should not add reward points if they were already earned for this order
+            if (order.RewardPointsHistoryEntryId.HasValue)
+                return;
+
+            //check whether delay is set
+            DateTime? activatingDate = null;
+            if (_rewardPointsSettings.ActivationDelay > 0)
+            {
+                var delayPeriod = (RewardPointsActivatingDelayPeriod)_rewardPointsSettings.ActivationDelayPeriodId;
+                var delayInHours = delayPeriod.ToHours(_rewardPointsSettings.ActivationDelay);
+                activatingDate = DateTime.UtcNow.AddHours(delayInHours);
+            }
+
+            //whether points validity is set
+            DateTime? endDate = null;
+            if (_rewardPointsSettings.PurchasesPointsValidity > 0)
+                endDate = (activatingDate ?? DateTime.UtcNow).AddDays(_rewardPointsSettings.PurchasesPointsValidity.Value);
+
+            //add reward points
+            order.RewardPointsHistoryEntryId = await _rewardPointService.AddRewardPointsHistoryEntryAsync(customer, points, order.StoreId,
+                string.Format(await _localizationService.GetResourceAsync("RewardPoints.Message.EarnedForOrder"), order.CustomOrderNumber),
+                activatingDate: activatingDate, endDate: endDate);
+
+            await _orderService.UpdateOrderAsync(order);
+        }
+
+        /// <summary>
+        /// Reduce (cancel) reward points (previously awarded for placing an order)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task ReduceRewardPointsAsync(Order order)
+        {
+            if (order is null)
+                throw new ArgumentNullException(nameof(order));
+
+            var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+            var totalForRewardPoints = _orderTotalCalculationService
+                .CalculateApplicableOrderTotalForRewardPoints(order.OrderShippingInclTax, order.OrderTotal);
+            var points = totalForRewardPoints > decimal.Zero ?
+                await _orderTotalCalculationService.CalculateRewardPointsAsync(customer, totalForRewardPoints) : 0;
+            if (points == 0)
+                return;
+
+            //ensure that reward points were already earned for this order before
+            if (!order.RewardPointsHistoryEntryId.HasValue)
+                return;
+
+            //get appropriate history entry
+            var rewardPointsHistoryEntry = await _rewardPointService.GetRewardPointsHistoryEntryByIdAsync(order.RewardPointsHistoryEntryId.Value);
+            if (rewardPointsHistoryEntry != null && rewardPointsHistoryEntry.CreatedOnUtc > DateTime.UtcNow)
+            {
+                //just delete the upcoming entry (points were not granted yet)
+                await _rewardPointService.DeleteRewardPointsHistoryEntryAsync(rewardPointsHistoryEntry);
+            }
+            else
+            {
+                //or reduce reward points if the entry already exists
+                await _rewardPointService.AddRewardPointsHistoryEntryAsync(customer, -points, order.StoreId,
+                    string.Format(await _localizationService.GetResourceAsync("RewardPoints.Message.ReducedForOrder"), order.CustomOrderNumber));
+            }
+        }
+
+        /// <summary>
+        /// Return back redeemed reward points to a customer (spent when placing an order)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task ReturnBackRedeemedRewardPointsAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+            //were some reward points spend on the order
+            foreach (var rewardPoints in await _rewardPointService.GetRewardPointsHistoryAsync(order.CustomerId, order.StoreId, orderGuid: order.OrderGuid))
+                //return back
+                await _rewardPointService.AddRewardPointsHistoryEntryAsync(customer, -rewardPoints.Points, order.StoreId,
+                    string.Format(await _localizationService.GetResourceAsync("RewardPoints.Message.ReturnedForOrder"), order.CustomOrderNumber));
+        }
+
+        /// <summary>
+        /// Set IsActivated value for purchase gift cards for particular order
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="activate">A value indicating whether to activate gift cards; true - activate, false - deactivate</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task SetActivatedValueForPurchasedGiftCardsAsync(Order order, bool activate)
+        {
+            var giftCards = await _giftCardService.GetAllGiftCardsAsync(order.Id, isGiftCardActivated: !activate);
+            foreach (var gc in giftCards)
+            {
+                if (activate)
+                {
+                    //activate
+                    var isRecipientNotified = gc.IsRecipientNotified;
+                    if (gc.GiftCardType == GiftCardType.Virtual)
+                    {
+                        //send email for virtual gift card
+                        if (!string.IsNullOrEmpty(gc.RecipientEmail) &&
+                            !string.IsNullOrEmpty(gc.SenderEmail))
+                        {
+                            var customerLang = await _languageService.GetLanguageByIdAsync(order.CustomerLanguageId) ??
+                                               (await _languageService.GetAllLanguagesAsync()).FirstOrDefault();
+                            if (customerLang == null)
+                                throw new Exception("No languages could be loaded");
+                            var queuedEmailIds = await _workflowMessageService.SendGiftCardNotificationAsync(gc, customerLang.Id);
+                            if (queuedEmailIds.Any())
+                                isRecipientNotified = true;
+                        }
+                    }
+
+                    gc.IsGiftCardActivated = true;
+                    gc.IsRecipientNotified = isRecipientNotified;
+                    await _giftCardService.UpdateGiftCardAsync(gc);
+                }
+                else
+                {
+                    //deactivate
+                    gc.IsGiftCardActivated = false;
+                    await _giftCardService.UpdateGiftCardAsync(gc);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Sets an order status
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="os">New order status</param>
+        /// <param name="notifyCustomer">True to notify customer</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task SetOrderStatusAsync(Order order, OrderStatus os, bool notifyCustomer)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            var prevOrderStatus = order.OrderStatus;
+            if (prevOrderStatus == os)
+                return;
+
+            //set and save new order status
+            order.OrderStatusId = (int)os;
+            await _orderService.UpdateOrderAsync(order);
+
+            //order notes, notifications
+            await AddOrderNoteAsync(order, $"Order status has been changed to {await _localizationService.GetLocalizedEnumAsync(os)}");
+
+            if (prevOrderStatus != OrderStatus.Complete &&
+                os == OrderStatus.Complete)
+            {
+                if (notifyCustomer)
+                {
+                    //notification
+                    var orderCompletedAttachmentFilePath = _orderSettings.AttachPdfInvoiceToOrderCompletedEmail ?
+                        await _pdfService.PrintOrderToPdfAsync(order) : null;
+                    var orderCompletedAttachmentFileName = _orderSettings.AttachPdfInvoiceToOrderCompletedEmail ?
+                        "order.pdf" : null;
+                    var orderCompletedCustomerNotificationQueuedEmailIds = await _workflowMessageService
+                        .SendOrderCompletedCustomerNotificationAsync(order, order.CustomerLanguageId, orderCompletedAttachmentFilePath,
+                            orderCompletedAttachmentFileName);
+                    await _workflowSMSService.SendOrderCompletedCustomerNotificationAsync(order);
+                    if (orderCompletedCustomerNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order completed\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderCompletedCustomerNotificationQueuedEmailIds)}.");
+                }
+
+                await InsertCustomerClubForStoreOrderAsync(order.Id);
+            }
+
+            if (prevOrderStatus != OrderStatus.Cancelled &&
+                os == OrderStatus.Cancelled)
+            {
+                if (notifyCustomer)
+                {
+                    //notification
+                    var orderCancelledCustomerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderCancelledCustomerNotificationAsync(order, order.CustomerLanguageId);
+                    if (orderCancelledCustomerNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order cancelled\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderCancelledCustomerNotificationQueuedEmailIds)}.");
+                }
+
+                //remove CC record
+                var cc = await _customerClubService.GetCustomerClubByOrderId(order.Id);
+                if (cc != null)
+                {
+                    await _customerClubService.RemoveCustomerClub(cc);
+                }
+            }
+
+
+            if (order.OrderStatus == OrderStatus.Cancelled)
+                await ReduceRewardPointsAsync(order);
+
+            //gift cards activation
+            if (_orderSettings.ActivateGiftCardsAfterCompletingOrder && order.OrderStatus == OrderStatus.Complete)
+                await SetActivatedValueForPurchasedGiftCardsAsync(order, true);
+
+            //gift cards deactivation
+            if (_orderSettings.DeactivateGiftCardsAfterCancellingOrder && order.OrderStatus == OrderStatus.Cancelled)
+                await SetActivatedValueForPurchasedGiftCardsAsync(order, false);
+        }
+
+        public virtual async Task<int> InsertCustomerClubForStoreOrderAsync(int orderId)
+        {
+            var order = await _orderService.GetOrderByIdAsync(orderId);
+            bool ccActive = await _settingService.GetSettingByKeyAsync<bool>("CommonSettings.CustomerClubStatus");
+            var oldCCRecord = await _customerClubService.GetCustomerClubByOrderId(order.Id);
+            if (ccActive && oldCCRecord == null)
+            {
+                //add cc record
+                var orderItems = await _orderService.GetOrderItemsAsync(order.Id);
+                var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+                //fill entity from model
+                var customerClub = new CustomerClub()
+                {
+                    CreatedOnUtc = DateTime.UtcNow,
+                    CustomerId = order.CustomerId,
+                    CreatedBy = (await _workContext.GetCurrentCustomerAsync()).Id,
+                    Deleted = false,
+                    Details = $"Auto generated for order = {order.Id}",
+                    OrderTotal = order.OrderTotal,
+                    PhoneNumber = customer.Username,
+                    WarehouseId = 1,
+                    OrderId = order.Id,
+                    TotalDiscount = order.OrderDiscount
+                };
+                await _customerClubService.InsertCustomerClubAsync(customerClub);
+                foreach (var item in orderItems)
+                {
+                    var ccItem = new CustomerClubItem()
+                    {
+                        ProductQuantity = item.Quantity,
+                        CustomerClubId = customerClub.Id,
+                        ProductId = item.ProductId,
+                        ReceivedPoints = (await _customerClubService.CalculateReceivedPoints(item.ProductId)) * item.Quantity,
+                        CustomCode = ""
+                    };
+                    await _customerClubService.InsertCustomerClubItemAsync(ccItem);
+                }
+                await AddOrderNoteAsync(order, $"\"Customer Club Record Set\" new customer club record inserted for this order with this cc id : ${customerClub.Id}.");
+
+                return customerClub.Id;
+            }
+
+            return oldCCRecord == null ? 0 : oldCCRecord.Id;
+        }
+        /// <summary>
+        /// Process order paid status
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task ProcessOrderPaidAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            //raise event
+            await _eventPublisher.PublishAsync(new OrderPaidEvent(order));
+
+            //order paid email notification
+            if (order.OrderTotal != decimal.Zero)
+            {
+                //we should not send it for free ($0 total) orders?
+                //remove this "if" statement if you want to send it in this case
+
+                var orderPaidAttachmentFilePath = _orderSettings.AttachPdfInvoiceToOrderPaidEmail ?
+                    await _pdfService.PrintOrderToPdfAsync(order) : null;
+                var orderPaidAttachmentFileName = _orderSettings.AttachPdfInvoiceToOrderPaidEmail ?
+                    "order.pdf" : null;
+                var orderPaidCustomerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderPaidCustomerNotificationAsync(order, order.CustomerLanguageId,
+                orderPaidAttachmentFilePath, orderPaidAttachmentFileName);
+                await _workflowSMSService.SendOrderPaidCustomerNotificationAsync(order);
+
+                if (orderPaidCustomerNotificationQueuedEmailIds.Any())
+                    await AddOrderNoteAsync(order, $"\"Order paid\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderPaidCustomerNotificationQueuedEmailIds)}.");
+                try
+                {
+                    await _workflowMessageService.SendOrderPaidStoreOwnerNotificationAsync(order,
+                        _localizationSettings.DefaultAdminLanguageId);
+                    await AddOrderNoteAsync(order, $"\"Order paid\" email (to store owner) has been queued");
+                }
+                catch (Exception ex)
+                {
+                    await AddOrderNoteAsync(order, $"\"Order paid\" email (to store owner) HAS NOT been queued, detailed log add to database");
+                    await _logger.ErrorAsync("email for store owner not queed", ex);
+                }
+
+                var vendors = await GetVendorsInOrderAsync(order);
+                foreach (var vendor in vendors)
+                {
+                    var orderPaidVendorNotificationQueuedEmailIds = await _workflowMessageService.SendOrderPaidVendorNotificationAsync(order, vendor, _localizationSettings.DefaultAdminLanguageId);
+
+                    if (orderPaidVendorNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order paid\" email (to vendor) has been queued. Queued email identifiers: {string.Join(", ", orderPaidVendorNotificationQueuedEmailIds)}.");
+                }
+
+                if (order.AffiliateId != 0)
+                {
+                    var orderPaidAffiliateNotificationQueuedEmailIds = await _workflowMessageService.SendOrderPaidAffiliateNotificationAsync(order,
+                        _localizationSettings.DefaultAdminLanguageId);
+                    if (orderPaidAffiliateNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order paid\" email (to affiliate) has been queued. Queued email identifiers: {string.Join(", ", orderPaidAffiliateNotificationQueuedEmailIds)}.");
+                }
+            }
+
+            //
+
+            //customer roles with "purchased with product" specified
+            await ProcessCustomerRolesWithPurchasedProductSpecifiedAsync(order, true);
+
+            try
+            {
+                // Telegram notification
+                if (_orderSettings.SendTelegramNotification)
+                {
+                    await SendOrderSummaryToTelegramChannel(order);
+                }
+            }
+            catch (Exception ex)
+            {
+                await _logger.InsertLogAsync(LogLevel.Error, ex.Message, ex.StackTrace);
+                return;
+            }
+        }
+
+        /// <summary>
+        /// Process customer roles with "Purchased with Product" property configured
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="add">A value indicating whether to add configured customer role; true - add, false - remove</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task ProcessCustomerRolesWithPurchasedProductSpecifiedAsync(Order order, bool add)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            //purchased product identifiers
+            var purchasedProductIds = new List<int>();
+            foreach (var orderItem in await _orderService.GetOrderItemsAsync(order.Id))
+            {
+                //standard items
+                purchasedProductIds.Add(orderItem.ProductId);
+
+                //bundled (associated) products
+                var attributeValues = await _productAttributeParser.ParseProductAttributeValuesAsync(orderItem.AttributesXml);
+                foreach (var attributeValue in attributeValues)
+                {
+                    if (attributeValue.AttributeValueType == AttributeValueType.AssociatedToProduct)
+                    {
+                        purchasedProductIds.Add(attributeValue.AssociatedProductId);
+                    }
+                }
+            }
+
+            //list of customer roles
+            var customerRoles = (await _customerService
+                .GetAllCustomerRolesAsync(true))
+                .Where(cr => purchasedProductIds.Contains(cr.PurchasedWithProductId))
+                .ToList();
+
+            if (!customerRoles.Any())
+                return;
+
+            var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+            foreach (var customerRole in customerRoles)
+            {
+                if (!await _customerService.IsInCustomerRoleAsync(customer, customerRole.SystemName))
+                {
+                    //not in the list yet
+                    if (add)
+                    {
+                        //add
+                        await _customerService.AddCustomerRoleMappingAsync(new CustomerCustomerRoleMapping { CustomerId = customer.Id, CustomerRoleId = customerRole.Id });
+                    }
+                }
+                else
+                {
+                    //already in the list
+                    if (!add)
+                    {
+                        //remove
+                        await _customerService.RemoveCustomerRoleMappingAsync(customer, customerRole);
+                    }
+                }
+            }
+
+            await _customerService.UpdateCustomerAsync(customer);
+        }
+
+        /// <summary>
+        /// Get a list of vendors in order (order items)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the vendors
+        /// </returns>
+        protected virtual async Task<IList<Vendor>> GetVendorsInOrderAsync(Order order)
+        {
+            var pIds = (await _orderService.GetOrderItemsAsync(order.Id)).Select(x => x.ProductId).ToArray();
+
+            return await _vendorService.GetVendorsByProductIdsAsync(pIds);
+        }
+
+        /// <summary>
+        /// Create recurring payment (the first payment)
+        /// </summary>
+        /// <param name="processPaymentRequest">Process payment request</param>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task CreateFirstRecurringPaymentAsync(ProcessPaymentRequest processPaymentRequest, Order order)
+        {
+            var rp = new RecurringPayment
+            {
+                CycleLength = processPaymentRequest.RecurringCycleLength,
+                CyclePeriod = processPaymentRequest.RecurringCyclePeriod,
+                TotalCycles = processPaymentRequest.RecurringTotalCycles,
+                StartDateUtc = DateTime.UtcNow,
+                IsActive = true,
+                CreatedOnUtc = DateTime.UtcNow,
+                InitialOrderId = order.Id
+            };
+            await _orderService.InsertRecurringPaymentAsync(rp);
+
+            switch (await _paymentService.GetRecurringPaymentTypeAsync(processPaymentRequest.PaymentMethodSystemName))
+            {
+                case RecurringPaymentType.NotSupported:
+                    //not supported
+                    break;
+                case RecurringPaymentType.Manual:
+                    await _orderService.InsertRecurringPaymentHistoryAsync(new RecurringPaymentHistory
+                    {
+                        RecurringPaymentId = rp.Id,
+                        CreatedOnUtc = DateTime.UtcNow,
+                        OrderId = order.Id
+                    });
+                    break;
+                case RecurringPaymentType.Automatic:
+                    //will be created later (process is automated)
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Move shopping cart items to order items
+        /// </summary>
+        /// <param name="details">Place order container</param>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task MoveShoppingCartItemsToOrderItemsAsync(PlaceOrderContainer details, Order order, int parentOrderItemId = 0)
+        {
+            foreach (var sc in details.Cart)
+            {
+                var product = await _productService.GetProductByIdAsync(sc.ProductId);
+                var scUnitPrice = (await _shoppingCartService.GetUnitPriceAsync(sc, true)).unitPrice;
+                //prices
+                var (scSubTotal, discountAmount, scDiscounts, _) = await _shoppingCartService.GetSubTotalAsync(sc, true);
+
+                //item weight
+                var itemWeight = await _shippingService.GetShoppingCartItemWeightAsync(sc);
+
+                var orderItem = new OrderItem();
+                //update prices for child order items
+                if (parentOrderItemId > 0)
+                {
+                    if (sc.CurrentPrice is decimal currentPrice)
+                    {
+                        scUnitPrice = currentPrice;
+                        scSubTotal = currentPrice * sc.Quantity;
+                        discountAmount = (product.Price - currentPrice) * sc.Quantity;
+                    }
+                }
+                //update prices and weight if the product is a bundle product
+                if (product.FestivalId.HasValue && product.Forced)
+                {
+                    (scSubTotal, discountAmount, scUnitPrice) = await GetShoppingCardBundleItemDetails(product);
+                    itemWeight = await _shippingService.GetShoppingCartBundleWeightAsync(sc);
+                }
+
+                var scUnitPriceInclTax =
+                    await _taxService.GetProductPriceAsync(product, scUnitPrice, true, details.Customer);
+                var scUnitPriceExclTax =
+                    await _taxService.GetProductPriceAsync(product, scUnitPrice, false, details.Customer);
+                var scSubTotalInclTax =
+                    await _taxService.GetProductPriceAsync(product, scSubTotal, true, details.Customer);
+                var scSubTotalExclTax =
+                    await _taxService.GetProductPriceAsync(product, scSubTotal, false, details.Customer);
+                var discountAmountInclTax =
+                    await _taxService.GetProductPriceAsync(product, discountAmount, true, details.Customer);
+                var discountAmountExclTax =
+                    await _taxService.GetProductPriceAsync(product, discountAmount, false, details.Customer);
+                foreach (var disc in scDiscounts)
+                    if (!_discountService.ContainsDiscount(details.AppliedDiscounts, disc))
+                        details.AppliedDiscounts.Add(disc);
+
+                //attributes
+                var attributeDescription =
+                    await _productAttributeFormatter.FormatAttributesAsync(product, sc.AttributesXml, details.Customer);
+
+
+
+                //save order item
+                orderItem.OrderItemGuid = Guid.NewGuid();
+                orderItem.OrderId = order.Id;
+                orderItem.ProductId = product.Id;
+                orderItem.UnitPriceInclTax = scUnitPriceInclTax.price;
+                orderItem.UnitPriceExclTax = scUnitPriceExclTax.price;
+                orderItem.PriceInclTax = scSubTotalInclTax.price;
+                orderItem.PriceExclTax = scSubTotalExclTax.price;
+                orderItem.OriginalProductCost = await _priceCalculationService.GetProductCostAsync(product, sc.AttributesXml);
+                orderItem.AttributeDescription = attributeDescription;
+                orderItem.AttributesXml = sc.AttributesXml;
+                orderItem.Quantity = sc.Quantity;
+                orderItem.DiscountAmountInclTax = discountAmountInclTax.price;
+                orderItem.DiscountAmountExclTax = discountAmountExclTax.price;
+                orderItem.DownloadCount = 0;
+                orderItem.IsDownloadActivated = false;
+                orderItem.LicenseDownloadId = 0;
+                orderItem.ItemWeight = itemWeight;
+                orderItem.RentalStartDateUtc = sc.RentalStartDateUtc;
+                orderItem.RentalEndDateUtc = sc.RentalEndDateUtc;
+
+                //if the order item is from a bundle item then add parentOrderItemId to it
+                if (parentOrderItemId > 0)
+                {
+                    orderItem.BundleParentId = parentOrderItemId;
+                }
+
+                await _orderService.InsertOrderItemAsync(orderItem);
+
+
+                if (product.FestivalId.HasValue && product.Forced)
+                {
+                    var bundleItemDetail = new PlaceOrderContainer();
+                    bundleItemDetail.Customer = details.Customer;
+                    bundleItemDetail.AppliedDiscounts = details.AppliedDiscounts;
+
+                    var cart = new List<ShoppingCartItem>();
+                    if (product.FestivalId is int festivalId)
+                    {
+                        var festivalItemProducts = await _festivalService.GetFestivalItemsByFestivalIdAsync(festivalId);
+                        foreach (var festivalItem in festivalItemProducts)
+                        {
+                            cart.Add(new ShoppingCartItem()
+                            {
+                                CreatedOnUtc = DateTime.UtcNow,
+                                UpdatedOnUtc = DateTime.UtcNow,
+                                StoreId = (await _storeContext.GetCurrentStoreAsync()).Id,
+                                CustomerId = (await _workContext.GetCurrentCustomerAsync()).Id,
+                                ShoppingCartTypeId = (int)ShoppingCartType.ShoppingCart,
+                                ProductId = festivalItem.ItemId,
+                                Quantity = festivalItem.Quantity.HasValue ? festivalItem.Quantity.Value : 1,
+                                CustomerEnteredPrice = decimal.Zero,
+                                CurrentPrice = festivalItem.Price
+                            });
+                        }
+                        bundleItemDetail.Cart = cart;
+                    }
+                    await MoveShoppingCartItemsToOrderItemsAsync(bundleItemDetail, order, orderItem.Id);
+                }
+
+
+                //gift cards
+                await AddGiftCardsAsync(product, sc.AttributesXml, sc.Quantity, orderItem, scUnitPriceExclTax.price);
+
+                //inventory
+                await _productService.AdjustInventoryAsync(product, -sc.Quantity, sc.AttributesXml,
+                    string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.PlaceOrder"), order.Id));
+
+            }
+
+            //clear shopping cart
+            details.Cart.ToList().ForEach(async sci => await _shoppingCartService.DeleteShoppingCartItemAsync(sci, false));
+        }
+
+        protected virtual async Task<(decimal, decimal, decimal)> GetShoppingCardBundleItemDetails(Product product)
+        {
+            var (bundle_scSubTotal, bundle_scDiscounts, bundle_scUnitPrice) = await _orderService.CalculateShoppingCartBundleItemDetails(product);
+            return (bundle_scSubTotal, bundle_scDiscounts - bundle_scSubTotal, bundle_scUnitPrice);
+        }
+
+        /// <summary>
+        /// Add gift cards
+        /// </summary>
+        /// <param name="product">Product</param>
+        /// <param name="attributesXml">attributes XML</param>
+        /// <param name="quantity">Quantity</param>
+        /// <param name="orderItem">Order item</param>
+        /// <param name="unitPriceExclTax">Unit price exclude tax, it set as amount if not set specific amount and product.OverriddenGiftCardAmount isn't set to</param>
+        /// <param name="amount">Amount</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task AddGiftCardsAsync(Product product, string attributesXml, int quantity, OrderItem orderItem, decimal? unitPriceExclTax = null, decimal? amount = null)
+        {
+            if (!product.IsGiftCard)
+                return;
+
+            _productAttributeParser.GetGiftCardAttribute(attributesXml, out var giftCardRecipientName, out var giftCardRecipientEmail, out var giftCardSenderName, out var giftCardSenderEmail, out var giftCardMessage);
+
+            for (var i = 0; i < quantity; i++)
+            {
+                await _giftCardService.InsertGiftCardAsync(new GiftCard
+                {
+                    GiftCardType = product.GiftCardType,
+                    PurchasedWithOrderItemId = orderItem.Id,
+                    Amount = amount ?? product.OverriddenGiftCardAmount ?? unitPriceExclTax ?? 0,
+                    IsGiftCardActivated = false,
+                    GiftCardCouponCode = _giftCardService.GenerateGiftCardCode(),
+                    RecipientName = giftCardRecipientName,
+                    RecipientEmail = giftCardRecipientEmail,
+                    SenderName = giftCardSenderName,
+                    SenderEmail = giftCardSenderEmail,
+                    Message = giftCardMessage,
+                    IsRecipientNotified = false,
+                    CreatedOnUtc = DateTime.UtcNow
+                });
+            }
+        }
+
+        /// <summary>
+        /// Get process payment result
+        /// </summary>
+        /// <param name="processPaymentRequest">Process payment request</param>
+        /// <param name="details">Place order container</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the 
+        /// </returns>
+        protected virtual async Task<ProcessPaymentResult> GetProcessPaymentResultAsync(ProcessPaymentRequest processPaymentRequest, PlaceOrderContainer details)
+        {
+            //process payment
+            ProcessPaymentResult processPaymentResult;
+            //check if is payment workflow required
+            if (await IsPaymentWorkflowRequiredAsync(details.Cart) && processPaymentRequest.PaymentMethodSystemName != "Wallet")
+            {
+                var customer = await _customerService.GetCustomerByIdAsync(processPaymentRequest.CustomerId);
+                var paymentMethod = await _paymentMethodManager
+                    .LoadPaymentMethodBySystemNameAsync(processPaymentRequest.PaymentMethodSystemName)
+                    ?? throw new SiteGeekException("Payment method couldn't be loaded");
+
+                //ensure that payment method is active
+                if (!_paymentMethodManager.IsPaymentMethodActive(paymentMethod))
+                    throw new SiteGeekException("Payment method is not active");
+
+                if (details.IsRecurringShoppingCart)
+                {
+                    //recurring cart
+                    processPaymentResult = (await _paymentService.GetRecurringPaymentTypeAsync(processPaymentRequest.PaymentMethodSystemName)) switch
+                    {
+                        RecurringPaymentType.NotSupported => throw new SiteGeekException("Recurring payments are not supported by selected payment method"),
+                        RecurringPaymentType.Manual or
+                        RecurringPaymentType.Automatic => await _paymentService.ProcessRecurringPaymentAsync(processPaymentRequest),
+                        _ => throw new SiteGeekException("Not supported recurring payment type"),
+                    };
+                }
+                else
+                    //standard cart
+                    processPaymentResult = await _paymentService.ProcessPaymentAsync(processPaymentRequest);
+            }
+            else
+                //payment is not required
+                processPaymentResult = new ProcessPaymentResult { NewPaymentStatus = PaymentStatus.Paid };
+            return processPaymentResult;
+        }
+
+        /// <summary>
+        /// Save gift card usage history
+        /// </summary>
+        /// <param name="details">Place order container</param>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task SaveGiftCardUsageHistoryAsync(PlaceOrderContainer details, Order order)
+        {
+            if (details.AppliedGiftCards == null || !details.AppliedGiftCards.Any())
+                return;
+
+            foreach (var agc in details.AppliedGiftCards)
+                await _giftCardService.InsertGiftCardUsageHistoryAsync(new GiftCardUsageHistory
+                {
+                    GiftCardId = agc.GiftCard.Id,
+                    UsedWithOrderId = order.Id,
+                    UsedValue = agc.AmountCanBeUsed,
+                    CreatedOnUtc = DateTime.UtcNow
+                });
+        }
+
+        /// <summary>
+        /// Save discount usage history
+        /// </summary>
+        /// <param name="details">PlaceOrderContainer</param>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        protected virtual async Task SaveDiscountUsageHistoryAsync(PlaceOrderContainer details, Order order)
+        {
+            if (details.AppliedDiscounts == null || !details.AppliedDiscounts.Any())
+                return;
+
+            foreach (var discount in details.AppliedDiscounts)
+            {
+                var d = await _discountService.GetDiscountByIdAsync(discount.Id);
+                if (d == null)
+                    continue;
+                await _discountService.InsertDiscountUsageHistoryAsync(new DiscountUsageHistory
+                {
+                    DiscountId = d.Id,
+                    OrderId = order.Id,
+                    CreatedOnUtc = DateTime.UtcNow
+                });
+            }
+        }
+
+        #endregion
+
+        #region Methods
+
+        /// <summary>
+        /// Checks order status
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task CheckOrderStatusAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.PaymentStatus == PaymentStatus.Paid && !order.PaidDateUtc.HasValue)
+            {
+                //ensure that paid date is set
+                order.PaidDateUtc = DateTime.UtcNow;
+                await _orderService.UpdateOrderAsync(order);
+            }
+
+            switch (order.OrderStatus)
+            {
+                case OrderStatus.Pending:
+                    if (order.PaymentStatus == PaymentStatus.Authorized ||
+                        order.PaymentStatus == PaymentStatus.Paid)
+                        await SetOrderStatusAsync(order, OrderStatus.Processing, false);
+
+                    if (order.ShippingStatus == ShippingStatus.PartiallyShipped ||
+                        order.ShippingStatus == ShippingStatus.Shipped ||
+                        order.ShippingStatus == ShippingStatus.Delivered)
+                        await SetOrderStatusAsync(order, OrderStatus.Processing, false);
+
+                    break;
+                //is order complete?
+                case OrderStatus.Cancelled:
+                case OrderStatus.Complete:
+                    return;
+            }
+
+            if (order.PaymentStatus != PaymentStatus.Paid)
+                return;
+
+            bool completed;
+
+            if (order.ShippingStatus == ShippingStatus.ShippingNotRequired)
+            {
+                //shipping is not required
+                completed = true;
+            }
+            else
+            {
+                //shipping is required
+                if (_orderSettings.CompleteOrderWhenDelivered)
+                    completed = order.ShippingStatus == ShippingStatus.Delivered;
+                else
+                    completed = order.ShippingStatus == ShippingStatus.Shipped ||
+                                order.ShippingStatus == ShippingStatus.Delivered;
+            }
+
+            if (completed)
+                await SetOrderStatusAsync(order, OrderStatus.Complete, true);
+        }
+
+        /// <summary>
+        /// Places an order
+        /// </summary>
+        /// <param name="processPaymentRequest">Process payment request</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the place order result
+        /// </returns>
+        public virtual async Task<PlaceOrderResult> PlaceOrderAsync(ProcessPaymentRequest processPaymentRequest)
+        {
+            if (processPaymentRequest == null)
+                throw new ArgumentNullException(nameof(processPaymentRequest));
+
+            var result = new PlaceOrderResult();
+            try
+            {
+                if (processPaymentRequest.OrderGuid == Guid.Empty)
+                    throw new Exception("Order GUID is not generated");
+
+                //prepare order details
+                var details = await PreparePlaceOrderDetailsAsync(processPaymentRequest);
+
+                var processPaymentResult = await GetProcessPaymentResultAsync(processPaymentRequest, details);
+
+                if (processPaymentResult == null)
+                    throw new SiteGeekException("processPaymentResult is not available");
+
+                if (processPaymentResult.Success)
+                {
+                    var order = await SaveOrderDetailsAsync(processPaymentRequest, processPaymentResult, details);
+                    result.PlacedOrder = order;
+                    order.LegalInvoice = (await _workContext.GetCurrentCustomerAsync()).UseLegalInfo;
+                    await _orderService.UpdateOrderAsync(order);
+                    //move shopping cart items to order items
+                    await MoveShoppingCartItemsToOrderItemsAsync(details, order);
+
+                    //discount usage history
+                    await SaveDiscountUsageHistoryAsync(details, order);
+
+                    //gift card usage history
+                    await SaveGiftCardUsageHistoryAsync(details, order);
+
+                    //recurring orders
+                    if (details.IsRecurringShoppingCart)
+                        await CreateFirstRecurringPaymentAsync(processPaymentRequest, order);
+
+                    //notifications
+                    await SendNotificationsAndSaveNotesAsync(order);
+
+                    //reset checkout data
+                    await _customerService.ResetCheckoutDataAsync(details.Customer, processPaymentRequest.StoreId, clearCouponCodes: true, clearCheckoutAttributes: true);
+                    await _customerActivityService.InsertActivityAsync("PublicStore.PlaceOrder",
+                        string.Format(await _localizationService.GetResourceAsync("ActivityLog.PublicStore.PlaceOrder"), order.Id), order);
+
+                    //check order status
+                    await CheckOrderStatusAsync(order);
+
+                    //raise event       
+                    await _eventPublisher.PublishAsync(new OrderPlacedEvent(order));
+
+                    if (order.PaymentStatus == PaymentStatus.Paid)
+                        await ProcessOrderPaidAsync(order);
+
+                    //insert shipment
+                    PersianCalendar pc = new PersianCalendar();
+                    var shipmentTrackingCustomCode = $"FBL-{pc.GetYear(order.CreatedOnUtc).ToString().Substring(2)}{pc.GetMonth(order.CreatedOnUtc)}{order.Id}";
+
+                    var shipment = new Shipment
+                    {
+                        OrderId = order.Id,
+                        TrackingNumber = shipmentTrackingCustomCode,
+                        TotalWeight = null,
+                        CreatedOnUtc = DateTime.UtcNow
+                    };
+                    await _shipmentService.InsertShipmentAsync(shipment);
+                    var orderItems = await _orderService.GetOrderItemsAsync(order.Id);
+                    foreach (var item in orderItems)
+                    {
+                        ShipmentItem shipmentItem = new ShipmentItem()
+                        {
+                            OrderItemId = item.Id,
+                            Quantity = item.Quantity,
+                            ShipmentId = shipment.Id
+                        };
+                        await _shipmentService.InsertShipmentItemAsync(shipmentItem);
+                    }
+                }
+                else
+                    foreach (var paymentError in processPaymentResult.Errors)
+                        result.AddError(string.Format(await _localizationService.GetResourceAsync("Checkout.PaymentError"), paymentError));
+            }
+            catch (Exception exc)
+            {
+                await _logger.ErrorAsync(exc.Message, exc);
+                result.AddError(exc.Message);
+            }
+
+            if (result.Success)
+                return result;
+
+            //log errors
+            var logError = result.Errors.Aggregate("Error while placing order. ",
+                (current, next) => $"{current}Error {result.Errors.IndexOf(next) + 1}: {next}. ");
+            var customer = await _customerService.GetCustomerByIdAsync(processPaymentRequest.CustomerId);
+            await _logger.ErrorAsync(logError, customer: customer);
+
+
+            return result;
+        }
+
+        /// <summary>
+        /// Update order totals
+        /// </summary>
+        /// <param name="updateOrderParameters">Parameters for the updating order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task UpdateOrderTotalsAsync(UpdateOrderParameters updateOrderParameters)
+        {
+            if (!_orderSettings.AutoUpdateOrderTotalsOnEditingOrder)
+                return;
+
+            var updatedOrder = updateOrderParameters.UpdatedOrder;
+            var updatedOrderItem = updateOrderParameters.UpdatedOrderItem;
+
+            //restore shopping cart from order items
+            var (restoredCart, updatedShoppingCartItem) = await restoreShoppingCartAsync(updatedOrder, updatedOrderItem.Id);
+
+            var itemDeleted = updatedShoppingCartItem is null;
+
+            //validate shopping cart for warnings
+            updateOrderParameters.Warnings.AddRange(await _shoppingCartService.GetShoppingCartWarningsAsync(restoredCart, string.Empty, false));
+
+            var customer = await _customerService.GetCustomerByIdAsync(updatedOrder.CustomerId);
+
+            if (!itemDeleted)
+            {
+                var product = await _productService.GetProductByIdAsync(updatedShoppingCartItem.ProductId);
+
+                updateOrderParameters.Warnings.AddRange(await _shoppingCartService.GetShoppingCartItemWarningsAsync(customer, updatedShoppingCartItem.ShoppingCartType,
+                    product, updatedOrder.StoreId, updatedShoppingCartItem.AttributesXml, updatedShoppingCartItem.CustomerEnteredPrice,
+                    updatedShoppingCartItem.RentalStartDateUtc, updatedShoppingCartItem.RentalEndDateUtc, updatedShoppingCartItem.Quantity, false, updatedShoppingCartItem.Id, currentPrice: updatedShoppingCartItem.CurrentPrice));
+
+                updatedOrderItem.ItemWeight = await _shippingService.GetShoppingCartItemWeightAsync(updatedShoppingCartItem);
+                updatedOrderItem.OriginalProductCost = await _priceCalculationService.GetProductCostAsync(product, updatedShoppingCartItem.AttributesXml);
+                updatedOrderItem.AttributeDescription = await _productAttributeFormatter.FormatAttributesAsync(product,
+                    updatedShoppingCartItem.AttributesXml, customer);
+
+                //gift cards
+                await AddGiftCardsAsync(product, updatedShoppingCartItem.AttributesXml, updatedShoppingCartItem.Quantity, updatedOrderItem, updatedOrderItem.UnitPriceExclTax);
+            }
+
+            await _orderTotalCalculationService.UpdateOrderTotalsAsync(updateOrderParameters, restoredCart);
+
+            if (updateOrderParameters.PickupPoint != null)
+            {
+                updatedOrder.PickupInStore = true;
+
+                var pickupAddress = new Address
+                {
+                    Address1 = updateOrderParameters.PickupPoint.Address,
+                    City = updateOrderParameters.PickupPoint.City,
+                    //County = updateOrderParameters.PickupPoint.County,
+                    CityId = (await _stateProvinceService.GetStateProvinceByTwoLetterIsoCodeAsync(updateOrderParameters.PickupPoint.StateProvinceCode))?.Id,
+                    ZipPostalCode = updateOrderParameters.PickupPoint.ZipPostalCode,
+                    CreatedOnUtc = DateTime.UtcNow
+                };
+
+                await _addressService.InsertAddressAsync(pickupAddress);
+
+                updatedOrder.PickupAddressId = pickupAddress.Id;
+                var shippingMethod = !string.IsNullOrEmpty(updateOrderParameters.PickupPoint.Name) ?
+                    string.Format(await _localizationService.GetResourceAsync("Checkout.PickupPoints.Name"), updateOrderParameters.PickupPoint.Name) :
+                    await _localizationService.GetResourceAsync("Checkout.PickupPoints.NullName");
+                updatedOrder.ShippingMethod = shippingMethod;
+                updatedOrder.ShippingRateComputationMethodSystemName = updateOrderParameters.PickupPoint.ProviderSystemName;
+            }
+
+            await _orderService.UpdateOrderAsync(updatedOrder);
+
+            //discount usage history
+            var discountUsageHistoryForOrder = await _discountService.GetAllDiscountUsageHistoryAsync(null, customer.Id, updatedOrder.Id);
+            foreach (var discount in updateOrderParameters.AppliedDiscounts)
+            {
+                if (discountUsageHistoryForOrder.Any(history => history.DiscountId == discount.Id))
+                    continue;
+
+                var d = await _discountService.GetDiscountByIdAsync(discount.Id);
+                if (d != null)
+                {
+                    await _discountService.InsertDiscountUsageHistoryAsync(new DiscountUsageHistory
+                    {
+                        DiscountId = d.Id,
+                        OrderId = updatedOrder.Id,
+                        CreatedOnUtc = DateTime.UtcNow
+                    });
+                }
+            }
+
+            await CheckOrderStatusAsync(updatedOrder);
+
+            async Task<(List<ShoppingCartItem> restoredCart, ShoppingCartItem updatedShoppingCartItem)> restoreShoppingCartAsync(Order order, int updatedOrderItemId)
+            {
+                if (order is null)
+                    throw new ArgumentNullException(nameof(order));
+
+                var cart = (await _orderService.GetOrderItemsAsync(order.Id)).Select(item => new ShoppingCartItem
+                {
+                    Id = item.Id,
+                    AttributesXml = item.AttributesXml,
+                    CustomerId = order.CustomerId,
+                    ProductId = item.ProductId,
+                    Quantity = item.Id == updatedOrderItemId ? updateOrderParameters.Quantity : item.Quantity,
+                    RentalEndDateUtc = item.RentalEndDateUtc,
+                    RentalStartDateUtc = item.RentalStartDateUtc,
+                    ShoppingCartType = ShoppingCartType.ShoppingCart,
+                    StoreId = order.StoreId
+                }).ToList();
+
+                //get shopping cart item which has been updated
+                var cartItem = cart.FirstOrDefault(shoppingCartItem => shoppingCartItem.Id == updatedOrderItemId);
+
+                return (cart, cartItem);
+            }
+        }
+
+        /// <summary>
+        /// Deletes an order
+        /// </summary>
+        /// <param name="order">The order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task DeleteOrderAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            //check whether the order wasn't cancelled before
+            //if it already was cancelled, then there's no need to make the following adjustments
+            //(such as reward points, inventory, recurring payments)
+            //they already was done when cancelling the order
+            if (order.OrderStatus != OrderStatus.Cancelled)
+            {
+                //return (add) back redeemded reward points
+                await ReturnBackRedeemedRewardPointsAsync(order);
+                //reduce (cancel) back reward points (previously awarded for this order)
+                await ReduceRewardPointsAsync(order);
+
+                //cancel recurring payments
+                var recurringPayments = await _orderService.SearchRecurringPaymentsAsync(initialOrderId: order.Id);
+                foreach (var rp in recurringPayments)
+                    await CancelRecurringPaymentAsync(rp);
+
+                //Adjust inventory for already shipped shipments
+                //only products with "use multiple warehouses"
+                foreach (var shipment in await _shipmentService.GetShipmentsByOrderIdAsync(order.Id))
+                {
+                    foreach (var shipmentItem in await _shipmentService.GetShipmentItemsByShipmentIdAsync(shipment.Id))
+                    {
+                        var product = await _orderService.GetProductByOrderItemIdAsync(shipmentItem.OrderItemId);
+                        if (product == null)
+                            continue;
+
+                        await _productService.ReverseBookedInventoryAsync(product, shipmentItem,
+                            string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.DeleteOrder"), order.Id));
+                    }
+                }
+
+                //Adjust inventory
+                foreach (var orderItem in await _orderService.GetOrderItemsAsync(order.Id))
+                {
+                    var product = await _productService.GetProductByIdAsync(orderItem.ProductId);
+
+                    await _productService.AdjustInventoryAsync(product, orderItem.Quantity, orderItem.AttributesXml,
+                        string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.DeleteOrder"), order.Id));
+                }
+            }
+
+            //deactivate gift cards
+            if (_orderSettings.DeactivateGiftCardsAfterDeletingOrder)
+                await SetActivatedValueForPurchasedGiftCardsAsync(order, false);
+
+            //add a note
+            await AddOrderNoteAsync(order, "Order has been deleted");
+
+            //now delete an order
+            await _orderService.DeleteOrderAsync(order);
+        }
+
+        /// <summary>
+        /// Process next recurring payment
+        /// </summary>
+        /// <param name="recurringPayment">Recurring payment</param>
+        /// <param name="paymentResult">Process payment result (info about last payment for automatic recurring payments)</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the collection of errors
+        /// </returns>
+        public virtual async Task<IEnumerable<string>> ProcessNextRecurringPaymentAsync(RecurringPayment recurringPayment, ProcessPaymentResult paymentResult = null)
+        {
+            if (recurringPayment == null)
+                throw new ArgumentNullException(nameof(recurringPayment));
+
+            try
+            {
+                if (!recurringPayment.IsActive)
+                    throw new SiteGeekException("Recurring payment is not active");
+
+                var initialOrder = await _orderService.GetOrderByIdAsync(recurringPayment.InitialOrderId);
+                if (initialOrder == null)
+                    throw new SiteGeekException("Initial order could not be loaded");
+
+                var customer = await _customerService.GetCustomerByIdAsync(initialOrder.CustomerId);
+                if (customer == null)
+                    throw new SiteGeekException("Customer could not be loaded");
+
+                if (await GetNextPaymentDateAsync(recurringPayment) is null)
+                    throw new SiteGeekException("Next payment date could not be calculated");
+
+                //payment info
+                var processPaymentRequest = new ProcessPaymentRequest
+                {
+                    StoreId = initialOrder.StoreId,
+                    CustomerId = customer.Id,
+                    OrderGuid = Guid.NewGuid(),
+                    InitialOrder = initialOrder,
+                    RecurringCycleLength = recurringPayment.CycleLength,
+                    RecurringCyclePeriod = recurringPayment.CyclePeriod,
+                    RecurringTotalCycles = recurringPayment.TotalCycles,
+                    CustomValues = _paymentService.DeserializeCustomValues(initialOrder)
+                };
+
+                //prepare order details
+                var details = await PrepareRecurringOrderDetailsAsync(processPaymentRequest);
+
+                ProcessPaymentResult processPaymentResult;
+                //skip payment workflow if order total equals zero
+                var skipPaymentWorkflow = details.OrderTotal == decimal.Zero;
+                if (!skipPaymentWorkflow)
+                {
+                    var paymentMethod = await _paymentMethodManager
+                        .LoadPaymentMethodBySystemNameAsync(processPaymentRequest.PaymentMethodSystemName)
+                        ?? throw new SiteGeekException("Payment method couldn't be loaded");
+
+                    if (!_paymentMethodManager.IsPaymentMethodActive(paymentMethod))
+                        throw new SiteGeekException("Payment method is not active");
+
+                    //Old credit card info
+                    if (details.InitialOrder.AllowStoringCreditCardNumber)
+                    {
+                        processPaymentRequest.CreditCardType = _encryptionService.DecryptText(details.InitialOrder.CardType);
+                        processPaymentRequest.CreditCardName = _encryptionService.DecryptText(details.InitialOrder.CardName);
+                        processPaymentRequest.CreditCardNumber = _encryptionService.DecryptText(details.InitialOrder.CardNumber);
+                        processPaymentRequest.CreditCardCvv2 = _encryptionService.DecryptText(details.InitialOrder.CardCvv2);
+                        try
+                        {
+                            processPaymentRequest.CreditCardExpireMonth = Convert.ToInt32(_encryptionService.DecryptText(details.InitialOrder.CardExpirationMonth));
+                            processPaymentRequest.CreditCardExpireYear = Convert.ToInt32(_encryptionService.DecryptText(details.InitialOrder.CardExpirationYear));
+                        }
+                        catch
+                        {
+                            // ignored
+                        }
+                    }
+
+                    //payment type
+                    processPaymentResult = (await _paymentService.GetRecurringPaymentTypeAsync(processPaymentRequest.PaymentMethodSystemName)) switch
+                    {
+                        RecurringPaymentType.NotSupported => throw new SiteGeekException("Recurring payments are not supported by selected payment method"),
+                        RecurringPaymentType.Manual => await _paymentService.ProcessRecurringPaymentAsync(processPaymentRequest),
+                        //payment is processed on payment gateway site, info about last transaction in paymentResult parameter
+                        RecurringPaymentType.Automatic => paymentResult ?? new ProcessPaymentResult(),
+                        _ => throw new SiteGeekException("Not supported recurring payment type"),
+                    };
+                }
+                else
+                    processPaymentResult = paymentResult ?? new ProcessPaymentResult { NewPaymentStatus = PaymentStatus.Paid };
+
+                if (processPaymentResult == null)
+                    throw new SiteGeekException("processPaymentResult is not available");
+
+                if (processPaymentResult.Success)
+                {
+                    //save order details
+                    var order = await SaveOrderDetailsAsync(processPaymentRequest, processPaymentResult, details);
+
+                    foreach (var orderItem in await _orderService.GetOrderItemsAsync(details.InitialOrder.Id))
+                    {
+                        //save item
+                        var newOrderItem = new OrderItem
+                        {
+                            OrderItemGuid = Guid.NewGuid(),
+                            OrderId = order.Id,
+                            ProductId = orderItem.ProductId,
+                            UnitPriceInclTax = orderItem.UnitPriceInclTax,
+                            UnitPriceExclTax = orderItem.UnitPriceExclTax,
+                            PriceInclTax = orderItem.PriceInclTax,
+                            PriceExclTax = orderItem.PriceExclTax,
+                            OriginalProductCost = orderItem.OriginalProductCost,
+                            AttributeDescription = orderItem.AttributeDescription,
+                            AttributesXml = orderItem.AttributesXml,
+                            Quantity = orderItem.Quantity,
+                            DiscountAmountInclTax = orderItem.DiscountAmountInclTax,
+                            DiscountAmountExclTax = orderItem.DiscountAmountExclTax,
+                            DownloadCount = 0,
+                            IsDownloadActivated = false,
+                            LicenseDownloadId = 0,
+                            ItemWeight = orderItem.ItemWeight,
+                            RentalStartDateUtc = orderItem.RentalStartDateUtc,
+                            RentalEndDateUtc = orderItem.RentalEndDateUtc
+                        };
+
+                        await _orderService.InsertOrderItemAsync(newOrderItem);
+
+                        var product = await _productService.GetProductByIdAsync(orderItem.ProductId);
+
+                        //gift cards
+                        await AddGiftCardsAsync(product, orderItem.AttributesXml, orderItem.Quantity, newOrderItem, amount: orderItem.UnitPriceExclTax);
+
+                        //inventory
+                        await _productService.AdjustInventoryAsync(product, -orderItem.Quantity, orderItem.AttributesXml,
+                            string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.PlaceOrder"), order.Id));
+                    }
+
+                    //discount usage history
+                    await SaveDiscountUsageHistoryAsync(details, order);
+
+                    //notifications
+                    await SendNotificationsAndSaveNotesAsync(order);
+
+                    //check order status
+                    await CheckOrderStatusAsync(order);
+
+                    //raise event       
+                    await _eventPublisher.PublishAsync(new OrderPlacedEvent(order));
+
+                    if (order.PaymentStatus == PaymentStatus.Paid)
+                        await ProcessOrderPaidAsync(order);
+
+                    //last payment succeeded
+                    recurringPayment.LastPaymentFailed = false;
+
+                    //next recurring payment
+                    await _orderService.InsertRecurringPaymentHistoryAsync(new RecurringPaymentHistory
+                    {
+                        RecurringPaymentId = recurringPayment.Id,
+                        CreatedOnUtc = DateTime.UtcNow,
+                        OrderId = order.Id
+                    });
+
+                    await _orderService.UpdateRecurringPaymentAsync(recurringPayment);
+
+                    return new List<string>();
+                }
+
+                //log errors
+                var logError = processPaymentResult.Errors.Aggregate("Error while processing recurring order. ",
+                    (current, next) => $"{current}Error {processPaymentResult.Errors.IndexOf(next) + 1}: {next}. ");
+                await _logger.ErrorAsync(logError, customer: customer);
+
+                if (!processPaymentResult.RecurringPaymentFailed)
+                    return processPaymentResult.Errors;
+
+                //set flag that last payment failed
+                recurringPayment.LastPaymentFailed = true;
+                await _orderService.UpdateRecurringPaymentAsync(recurringPayment);
+
+                if (_paymentSettings.CancelRecurringPaymentsAfterFailedPayment)
+                {
+                    //cancel recurring payment
+                    (await CancelRecurringPaymentAsync(recurringPayment)).ToList().ForEach(error => _logger.ErrorAsync(error));
+
+                    //notify a customer about cancelled payment
+                    await _workflowMessageService.SendRecurringPaymentCancelledCustomerNotificationAsync(recurringPayment, initialOrder.CustomerLanguageId);
+                }
+                else
+                    //notify a customer about failed payment
+                    await _workflowMessageService.SendRecurringPaymentFailedCustomerNotificationAsync(recurringPayment, initialOrder.CustomerLanguageId);
+
+                return processPaymentResult.Errors;
+            }
+            catch (Exception exc)
+            {
+                await _logger.ErrorAsync($"Error while processing recurring order. {exc.Message}", exc);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Cancels a recurring payment
+        /// </summary>
+        /// <param name="recurringPayment">Recurring payment</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task<IList<string>> CancelRecurringPaymentAsync(RecurringPayment recurringPayment)
+        {
+            if (recurringPayment == null)
+                throw new ArgumentNullException(nameof(recurringPayment));
+
+            var initialOrder = await _orderService.GetOrderByIdAsync(recurringPayment.InitialOrderId);
+            if (initialOrder == null)
+                return new List<string> { "Initial order could not be loaded" };
+
+            var request = new CancelRecurringPaymentRequest();
+            CancelRecurringPaymentResult result = null;
+            try
+            {
+                request.Order = initialOrder;
+                result = await _paymentService.CancelRecurringPaymentAsync(request);
+                if (result.Success)
+                {
+                    //update recurring payment
+                    recurringPayment.IsActive = false;
+                    await _orderService.UpdateRecurringPaymentAsync(recurringPayment);
+
+                    //add a note
+                    await _orderService.InsertOrderNoteAsync(new OrderNote
+                    {
+                        OrderId = initialOrder.Id,
+                        Note = "Recurring payment has been cancelled",
+                        DisplayToCustomer = false,
+                        CreatedOnUtc = DateTime.UtcNow
+                    });
+
+                    //notify a store owner
+                    await _workflowMessageService
+                        .SendRecurringPaymentCancelledStoreOwnerNotificationAsync(recurringPayment,
+                        _localizationSettings.DefaultAdminLanguageId);
+                }
+            }
+            catch (Exception exc)
+            {
+                if (result == null)
+                    result = new CancelRecurringPaymentResult();
+                result.AddError($"Error: {exc.Message}. Full exception: {exc}");
+            }
+
+            //process errors
+            var error = string.Empty;
+            for (var i = 0; i < result.Errors.Count; i++)
+            {
+                error += $"Error {i}: {result.Errors[i]}";
+                if (i != result.Errors.Count - 1)
+                    error += ". ";
+            }
+
+            if (string.IsNullOrEmpty(error))
+                return result.Errors;
+
+            //add a note
+            await _orderService.InsertOrderNoteAsync(new OrderNote
+            {
+                OrderId = initialOrder.Id,
+                Note = $"Unable to cancel recurring payment. {error}",
+                DisplayToCustomer = false,
+                CreatedOnUtc = DateTime.UtcNow
+            });
+
+            //log it
+            var logError = $"Error cancelling recurring payment. Order #{initialOrder.Id}. Error: {error}";
+            await _logger.InsertLogAsync(LogLevel.Error, logError, logError);
+            return result.Errors;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether a customer can cancel recurring payment
+        /// </summary>
+        /// <param name="customerToValidate">Customer</param>
+        /// <param name="recurringPayment">Recurring Payment</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the value indicating whether a customer can cancel recurring payment
+        /// </returns>
+        public virtual async Task<bool> CanCancelRecurringPaymentAsync(Customer customerToValidate, RecurringPayment recurringPayment)
+        {
+            if (recurringPayment is null)
+                return false;
+
+            if (customerToValidate is null)
+                return false;
+
+            var initialOrder = await _orderService.GetOrderByIdAsync(recurringPayment.InitialOrderId);
+            if (initialOrder is null)
+                return false;
+
+            var customer = await _customerService.GetCustomerByIdAsync(initialOrder.CustomerId);
+            if (customer is null)
+                return false;
+
+            if (initialOrder.OrderStatus == OrderStatus.Cancelled)
+                return false;
+
+            if (!await _customerService.IsAdminAsync(customerToValidate))
+                if (customer.Id != customerToValidate.Id)
+                    return false;
+
+            if (await GetNextPaymentDateAsync(recurringPayment) is null)
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether a customer can retry last failed recurring payment
+        /// </summary>
+        /// <param name="customer">Customer</param>
+        /// <param name="recurringPayment">Recurring Payment</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the rue if a customer can retry payment; otherwise false
+        /// </returns>
+        public virtual async Task<bool> CanRetryLastRecurringPaymentAsync(Customer customer, RecurringPayment recurringPayment)
+        {
+            if (recurringPayment == null || customer == null)
+                return false;
+
+            var order = await _orderService.GetOrderByIdAsync(recurringPayment.InitialOrderId);
+
+            if (order is null)
+                return false;
+
+            var orderCustomer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+            if (order.OrderStatus == OrderStatus.Cancelled)
+                return false;
+
+            if (!recurringPayment.LastPaymentFailed || await _paymentService.GetRecurringPaymentTypeAsync(order.PaymentMethodSystemName) != RecurringPaymentType.Manual)
+                return false;
+
+            if (orderCustomer == null || (!await _customerService.IsAdminAsync(customer) && orderCustomer.Id != customer.Id))
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Send a shipment
+        /// </summary>
+        /// <param name="shipment">Shipment</param>
+        /// <param name="notifyCustomer">True to notify customer</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task ShipAsync(Shipment shipment, bool notifyCustomer)
+        {
+            if (shipment == null)
+                throw new ArgumentNullException(nameof(shipment));
+
+            var order = await _orderService.GetOrderByIdAsync(shipment.OrderId);
+            if (order == null)
+                throw new Exception("Order cannot be loaded");
+
+            if (shipment.ShippedDateUtc.HasValue)
+                throw new Exception("This shipment is already shipped");
+
+            shipment.ShippedDateUtc = DateTime.UtcNow;
+
+            if (order.ShippingMethod.Equals(await _localizationService.GetResourceAsync("Admin.Checkout.ShippingMethodName.Fares")))
+                shipment.DeliveryCode = CommonHelper.GenerateRandomDigitCode(6);
+
+            await _shipmentService.UpdateShipmentAsync(shipment);
+
+            //process products with "Multiple warehouse" support enabled
+            foreach (var item in await _shipmentService.GetShipmentItemsByShipmentIdAsync(shipment.Id))
+            {
+                var product = await _orderService.GetProductByOrderItemIdAsync(item.OrderItemId);
+
+                if (product is null)
+                    continue;
+
+                await _productService.BookReservedInventoryAsync(product, item.WarehouseId, -item.Quantity,
+                    string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.Ship"), shipment.OrderId));
+            }
+
+            //check whether we have more items to ship
+            if (await _orderService.HasItemsToAddToShipmentAsync(order) || await _orderService.HasItemsToShipAsync(order))
+                order.ShippingStatusId = (int)ShippingStatus.PartiallyShipped;
+            else
+                order.ShippingStatusId = (int)ShippingStatus.Shipped;
+            await _orderService.UpdateOrderAsync(order);
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Shipment# {shipment.Id} has been sent");
+
+            if (!order.PickupInStore)
+            {
+                if (notifyCustomer)
+                {
+                    //notify customer
+                    var queuedEmailIds = await _workflowMessageService.SendShipmentSentCustomerNotificationAsync(shipment, order.CustomerLanguageId);
+                    await _workflowSMSService.SendShipmentSentCustomerNotificationAsync(shipment);
+                    if (queuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Shipped\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", queuedEmailIds)}.");
+                }
+            }
+
+            //event
+            await _eventPublisher.PublishShipmentSentAsync(shipment);
+
+            //check order status
+            await CheckOrderStatusAsync(order);
+        }
+
+        /// <summary>
+        /// Marks a shipment as delivered
+        /// </summary>
+        /// <param name="shipment">Shipment</param>
+        /// <param name="notifyCustomer">True to notify customer</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task DeliverAsync(Shipment shipment, bool notifyCustomer)
+        {
+            if (shipment == null)
+                throw new ArgumentNullException(nameof(shipment));
+
+            var order = await _orderService.GetOrderByIdAsync(shipment.OrderId);
+            if (order == null)
+                throw new Exception("Order cannot be loaded");
+
+            if (!shipment.ShippedDateUtc.HasValue)
+                throw new Exception("This shipment is not shipped yet");
+
+            if (shipment.DeliveryDateUtc.HasValue)
+                throw new Exception("This shipment is already delivered");
+
+            shipment.DeliveryDateUtc = DateTime.UtcNow;
+            await _shipmentService.UpdateShipmentAsync(shipment);
+
+            if (!await _orderService.HasItemsToAddToShipmentAsync(order) && !await _orderService.HasItemsToShipAsync(order) && !await _orderService.HasItemsToDeliverAsync(order))
+                order.ShippingStatusId = (int)ShippingStatus.Delivered;
+            await _orderService.UpdateOrderAsync(order);
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Shipment# {shipment.Id} has been delivered");
+
+            //set order nps status
+            order.NPSSmsSent = false;
+
+            if (notifyCustomer)
+            {
+                //send email notification
+                var queuedEmailIds = await _workflowMessageService.SendShipmentDeliveredCustomerNotificationAsync(shipment, order.CustomerLanguageId);
+                await _workflowSMSService.SendShipmentDeliveredCustomerNotificationAsync(shipment);
+                if (queuedEmailIds.Any())
+                    await AddOrderNoteAsync(order, $"\"Delivered\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", queuedEmailIds)}.");
+            }
+
+            //event
+            await _eventPublisher.PublishShipmentDeliveredAsync(shipment);
+
+            //check order status
+            await CheckOrderStatusAsync(order);
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether cancel is allowed
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A value indicating whether cancel is allowed</returns>
+        public virtual bool CanCancelOrder(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderStatus == OrderStatus.Cancelled)
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Cancels order
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="notifyCustomer">True to notify customer</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task CancelOrderAsync(Order order, bool notifyCustomer)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!CanCancelOrder(order))
+                throw new SiteGeekException("Cannot do cancel for order.");
+
+            //cancel order
+            await SetOrderStatusAsync(order, OrderStatus.Cancelled, notifyCustomer);
+
+            //add a note
+            await AddOrderNoteAsync(order, "Order has been cancelled");
+
+            //return (add) back redeemded reward points
+            await ReturnBackRedeemedRewardPointsAsync(order);
+
+            //delete gift card usage history
+            if (_orderSettings.DeleteGiftCardUsageHistory)
+                await _giftCardService.DeleteGiftCardUsageHistoryAsync(order);
+
+            //cancel recurring payments
+            var recurringPayments = await _orderService.SearchRecurringPaymentsAsync(initialOrderId: order.Id);
+            foreach (var rp in recurringPayments)
+                await CancelRecurringPaymentAsync(rp);
+
+            //Adjust inventory for already shipped shipments
+            //only products with "use multiple warehouses"
+            foreach (var shipment in await _shipmentService.GetShipmentsByOrderIdAsync(order.Id))
+            {
+                foreach (var shipmentItem in await _shipmentService.GetShipmentItemsByShipmentIdAsync(shipment.Id))
+                {
+                    var product = await _orderService.GetProductByOrderItemIdAsync(shipmentItem.OrderItemId);
+
+                    if (product is null)
+                        continue;
+
+                    await _productService.ReverseBookedInventoryAsync(product, shipmentItem,
+                        string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.CancelOrder"), order.Id));
+                }
+            }
+            //Adjust inventory
+            foreach (var orderItem in await _orderService.GetOrderItemsAsync(order.Id))
+            {
+                var product = await _productService.GetProductByIdAsync(orderItem.ProductId);
+
+                await _productService.AdjustInventoryAsync(product, orderItem.Quantity, orderItem.AttributesXml,
+                    string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.CancelOrder"), order.Id));
+            }
+
+            await _eventPublisher.PublishAsync(new OrderCancelledEvent(order));
+        }
+
+
+        public virtual async Task CancelCustomerOrderAsync(Order order, bool notifyCustomer, string reason = null)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!CanCancelOrder(order))
+                throw new SiteGeekException("Cannot do cancel for order.");
+
+            //cancel order
+            await SetOrderStatusAsync(order, OrderStatus.CancelCustomer, notifyCustomer);
+
+            //add a note
+            await AddOrderNoteAsync(order, "Order has been cancelled by customerId");
+            if (string.IsNullOrWhiteSpace(reason) is false)
+                await AddOrderNoteAsync(order, $"{string.Format(await _localizationService.GetResourceAsync("Admin.Order.Messages.CancelOrder"), order.Id)} : {reason}");
+
+            //return (add) back redeemded reward points
+            await ReturnBackRedeemedRewardPointsAsync(order);
+
+            //delete gift card usage history
+            if (_orderSettings.DeleteGiftCardUsageHistory)
+                await _giftCardService.DeleteGiftCardUsageHistoryAsync(order);
+
+            //cancel recurring payments
+            var recurringPayments = await _orderService.SearchRecurringPaymentsAsync(initialOrderId: order.Id);
+            foreach (var rp in recurringPayments)
+                await CancelRecurringPaymentAsync(rp);
+
+            //Adjust inventory for already shipped shipments
+            //only products with "use multiple warehouses"
+            foreach (var shipment in await _shipmentService.GetShipmentsByOrderIdAsync(order.Id))
+            {
+                foreach (var shipmentItem in await _shipmentService.GetShipmentItemsByShipmentIdAsync(shipment.Id))
+                {
+                    var product = await _orderService.GetProductByOrderItemIdAsync(shipmentItem.OrderItemId);
+
+                    if (product is null)
+                        continue;
+
+                    await _productService.ReverseBookedInventoryAsync(product, shipmentItem,
+                        string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.CancelOrder"), order.Id));
+                }
+            }
+            //Adjust inventory
+            foreach (var orderItem in await _orderService.GetOrderItemsAsync(order.Id))
+            {
+                var product = await _productService.GetProductByIdAsync(orderItem.ProductId);
+
+                await _productService.AdjustInventoryAsync(product, orderItem.Quantity, orderItem.AttributesXml,
+                    string.Format(await _localizationService.GetResourceAsync("Admin.StockQuantityHistory.Messages.CancelOrder"), order.Id));
+            }
+
+            await _eventPublisher.PublishAsync(new OrderCancelledEvent(order));
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether order can be marked as authorized
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A value indicating whether order can be marked as authorized</returns>
+        public virtual bool CanMarkOrderAsAuthorized(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderStatus == OrderStatus.Cancelled)
+                return false;
+
+            if (order.PaymentStatus == PaymentStatus.Pending)
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Marks order as authorized
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task MarkAsAuthorizedAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            order.PaymentStatusId = (int)PaymentStatus.Authorized;
+            await _orderService.UpdateOrderAsync(order);
+
+            //add a note
+            await AddOrderNoteAsync(order, "Order has been marked as authorized");
+
+            //check order status
+            await CheckOrderStatusAsync(order);
+
+            await _eventPublisher.PublishAsync(new OrderAuthorizedEvent(order));
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether capture from admin panel is allowed
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a value indicating whether capture from admin panel is allowed
+        /// </returns>
+        public virtual async Task<bool> CanCaptureAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderStatus == OrderStatus.Cancelled ||
+                order.OrderStatus == OrderStatus.Pending)
+                return false;
+
+            if (order.PaymentStatus == PaymentStatus.Authorized &&
+                await _paymentService.SupportCaptureAsync(order.PaymentMethodSystemName))
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Capture an order (from admin panel)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a list of errors; empty list if no errors
+        /// </returns>
+        public virtual async Task<IList<string>> CaptureAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!await CanCaptureAsync(order))
+                throw new SiteGeekException("Cannot do capture for order.");
+
+            var request = new CapturePaymentRequest();
+            CapturePaymentResult result = null;
+            try
+            {
+                //old info from placing order
+                request.Order = order;
+                result = await _paymentService.CaptureAsync(request);
+
+                if (result.Success)
+                {
+                    var paidDate = order.PaidDateUtc;
+                    if (result.NewPaymentStatus == PaymentStatus.Paid)
+                        paidDate = DateTime.UtcNow;
+
+                    order.CaptureTransactionId = result.CaptureTransactionId;
+                    order.CaptureTransactionResult = result.CaptureTransactionResult;
+                    order.PaymentStatus = result.NewPaymentStatus;
+                    order.PaidDateUtc = paidDate;
+                    await _orderService.UpdateOrderAsync(order);
+
+                    //add a note
+                    await AddOrderNoteAsync(order, "Order has been captured");
+
+                    await CheckOrderStatusAsync(order);
+
+                    if (order.PaymentStatus == PaymentStatus.Paid)
+                        await ProcessOrderPaidAsync(order);
+                }
+            }
+            catch (Exception exc)
+            {
+                if (result == null)
+                    result = new CapturePaymentResult();
+                result.AddError($"Error: {exc.Message}. Full exception: {exc}");
+            }
+
+            //process errors
+            var error = string.Empty;
+            for (var i = 0; i < result.Errors.Count; i++)
+            {
+                error += $"Error {i}: {result.Errors[i]}";
+                if (i != result.Errors.Count - 1)
+                    error += ". ";
+            }
+
+            if (string.IsNullOrEmpty(error))
+                return result.Errors;
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Unable to capture order. {error}");
+
+            //log it
+            var logError = $"Error capturing order #{order.Id}. Error: {error}";
+            await _logger.InsertLogAsync(LogLevel.Error, logError, logError);
+            return result.Errors;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether order can be marked as paid
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A value indicating whether order can be marked as paid</returns>
+        public virtual bool CanMarkOrderAsPaid(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderStatus == OrderStatus.Cancelled)
+                return false;
+
+            if (order.PaymentStatus == PaymentStatus.Paid ||
+                order.PaymentStatus == PaymentStatus.Refunded ||
+                order.PaymentStatus == PaymentStatus.Voided)
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Marks order as paid
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task MarkOrderAsPaidAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!CanMarkOrderAsPaid(order))
+                throw new SiteGeekException("You can't mark this order as paid");
+
+            order.PaymentStatusId = (int)PaymentStatus.Paid;
+            order.PaidDateUtc = DateTime.UtcNow;
+            await _orderService.UpdateOrderAsync(order);
+
+            //add a note
+            await AddOrderNoteAsync(order, "Order has been marked as paid");
+
+            await CheckOrderStatusAsync(order);
+
+            if (order.PaymentStatus == PaymentStatus.Paid)
+                await ProcessOrderPaidAsync(order);
+        }
+
+
+
+        public class TelegramPayload
+        {
+            public string OrderId { get; set; }
+            public string OrderShippingType { get; set; }
+            public string OrderAddress { get; set; }
+            public string OrderTotal { get; set; }
+            public string OrderIGP { get; set; }
+            public string OrderItems { get; set; }
+            public string OrderCity { get; set; }
+            public string ProductsQuantity { get; set; }
+            public string ProductsPrice { get; set; }
+            public string OrderCustomerName { get; set; }
+            public string OrderURL { get; set; }
+            public string AuthorizationTransactionCode { get; set; }
+            public string OrderCityStateProvince { get; set; }
+            public string CreatedOn { get; set; }
+        }
+
+        /// <summary>
+        /// When an order is paid, this will send that order summary to a specified telegram channel.
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a message showing order summary 
+        /// </returns>
+        protected virtual async Task SendOrderSummaryToTelegramChannel(Order order)
+        {
+            var orderItems = await _orderService.GetOrderItemsAsync(order.Id);
+            var productToString = string.Empty;
+            var message = new StringBuilder();
+            int counter = 1;
+            var colorName = await _productAttributeService.GetPredefinedProductAttributeValuesAsync(1);
+
+            foreach (var item in orderItems)
+            {
+                var product = await _productService.GetProductByIdAsync(item.ProductId);
+                var trimmedPrice = item.UnitPriceInclTax.ToString("N0").Replace(",", "");
+                message.AppendLine($"{counter} : {product.Name}");
+                message.AppendLine($"قیمت: {trimmedPrice} تومان");
+                message.AppendLine($"تعداد: {item.Quantity} عدد");
+                message.AppendLine($"پارت نامبر: {product.Gtin}");
+                message.AppendLine($"کد تدبیر: {product.Sku}");
+                string attributeDescription = string.IsNullOrEmpty(item.AttributeDescription) ? (colorName != null ? $" رنگ: {colorName.FirstOrDefault(c => c.ColorCode == product.Color)?.Name}" : "") : item.AttributeDescription;
+                message.AppendLine($"مشخصات تکمیلی: {attributeDescription.Replace("<br />", " ")}");
+                message.AppendLine("___________________________________");
+                counter += 1;
+            }
+
+            var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+            string orderUrl = "https://faresbazar.com/Admin/Order/Edit/";
+            var createdOn = await _dateTimeHelper.ConvertToUserTimeAsync(order.CreatedOnUtc, DateTimeKind.Utc);
+            //createdOn = createdOn.AddHours(-1);
+            string localTimeString = createdOn.ToString("yyyy-MM-dd | HH:mm");
+
+            //var transaction = await _paymentTransactionService.GetTransactionByOrderIdAsync(order.Id);
+            TelegramPayload telegramPayload = new TelegramPayload()
+            {
+                OrderId = order.Id.ToString(),
+                OrderCustomerName = customer.Firstname + " " + customer.Lastname,
+                OrderIGP = string.IsNullOrEmpty(order.PaymentMethodSystemName) ? "" : order.PaymentMethodSystemName.Replace("NopShop.Payments.", ""),
+                //OrderCityStateProvince = shippingAddress.StateProvinceId.HasValue ? (await _stateProvinceService.GetStateProvinceByIdAsync(shippingAddress.StateProvinceId ?? 0)).Name : "",
+                OrderShippingType = order.ShippingMethod + $" ({order.OrderShippingInclTax.ToString("N0").Replace(",", "")} تومان)",
+                OrderItems = message.ToString(),
+                OrderTotal = order.OrderTotal > 0 ? order.OrderTotal.ToString("N0").Replace(",", "") + " تومان" : "0 تومان",
+                ProductsPrice = order.OrderSubtotalInclTax > 0 ? order.OrderSubtotalInclTax.ToString() + " تومان" : "0 تومان",
+                ProductsQuantity = "",
+                OrderURL = orderUrl + order.Id,
+                AuthorizationTransactionCode = order.AuthorizationTransactionCode ?? "",
+                CreatedOn = "\n" + localTimeString
+            };
+            if (!order.PickupInStore)
+            {
+                var shippingAddress = await _addressService.GetAddressByIdAsync(order.ShippingAddressId ?? 0);
+
+                var shippingCity = new City();
+                if (shippingAddress.CityId.HasValue)
+                    shippingCity = await _cityService.GetCityByIdAsync(shippingAddress.CityId ?? 0);
+
+                var shippingState = new StateProvince();
+                if (shippingAddress.StateProvinceId.HasValue)
+                    shippingState = await _stateProvinceService.GetStateProvinceByIdAsync(shippingAddress.StateProvinceId ?? 0);
+                telegramPayload.OrderCity = shippingAddress.CityId.HasValue
+                    ? (await _cityService.GetCityByIdAsync(shippingAddress.CityId.Value)).Name
+                    : "";
+                telegramPayload.OrderCityStateProvince = shippingState.Name;
+                telegramPayload.OrderAddress = shippingAddress.Address1;
+            }
+            else
+            {
+                telegramPayload.OrderCity = "";
+                telegramPayload.OrderCityStateProvince = "";
+                telegramPayload.OrderAddress = await _localizationService.GetResourceAsync("checkout.pickuppoints.nullname");
+            }
+
+            if (!_webHelper.IsLocalRequest(_httpContextAccessor.HttpContext.Request))
+            {
+                var options = new RestClientOptions("https://flowxo.com");
+                var client = new RestClient(options);
+                var request = new RestRequest("/hooks/a/ar4mwgq9", Method.Post);
+                request.AddHeader("Content-Type", "application/json");
+                var body = JsonConvert.SerializeObject(telegramPayload);
+                request.AddStringBody(body, DataFormat.Json);
+                RestResponse response = await client.ExecuteAsync(request);
+            }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether refund from admin panel is allowed
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a value indicating whether refund from admin panel is allowed
+        /// </returns>
+        public virtual async Task<bool> CanRefundAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderTotal == decimal.Zero)
+                return false;
+
+            //refund cannot be made if previously a partial refund has been already done. only other partial refund can be made in this case
+            if (order.RefundedAmount > decimal.Zero)
+                return false;
+
+            //uncomment the lines below in order to disallow this operation for cancelled orders
+            //if (order.OrderStatus == OrderStatus.Cancelled)
+            //    return false;
+
+            if (order.PaymentStatus == PaymentStatus.Paid &&
+                await _paymentService.SupportRefundAsync(order.PaymentMethodSystemName))
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Refunds an order (from admin panel)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a list of errors; empty list if no errors
+        /// </returns>
+        public virtual async Task<IList<string>> RefundAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!await CanRefundAsync(order))
+                throw new SiteGeekException("Cannot do refund for order.");
+
+            var request = new RefundPaymentRequest();
+            RefundPaymentResult result = null;
+            try
+            {
+                request.Order = order;
+                request.AmountToRefund = order.OrderTotal;
+                request.IsPartialRefund = false;
+                result = await _paymentService.RefundAsync(request);
+                if (result.Success)
+                {
+                    //total amount refunded
+                    var totalAmountRefunded = order.RefundedAmount + request.AmountToRefund;
+
+                    //update order info
+                    order.RefundedAmount = totalAmountRefunded;
+                    order.PaymentStatus = result.NewPaymentStatus;
+                    await _orderService.UpdateOrderAsync(order);
+
+                    //add a note
+                    await AddOrderNoteAsync(order, $"Order has been refunded. Amount = {request.AmountToRefund}");
+
+                    //check order status
+                    await CheckOrderStatusAsync(order);
+
+                    //notifications
+                    var orderRefundedStoreOwnerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedStoreOwnerNotificationAsync(order, request.AmountToRefund, _localizationSettings.DefaultAdminLanguageId);
+                    if (orderRefundedStoreOwnerNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order refunded\" email (to store owner) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedStoreOwnerNotificationQueuedEmailIds)}.");
+
+                    var orderRefundedCustomerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedCustomerNotificationAsync(order, request.AmountToRefund, order.CustomerLanguageId);
+                    await _workflowSMSService.SendOrderRefundedCustomerNotificationAsync(order, request.AmountToRefund);
+                    if (orderRefundedCustomerNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order refunded\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedCustomerNotificationQueuedEmailIds)}.");
+
+                    //raise event       
+                    await _eventPublisher.PublishAsync(new OrderRefundedEvent(order, request.AmountToRefund));
+                }
+            }
+            catch (Exception exc)
+            {
+                if (result == null)
+                    result = new RefundPaymentResult();
+                result.AddError($"Error: {exc.Message}. Full exception: {exc}");
+            }
+
+            //process errors
+            var error = string.Empty;
+            for (var i = 0; i < result.Errors.Count; i++)
+            {
+                error += $"Error {i}: {result.Errors[i]}";
+                if (i != result.Errors.Count - 1)
+                    error += ". ";
+            }
+
+            if (string.IsNullOrEmpty(error))
+                return result.Errors;
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Unable to refund order. {error}");
+
+            //log it
+            var logError = $"Error refunding order #{order.Id}. Error: {error}";
+            await _logger.InsertLogAsync(LogLevel.Error, logError, logError);
+
+            return result.Errors;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether order can be marked as refunded
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A value indicating whether order can be marked as refunded</returns>
+        public virtual bool CanRefundOffline(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderTotal == decimal.Zero)
+                return false;
+
+            //refund cannot be made if previously a partial refund has been already done. only other partial refund can be made in this case
+            if (order.RefundedAmount > decimal.Zero)
+                return false;
+
+            //uncomment the lines below in order to disallow this operation for cancelled orders
+            //if (order.OrderStatus == OrderStatus.Cancelled)
+            //     return false;
+
+            if (order.PaymentStatus == PaymentStatus.Paid)
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Refunds an order (offline)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task RefundOfflineAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!CanRefundOffline(order))
+                throw new SiteGeekException("You can't refund this order");
+
+            //amout to refund
+            var amountToRefund = order.OrderTotal;
+
+            //total amount refunded
+            var totalAmountRefunded = order.RefundedAmount + amountToRefund;
+
+            //update order info
+            order.RefundedAmount = totalAmountRefunded;
+            order.PaymentStatus = PaymentStatus.Refunded;
+            await _orderService.UpdateOrderAsync(order);
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Order has been marked as refunded. Amount = {amountToRefund}");
+
+            //check order status
+            await CheckOrderStatusAsync(order);
+
+            //notifications
+            var orderRefundedStoreOwnerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedStoreOwnerNotificationAsync(order, amountToRefund, _localizationSettings.DefaultAdminLanguageId);
+            if (orderRefundedStoreOwnerNotificationQueuedEmailIds.Any())
+                await AddOrderNoteAsync(order, $"\"Order refunded\" email (to store owner) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedStoreOwnerNotificationQueuedEmailIds)}.");
+
+            var orderRefundedCustomerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedCustomerNotificationAsync(order, amountToRefund, order.CustomerLanguageId);
+            await _workflowSMSService.SendOrderRefundedCustomerNotificationAsync(order, amountToRefund);
+            if (orderRefundedCustomerNotificationQueuedEmailIds.Any())
+                await AddOrderNoteAsync(order, $"\"Order refunded\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedCustomerNotificationQueuedEmailIds)}.");
+
+            //raise event       
+            await _eventPublisher.PublishAsync(new OrderRefundedEvent(order, amountToRefund));
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether partial refund from admin panel is allowed
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="amountToRefund">Amount to refund</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a value indicating whether refund from admin panel is allowed
+        /// </returns>
+        public virtual async Task<bool> CanPartiallyRefundAsync(Order order, decimal amountToRefund)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderTotal == decimal.Zero)
+                return false;
+
+            //uncomment the lines below in order to allow this operation for cancelled orders
+            //if (order.OrderStatus == OrderStatus.Cancelled)
+            //    return false;
+
+            var canBeRefunded = order.OrderTotal - order.RefundedAmount;
+            if (canBeRefunded <= decimal.Zero)
+                return false;
+
+            if (amountToRefund > canBeRefunded)
+                return false;
+
+            if ((order.PaymentStatus == PaymentStatus.Paid ||
+                order.PaymentStatus == PaymentStatus.PartiallyRefunded) &&
+                await _paymentService.SupportPartiallyRefundAsync(order.PaymentMethodSystemName))
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Partially refunds an order (from admin panel)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="amountToRefund">Amount to refund</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a list of errors; empty list if no errors
+        /// </returns>
+        public virtual async Task<IList<string>> PartiallyRefundAsync(Order order, decimal amountToRefund)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!await CanPartiallyRefundAsync(order, amountToRefund))
+                throw new SiteGeekException("Cannot do partial refund for order.");
+
+            var request = new RefundPaymentRequest();
+            RefundPaymentResult result = null;
+            try
+            {
+                request.Order = order;
+                request.AmountToRefund = amountToRefund;
+                request.IsPartialRefund = true;
+
+                result = await _paymentService.RefundAsync(request);
+
+                if (result.Success)
+                {
+                    //total amount refunded
+                    var totalAmountRefunded = order.RefundedAmount + amountToRefund;
+
+                    //update order info
+                    order.RefundedAmount = totalAmountRefunded;
+                    //mark payment status as 'Refunded' if the order total amount is fully refunded
+                    order.PaymentStatus = order.OrderTotal == totalAmountRefunded && result.NewPaymentStatus == PaymentStatus.PartiallyRefunded ? PaymentStatus.Refunded : result.NewPaymentStatus;
+                    await _orderService.UpdateOrderAsync(order);
+
+                    //add a note
+                    await AddOrderNoteAsync(order, $"Order has been partially refunded. Amount = {amountToRefund}");
+
+                    //check order status
+                    await CheckOrderStatusAsync(order);
+
+                    //notifications
+                    var orderRefundedStoreOwnerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedStoreOwnerNotificationAsync(order, amountToRefund, _localizationSettings.DefaultAdminLanguageId);
+                    if (orderRefundedStoreOwnerNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order refunded\" email (to store owner) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedStoreOwnerNotificationQueuedEmailIds)}.");
+
+                    var orderRefundedCustomerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedCustomerNotificationAsync(order, amountToRefund, order.CustomerLanguageId);
+                    await _workflowSMSService.SendOrderRefundedCustomerNotificationAsync(order, amountToRefund);
+                    if (orderRefundedCustomerNotificationQueuedEmailIds.Any())
+                        await AddOrderNoteAsync(order, $"\"Order refunded\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedCustomerNotificationQueuedEmailIds)}.");
+
+                    //raise event       
+                    await _eventPublisher.PublishAsync(new OrderRefundedEvent(order, amountToRefund));
+                }
+            }
+            catch (Exception exc)
+            {
+                if (result == null)
+                    result = new RefundPaymentResult();
+                result.AddError($"Error: {exc.Message}. Full exception: {exc}");
+            }
+
+            //process errors
+            var error = string.Empty;
+            for (var i = 0; i < result.Errors.Count; i++)
+            {
+                error += $"Error {i}: {result.Errors[i]}";
+                if (i != result.Errors.Count - 1)
+                    error += ". ";
+            }
+
+            if (string.IsNullOrEmpty(error))
+                return result.Errors;
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Unable to partially refund order. {error}");
+
+            //log it
+            var logError = $"Error refunding order #{order.Id}. Error: {error}";
+            await _logger.InsertLogAsync(LogLevel.Error, logError, logError);
+            return result.Errors;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether order can be marked as partially refunded
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="amountToRefund">Amount to refund</param>
+        /// <returns>A value indicating whether order can be marked as partially refunded</returns>
+        public virtual bool CanPartiallyRefundOffline(Order order, decimal amountToRefund)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderTotal == decimal.Zero)
+                return false;
+
+            //uncomment the lines below in order to allow this operation for cancelled orders
+            //if (order.OrderStatus == OrderStatus.Cancelled)
+            //    return false;
+
+            var canBeRefunded = order.OrderTotal - order.RefundedAmount;
+            if (canBeRefunded <= decimal.Zero)
+                return false;
+
+            if (amountToRefund > canBeRefunded)
+                return false;
+
+            if (order.PaymentStatus == PaymentStatus.Paid ||
+                order.PaymentStatus == PaymentStatus.PartiallyRefunded)
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Partially refunds an order (offline)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <param name="amountToRefund">Amount to refund</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task PartiallyRefundOfflineAsync(Order order, decimal amountToRefund)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!CanPartiallyRefundOffline(order, amountToRefund))
+                throw new SiteGeekException("You can't partially refund (offline) this order");
+
+            //total amount refunded
+            var totalAmountRefunded = order.RefundedAmount + amountToRefund;
+
+            //update order info
+            order.RefundedAmount = totalAmountRefunded;
+            //mark payment status as 'Refunded' if the order total amount is fully refunded
+            order.PaymentStatus = order.OrderTotal == totalAmountRefunded ? PaymentStatus.Refunded : PaymentStatus.PartiallyRefunded;
+            await _orderService.UpdateOrderAsync(order);
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Order has been marked as partially refunded. Amount = {amountToRefund}");
+
+            //check order status
+            await CheckOrderStatusAsync(order);
+
+            //notifications
+            var orderRefundedStoreOwnerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedStoreOwnerNotificationAsync(order, amountToRefund, _localizationSettings.DefaultAdminLanguageId);
+            if (orderRefundedStoreOwnerNotificationQueuedEmailIds.Any())
+                await AddOrderNoteAsync(order, $"\"Order refunded\" email (to store owner) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedStoreOwnerNotificationQueuedEmailIds)}.");
+
+            var orderRefundedCustomerNotificationQueuedEmailIds = await _workflowMessageService.SendOrderRefundedCustomerNotificationAsync(order, amountToRefund, order.CustomerLanguageId);
+            await _workflowSMSService.SendOrderRefundedCustomerNotificationAsync(order, amountToRefund);
+            if (orderRefundedCustomerNotificationQueuedEmailIds.Any())
+                await AddOrderNoteAsync(order, $"\"Order refunded\" email (to customer) has been queued. Queued email identifiers: {string.Join(", ", orderRefundedCustomerNotificationQueuedEmailIds)}.");
+
+            //raise event       
+            await _eventPublisher.PublishAsync(new OrderRefundedEvent(order, amountToRefund));
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether async Task from admin panel is allowed
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains a value indicating whether async Task from admin panel is allowed
+        /// </returns>
+        public virtual async Task<bool> CanVoidAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderTotal == decimal.Zero)
+                return false;
+
+            //uncomment the lines below in order to allow this operation for cancelled orders
+            //if (order.OrderStatus == OrderStatus.Cancelled)
+            //    return false;
+
+            if (order.PaymentStatus == PaymentStatus.Authorized &&
+                await _paymentService.SupportVoidAsync(order.PaymentMethodSystemName))
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// async Tasks order (from admin panel)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the async Tasked order
+        /// </returns>
+        public virtual async Task<IList<string>> VoidAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!await CanVoidAsync(order))
+                throw new SiteGeekException("Cannot do async Task for order.");
+
+            var request = new VoidPaymentRequest();
+            VoidPaymentResult result = null;
+            try
+            {
+                request.Order = order;
+                result = await _paymentService.VoidAsync(request);
+
+                if (result.Success)
+                {
+                    //update order info
+                    order.PaymentStatus = result.NewPaymentStatus;
+                    await _orderService.UpdateOrderAsync(order);
+
+                    //add a note
+                    await AddOrderNoteAsync(order, "Order has been async Tasked");
+
+                    //check order status
+                    await CheckOrderStatusAsync(order);
+
+                    //raise event       
+                    await _eventPublisher.PublishAsync(new OrderVoidedEvent(order));
+                }
+            }
+            catch (Exception exc)
+            {
+                if (result == null)
+                    result = new VoidPaymentResult();
+                result.AddError($"Error: {exc.Message}. Full exception: {exc}");
+            }
+
+            //process errors
+            var error = string.Empty;
+            for (var i = 0; i < result.Errors.Count; i++)
+            {
+                error += $"Error {i}: {result.Errors[i]}";
+                if (i != result.Errors.Count - 1)
+                    error += ". ";
+            }
+
+            if (string.IsNullOrEmpty(error))
+                return result.Errors;
+
+            //add a note
+            await AddOrderNoteAsync(order, $"Unable to async Tasking order. {error}");
+
+            //log it
+            var logError = $"Error async Tasking order #{order.Id}. Error: {error}";
+            await _logger.InsertLogAsync(LogLevel.Error, logError, logError);
+            return result.Errors;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether order can be marked as async Tasked
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A value indicating whether order can be marked as async Tasked</returns>
+        public virtual bool CanVoidOffline(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (order.OrderTotal == decimal.Zero)
+                return false;
+
+            //uncomment the lines below in order to allow this operation for cancelled orders
+            //if (order.OrderStatus == OrderStatus.Cancelled)
+            //    return false;
+
+            if (order.PaymentStatus == PaymentStatus.Authorized)
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// async Tasks order (offline)
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task VoidOfflineAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            if (!CanVoidOffline(order))
+                throw new SiteGeekException("You can't async Task this order");
+
+            order.PaymentStatusId = (int)PaymentStatus.Voided;
+            await _orderService.UpdateOrderAsync(order);
+
+            //add a note
+            await AddOrderNoteAsync(order, "Order has been marked as async Tasked");
+
+            //check order status
+            await CheckOrderStatusAsync(order);
+
+            //raise event       
+            await _eventPublisher.PublishAsync(new OrderVoidedEvent(order));
+        }
+
+        /// <summary>
+        /// Place order items in current user shopping cart.
+        /// </summary>
+        /// <param name="order">The order</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task ReOrderAsync(Order order)
+        {
+            if (order == null)
+                throw new ArgumentNullException(nameof(order));
+
+            var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+            //move shopping cart items (if possible)
+            foreach (var orderItem in await _orderService.GetOrderItemsAsync(order.Id))
+            {
+                var product = await _productService.GetProductByIdAsync(orderItem.ProductId);
+
+                await _shoppingCartService.AddToCartAsync(customer, product,
+                    ShoppingCartType.ShoppingCart, order.StoreId,
+                    orderItem.AttributesXml, orderItem.UnitPriceExclTax,
+                    orderItem.RentalStartDateUtc, orderItem.RentalEndDateUtc,
+                    orderItem.Quantity, false);
+            }
+
+            //set checkout attributes
+            //comment the code below if you want to disable this functionality
+            await _genericAttributeService.SaveAttributeAsync(customer, SiteGeekCustomerDefaults.CheckoutAttributes, order.CheckoutAttributesXml, order.StoreId);
+        }
+
+        /// <summary>
+        /// Check whether return request is allowed
+        /// </summary>
+        /// <param name="order">Order</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the result
+        /// </returns>
+        public virtual async Task<bool> IsReturnRequestAllowedAsync(Order order)
+        {
+            if (!_orderSettings.ReturnRequestsEnabled)
+                return false;
+
+            if (order == null || order.Deleted)
+                return false;
+
+            //status should be complete
+            if (order.OrderStatus != OrderStatus.Complete)
+                return false;
+
+            //validate allowed number of days
+            if (_orderSettings.NumberOfDaysReturnRequestAvailable <= 0)
+                return (await _orderService.GetOrderItemsAsync(order.Id, false)).Any();
+
+            var daysPassed = (DateTime.UtcNow - order.CreatedOnUtc).TotalDays;
+
+            if (daysPassed >= _orderSettings.NumberOfDaysReturnRequestAvailable)
+                return false;
+
+            //ensure that we have at least one returnable product
+            return (await _orderService.GetOrderItemsAsync(order.Id, false)).Any();
+        }
+
+        /// <summary>
+        /// Validate minimum order sub-total amount
+        /// </summary>
+        /// <param name="cart">Shopping cart</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the rue - OK; false - minimum order sub-total amount is not reached
+        /// </returns>
+        public virtual async Task<bool> ValidateMinOrderSubtotalAmountAsync(IList<ShoppingCartItem> cart)
+        {
+            if (cart == null)
+                throw new ArgumentNullException(nameof(cart));
+
+            //check cart items > 0 ! (nima said)
+            foreach (var item in cart)
+            {
+                var product = await _productService.GetProductByIdAsync(item.ProductId);
+                if (product.Price <= 0)
+                    return false;
+            }
+
+            //min order amount sub-total validation
+            if (!cart.Any() || _orderSettings.MinOrderSubtotalAmount <= decimal.Zero)
+                return true;
+
+            //subtotal
+            var (_, _, subTotalWithoutDiscountBase, _, _) = await _orderTotalCalculationService.GetShoppingCartSubTotalAsync(cart, _orderSettings.MinOrderSubtotalAmountIncludingTax);
+
+            if (subTotalWithoutDiscountBase < _orderSettings.MinOrderSubtotalAmount)
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Validate minimum order total amount
+        /// </summary>
+        /// <param name="cart">Shopping cart</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the rue - OK; false - minimum order total amount is not reached
+        /// </returns>
+        public virtual async Task<bool> ValidateMinOrderTotalAmountAsync(IList<ShoppingCartItem> cart)
+        {
+            if (cart == null)
+                throw new ArgumentNullException(nameof(cart));
+
+            if (!cart.Any() || _orderSettings.MinOrderTotalAmount <= decimal.Zero)
+                return true;
+
+            var shoppingCartTotalBase = (await _orderTotalCalculationService.GetShoppingCartTotalAsync(cart)).shoppingCartTotal;
+
+            if (shoppingCartTotalBase.HasValue && shoppingCartTotalBase.Value < _orderSettings.MinOrderTotalAmount)
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether payment workflow is required
+        /// </summary>
+        /// <param name="cart">Shopping cart</param>
+        /// <param name="useRewardPoints">A value indicating reward points should be used; null to detect current choice of the customer</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation
+        /// The task result contains the rue - OK; false - minimum order total amount is not reached
+        /// </returns>
+        public virtual async Task<bool> IsPaymentWorkflowRequiredAsync(IList<ShoppingCartItem> cart, bool? useRewardPoints = null)
+        {
+            if (cart == null)
+                throw new ArgumentNullException(nameof(cart));
+
+            var result = true;
+
+            //check whether order total equals zero
+            var shoppingCartTotalBase = (await _orderTotalCalculationService.GetShoppingCartTotalAsync(cart, useRewardPoints: useRewardPoints)).shoppingCartTotal;
+            if (shoppingCartTotalBase.HasValue && shoppingCartTotalBase.Value == decimal.Zero)
+                result = false;
+            return result;
+        }
+
+        /// <summary>
+        /// Gets the next payment date
+        /// </summary>
+        /// <param name="recurringPayment">Recurring payment</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task<DateTime?> GetNextPaymentDateAsync(RecurringPayment recurringPayment)
+        {
+            if (recurringPayment is null)
+                throw new ArgumentNullException(nameof(recurringPayment));
+
+            if (!recurringPayment.IsActive)
+                return null;
+
+            var historyCollection = await _orderService.GetRecurringPaymentHistoryAsync(recurringPayment);
+            if (historyCollection.Count >= recurringPayment.TotalCycles)
+                return null;
+
+            //result
+            DateTime? result = null;
+
+            //calculate next payment date
+            if (historyCollection.Any())
+            {
+                result = recurringPayment.CyclePeriod switch
+                {
+                    RecurringProductCyclePeriod.Days => recurringPayment.StartDateUtc.AddDays((double)recurringPayment.CycleLength * historyCollection.Count),
+                    RecurringProductCyclePeriod.Weeks => recurringPayment.StartDateUtc.AddDays((double)(7 * recurringPayment.CycleLength) * historyCollection.Count),
+                    RecurringProductCyclePeriod.Months => recurringPayment.StartDateUtc.AddMonths(recurringPayment.CycleLength * historyCollection.Count),
+                    RecurringProductCyclePeriod.Years => recurringPayment.StartDateUtc.AddYears(recurringPayment.CycleLength * historyCollection.Count),
+                    _ => throw new SiteGeekException("Not supported cycle period"),
+                };
+            }
+            else
+            {
+                if (recurringPayment.TotalCycles > 0)
+                    result = recurringPayment.StartDateUtc;
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Gets the cycles remaining
+        /// </summary>
+        /// <param name="recurringPayment">Recurring payment</param>
+        /// <returns>A task that represents the asynchronous operation</returns>
+        public virtual async Task<int> GetCyclesRemainingAsync(RecurringPayment recurringPayment)
+        {
+            if (recurringPayment is null)
+                throw new ArgumentNullException(nameof(recurringPayment));
+
+            var historyCollection = await _orderService.GetRecurringPaymentHistoryAsync(recurringPayment);
+
+            var result = recurringPayment.TotalCycles - historyCollection.Count;
+            if (result < 0)
+                result = 0;
+
+            return result;
+        }
+
+        #endregion
+    }
+}

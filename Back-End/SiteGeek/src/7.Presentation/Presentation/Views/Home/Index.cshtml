@@ -1,0 +1,182 @@
+﻿@using SharedKernel.Settings.Common
+@using SharedKernel.Settings.Seo
+
+@inject SeoSettings seoSettings
+@inject CommonSettings commonSettings
+
+@{
+    Layout = "_ColumnsOne";
+
+
+    //title
+    if (!string.IsNullOrEmpty(seoSettings.HomepageTitle))
+    {
+        Html.AddTitleParts(seoSettings.HomepageTitle);
+    }
+    //meta
+    if (!string.IsNullOrEmpty(seoSettings.HomepageDescription))
+    {
+        Html.AddMetaDescriptionParts(seoSettings.HomepageDescription);
+    }
+
+    //page class
+    Html.AppendPageCssClassParts("html-home-page");
+
+
+    // swiper
+    Html.AppendCssFileParts(ResourceLocation.Head, "~/lib_npm/swiper/swiper.css");
+    Html.AppendScriptParts(ResourceLocation.Footer, "~/lib_npm/swiper/swiper.js");
+
+}
+<div class="page home-page">
+    <div class="page-body">
+        <div class="homepage-sliders">
+            <div class="container">
+                <div class="row baseline">
+                    <div id="HomePageSlider" class="col-sm-12 col-md-7">
+                        @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTop })
+                    </div>
+                    <div class="col-md-5 col-sm-12 hidden-sm-down" id="Homepagetopcategories">
+                        <div class="row">
+                            <div class="col-md-12 col-sm-12 col-xs-12">
+                                @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopCategoryFull })
+                            </div>
+                            <div class="col-md-6 col-sm-6 col-xs-6 top-shortcut">
+                                @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopCategoryRight })
+                            </div>
+                            <div class="col-md-6 col-sm-6 col-xs-6 top-shortcut">
+                                @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopCategoryLeft })
+                            </div>
+                        </div>
+                        @*@await Component.InvokeAsync("HomepageCategories", new { section = "HomepageHeaderTop" })*@
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="col-md-12">
+                <div id="HomepageFestivalProducts" class="products-categories">
+                    @await Component.InvokeAsync("HomepageFestivalProducts")
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="col-md-12">
+                <div id="HomePageCategoriesSliderA" class="products-categories">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopAfterA })
+                </div>
+            </div>
+        </div>
+        <div class="container" id="HomepageCategoryTopB">
+            <div class="row">
+                <div class="col-md-3">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageCategoryTopBOne })
+                </div>
+                <div class="col-md-3">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageCategoryTopBTwo })
+                </div>
+                <div class="col-md-3">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageCategoryTopBThree })
+                </div>
+                <div class="col-md-3">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageCategoryTopBFour })
+                </div>
+            </div>
+        </div>
+        <div class="container">
+            <div class="col-md-12">
+                <div id="HomePageCategoriesSliderAfterB" class="products-categories">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageTopAfterB })
+                </div>
+            </div>
+        </div>
+        <div class="container" id="HomepageCategoryMiddleC">
+            <div class="row">
+                <div class="col-md-12">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageCategoryMiddleC })
+                </div>
+            </div>
+        </div>
+        <div class="container">
+            <div class="col-md-12">
+                <div id="HomePageCategoriesSliderAfterC" class="products-categories">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageMiddleAfterC })
+                </div>
+            </div>
+        </div>
+        <div class="container" id="HomepageCategoryBottomD">
+            <div class="row">
+                <div class="col-md-6">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageCategoryBottomDright })
+                </div>
+                <div class="col-md-6">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageCategoryBottomDleft })
+                </div>
+            </div>
+        </div>
+        <div class="container">
+            <div class="col-md-12">
+                <div id="HomePageCategoriesSliderAfterD" class="products-categories">
+                    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageMiddleAfterD })
+                </div>
+            </div>
+        </div>
+
+
+
+        @*<div class="section" id="HomepageSpecialOffer">
+                @await Component.InvokeAsync("HomepageProducts")
+            </div>
+
+            @await Component.InvokeAsync("HomepageCategories", new { section = "HomepageSectionTop" })
+
+
+            @if (!string.IsNullOrEmpty(commonSettings.HomepageTopCategories))
+            {
+                if (commonSettings.HomepageTopCategories.Contains(","))
+                {
+                    foreach (var id in commonSettings.HomepageTopCategories.ToString().Split(','))
+                    {
+                        @await Component.InvokeAsync("HomepageCustomCategoryProducts", new { categoryId = int.Parse(id) })
+                    }
+                }
+                else
+                {
+                    @await Component.InvokeAsync("HomepageCustomCategoryProducts", new { categoryId = Convert.ToInt32(commonSettings.HomepageTopCategories) })
+                }
+            }
+
+            @await Component.InvokeAsync("HomepageCategories", new { section = "HomepageSectionMid" })
+
+            @if (commonSettings.HomepageBottomCategories != null)
+            {
+                if (commonSettings.HomepageBottomCategories.Contains(","))
+                {
+                    foreach (var id in commonSettings.HomepageBottomCategories.Split(","))
+                    {
+                        @await Component.InvokeAsync("HomepageCustomCategoryProducts", new { categoryId = Convert.ToInt32(id) })
+                    }
+                }
+                else
+                {
+                    @await Component.InvokeAsync("HomepageCustomCategoryProducts", new { categoryId = Convert.ToInt32(commonSettings.HomepageBottomCategories) })
+                }
+            }
+
+
+            @await Component.InvokeAsync("HomepageCategories", new { section = "HomepageSectionBottom" })*@
+    </div>
+</div>
+@*@await Component.InvokeAsync("HomePageManufacturer", new { section = "HomepageSectionBottom" })*@
+@*@await Component.InvokeAsync("TopicBlock", new { systemName = "CheckoutAsGuestOrRegister" })*@
+@*@await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageBeforeProducts })*@
+@*@await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageBeforeBestSellers })*@
+@*@await Component.InvokeAsync("HomepageBestSellers")*@
+@*@await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageBeforeNews })*@
+@*@await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageBeforePoll })*@
+@*@await Component.InvokeAsync("HomepagePolls")*@
+@*@await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HomepageBottom })*@
+
+

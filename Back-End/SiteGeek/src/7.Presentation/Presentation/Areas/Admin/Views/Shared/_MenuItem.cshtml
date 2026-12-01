@@ -1,0 +1,78 @@
+﻿@model Framework.Menu.AdminMenuItem
+
+@using Domain.Entities.Localization
+@using SharedKernel.Settings.Localization
+@inject IWorkContext workContext
+@inject LocalizationSettings localizationSettings
+@{
+    var supportRtl = (await workContext.GetWorkingLanguageAsync()).Rtl && !localizationSettings.IgnoreRtlPropertyForAdminArea;
+    var isActive = Model.ContainsSystemName(SiteGeekHtml.GetActiveMenuItemSystemName());
+}
+@if (!string.IsNullOrEmpty(Model.Url))
+{
+    <li class="nav-item">
+
+        <a href="@Model.Url" class="nav-link @(isActive ? "active" : "")" @(Model.OpenUrlInNewTab ? "target=\"_blank\"" : "")>
+            @if (!string.IsNullOrEmpty(Model.IconClass))
+            {
+                <text>
+                    <i class="nav-icon @Url.Content(Model.IconClass)"></i>
+                </text>
+            }
+
+            <p> @Model.Title</p>
+
+        </a>
+    </li>
+}
+else
+{
+    var childNodes = Model.ChildNodes.Where(x => x.Visible).ToList();
+    var hasChildNodes = childNodes.Any();
+    var liCssClass = "";
+
+    if (hasChildNodes)
+    {
+        liCssClass = "nav-item has-treeview";
+    }
+
+    if (isActive)
+    {
+        if (!string.IsNullOrEmpty(liCssClass))
+            liCssClass += " ";
+
+        liCssClass += "menu-open";
+    }
+
+    <li @(!String.IsNullOrEmpty(liCssClass) ? Html.Raw("class=\"" + liCssClass + "\"") : null)>
+
+        <a href="#" @(isActive? Html.Raw("class=\"nav-link active\"") : Html.Raw("class=\"nav-link\""))>
+            @if (!string.IsNullOrEmpty(Model.IconClass))
+            {
+                <text>
+                    <i class="nav-icon @Model.IconClass"></i>
+                </text>
+            }
+            <p>
+                @Model.Title
+                @if (supportRtl)
+                {
+                    <i class="right fas fa-angle-left"></i>
+                }
+                else
+                {
+                    <i class="right fas fa-angle-right"></i>
+                }
+            </p>
+        </a>
+        @if (hasChildNodes)
+        {
+            <ul class="nav nav-treeview">
+                @foreach (var childItem in childNodes)
+                {
+                    @await Html.PartialAsync("_MenuItem", childItem)
+                }
+            </ul>
+        }
+    </li>
+}

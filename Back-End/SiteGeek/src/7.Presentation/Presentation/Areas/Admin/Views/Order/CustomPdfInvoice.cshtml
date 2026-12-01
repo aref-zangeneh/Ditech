@@ -1,0 +1,563 @@
+﻿@using Framework.TagHelpers.Shared
+@using Framework.UI
+@model Presentation.Areas.Admin.Models.Orders.OrderModel
+@{
+    Layout = "";
+    int rowNumber = 0;
+    int childRowNumber = 0;
+    Html.AppendCssFileParts("~/Themes/DefaultClean/Content/css/print.css");
+    DateTime ChangedVatDate = new DateTime(2024, 3, 20);
+}
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/paper-css/0.3.0/paper.css"/>
+<script>var rootAppPath = "/"</script>
+<link href="/lib_npm/jquery-ui-dist/jquery-ui.min.css" rel="stylesheet"/>
+<link href="/lib_npm/bootstrap-touchspin/jquery.bootstrap-touchspin.min.css" rel="stylesheet"/>
+<link href="/lib/kendo/2020.1.406/styles/web/kendo.common.min.css" rel="stylesheet"/>
+<link href="/lib/kendo/2020.1.406/styles/web/kendo.default.min.css" rel="stylesheet"/>
+<link href="/lib/kendo/2020.1.406/styles/web/kendo.rtl.min.css" rel="stylesheet"/>
+<link href="/lib_npm/datatables.net-bs4/css/dataTables.bootstrap4.min.css" rel="stylesheet"/>
+<link href="/lib_npm/datatables.net-buttons-bs4/css/buttons.bootstrap4.min.css" rel="stylesheet"/>
+<link href="/lib_npm/overlayscrollbars/css/OverlayScrollbars.min.css" rel="stylesheet"/>
+<link href="/lib/adminLTE/css/adminlte-rtl.min.css" rel="stylesheet"/>
+<link href="/Themes/DefaultClean/Content/css/print.css" rel="stylesheet"/>
+<link href="/lib_npm/ionicons/css/ionicons.min.css" rel="stylesheet"/>
+
+<style>
+    @@media print {
+        @@page {
+            size: A4 lansdscape;
+            margin: 1cm;
+        }
+    }
+
+    hr {
+        margin: 6px;
+    }
+</style>
+<div class="main-box">
+</div>
+<div class="custome-invoice A4" style="direction:rtl">
+    <div class="invoice-header">
+        <div class="logo-box">
+            <img src="/css/admin/images/faresbazar-adminlogo.png" />
+        </div>
+        <div class="title">
+            <strong>@T("Invoice.Pdf")</strong>
+        </div>
+        <div class="details">
+            <div class="order-number--invoice">
+                <label>
+                    @T("Site.Order.Number"):
+                </label>
+                <span>@Model.CustomOrderNumber</span>
+            </div>
+            <div class="invoice-date">
+                <label>
+                    @T("Order.Invoice.Date"):
+                </label>
+                <div class="date-time">
+                    <span>@Model.CreatedOn.ToString("yyyy/MM/dd")</span>
+                    <span>@Model.CreatedOn.ToString("hh:mm:ss")</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <section>
+        <table class="order-details">
+            <thead>
+                <tr>
+                    <th colspan="12">
+                        @T("Seller.Details")
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="9">
+                        <label class="font-color-gray">
+                            @T("company.SellerName"):
+                        </label>
+                        <span>@T("Admin.Seller.Name")</span>
+                    </td>
+                    <td colspan="1">
+                        <label class="font-color-gray">
+                            @T("company.registrationnumber"):
+                        </label>
+                        <span>@T("Admin.company.registrationnumber")</span>
+                    </td>
+                    <td colspan="1">
+                        <label class="font-color-gray">
+                            @T("company.NationalId"):
+                        </label>
+                        <span>@T("Admin.company.NationalId")</span>
+                    </td>
+                    <td colspan="1">
+                        <label class="font-color-gray">
+                            @T("company.economiccode"):
+                        </label>
+                        <span>@T("Admin.economiccode")</span>
+                    </td>
+                    @*    <td>
+                        <label class="font-color-gray">
+                        @T("National.ID"):
+                        </label class="font-color-gray">
+                        <span></span>
+                        </td>
+                        <td>
+                        <label class="font-color-gray">
+                        @T("Economical.Number.Invoice"):
+                        </label>
+                        <span></span>
+                        </td> *@
+                </tr>
+                <tr>
+                    <td colspan="1">
+                        <label class="font-color-gray">
+                            @T("State.Name.Invoice"):
+                        </label>
+                        <span> @T("State.Name.Invoice.Seller")</span>
+                    </td>
+                    <td colspan="1">
+                        <label class="font-color-gray">
+                            @T("City.Name.Invoice"):
+                        </label>
+                        <span> @T("City.Name.Invoice.Seller")</span>
+                    </td>
+                    <td colspan="10">
+                        <label class="font-color-gray">
+                            @T("Address.Name.Invoice"):
+                        </label>
+                        <span>@T("Address.Name.Invoice.Seller")</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <label class="font-color-gray">
+                            @T("ZipPostal.Name.Invoice"):
+                        </label>
+                        <span>@T("ZipPostal.Name.Invoice.Seller")</span>
+                    </td>
+                    <td>
+                        <label class="font-color-gray">
+                            @T("Phone.Number.Invoice"):
+                        </label>
+                        <span>@T("admin.phone.number.invoice.num")</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section>
+        <table class="order-details">
+            <thead>
+                <tr>
+                    <th colspan="6">
+                        @T("‌Buyer.Details")
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="1">
+                        <label class="font-color-gray">
+                            @T("Legal.Real.PersonName"):
+                        </label>
+                        @if (Model.LegalInvoice)
+                        {
+                            <span>
+                                @Model.Customer.Company
+                                (@T("legal.cutomer"))
+                            </span>
+
+                        }
+                        else
+                        {
+                            <span>@(Model.BillingAddress.FirstName + " " + Model.BillingAddress.LastName)(@T("real.cutomer"))</span>
+                        }
+
+                    </td>
+                    @if (Model.LegalInvoice)
+                    {
+
+                        <td colspan="1">
+                            <label class="font-color-gray">
+                                @T("Registration.Number.Code"):
+                            </label>
+                            <span>@Model.Customer.RegistrationNumber</span>
+                        </td>
+                    }
+                    <td colspan="2">
+                        <label class="font-color-gray">
+                            @T("National.Code.ID.Code"):
+                        </label>
+                        @if (Model.LegalInvoice)
+                        {
+                            if(!string.IsNullOrEmpty(Model.Customer.NationalId))
+                            {
+                                <span>@Model.Customer.NationalId</span>
+                            }
+                            else
+                            {
+                                <span>@Model.Customer.CitizenCode</span>
+                            }
+                        }
+                        else
+                        {
+                            if (!string.IsNullOrEmpty(Model.Customer.NationalCode))
+                            {
+                                <span>@Model.Customer.NationalCode</span>
+                            }
+                            else
+                            {
+                                <span>@Model.Customer.CitizenCode</span>
+                            }
+                        }
+                    </td>
+                    
+                    <td colspan="1">
+                        @if (Model.LegalInvoice)
+                        {
+                            <label class="font-color-gray">
+                                @T("EconomicCode.Label"):
+                            </label>
+                            <span>@Model.Customer.EconomicCode</span>
+                        }
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <label class="font-color-gray">
+                            @T("State.Name.Invoice"):
+                        </label>
+                        <span>@Model.BillingAddress.StateProvinceName</span>
+                    </td>
+                    <td>
+                        <label class="font-color-gray">
+                            @T("City.Name.Invoice"):
+                        </label>
+                        <span>@Model.BillingAddress.CityName</span>
+                    </td>
+                    <td>
+                        <label class="font-color-gray">
+                            @T("Zip.Number.Invoice"):
+                        </label>
+                        <span>@Model.BillingAddress.ZipPostalCode</span>
+                    </td>
+                    <td>
+                        <label class="font-color-gray">
+                            @T("Phone.Number.Invoice"):
+                        </label>
+                        <span>@Model.BillingAddress.PhoneNumber</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        <table class="address-extra--tb">
+            <tbody>
+                <tr>
+                    <td class="">
+                        <label class="font-color-gray">
+                            @T("Address.Name.Invoice"):
+                        </label>
+                        @if (Model.PickupInStore)
+                        {
+                            <span>@Model.BillingAddress.Address1</span>
+                        }
+                        else
+                        {
+                            <span>@Model.ShippingAddress.Address1</span>
+                        }
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+    </section>
+
+    <section>
+        <table class="order-product-details">
+            <thead>
+                <tr>
+                    <th>
+                        <label>
+                            @T("Product.Row")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("Product.Code")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("Product.Name")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("Product.Number")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("Product.Price")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("Product.Total.Price")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            <span>@T("Product.Discount.Price")</span>
+                            <br />
+                            <span>@T("Product.Discount.Price.txt")</span>
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("Product.Total.Price.AfterDiscount")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("Taxes.Duties.Price")
+                        </label>
+                    </th>
+                    <th>
+                        <label>
+                            @T("TotalPrice.Taxes.Duties.Price")
+                        </label>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+
+                @foreach (var item in Model.Items.Where(oi => !Model.Items.Any(i => i.BundleParentId == oi.Id)))
+                {
+                    rowNumber++;
+                    <tr class="product-items">
+                        <td>
+                            <span>@rowNumber</span>
+                        </td>
+                        <td>
+                            <span>@item.TadbirCode</span>
+                        </td>
+                        <td>
+                            <span>
+                                @item.ProductName
+                                @if (string.IsNullOrEmpty(item.AttributeInfo))
+                                {
+                                    if (item.GuarantyName != null)
+                                    {
+                                        <hr />
+                                        <span>گارانتی : @item.GuarantyName</span>
+                                    }
+
+                                }
+                                else
+                                {
+                                    <hr />
+                                    <span>
+                                        @Html.Raw(item.AttributeInfo)
+                                    </span>
+                                }
+                                @if (!string.IsNullOrEmpty(item.gtin))
+                                {
+                                    <hr />
+                                    <span>مدل نامبر : @item.gtin</span>
+                                }
+                            </span>
+
+                        </td>
+                        <td>
+                            <span>@item.Quantity</span>
+                        </td>
+                        <td>
+                            <span>@String.Format("{0:n0}", item.UnitPriceExclTaxValue)</span>
+                            <span>@T("store.global.price.label")</span>
+                        </td>
+                        <td>
+                            <span>@String.Format("{0:n0}", item.UnitPriceExclTaxValue * item.Quantity)</span>
+                            <span>@T("store.global.price.label")</span>
+                        </td>
+                        <td>
+                            <span>@String.Format("{0:n0}", item.DiscountInclTaxValue)</span>
+                            <span>@T("store.global.price.label")</span>
+                        </td>
+                        @if (Model.CreatedOn >= ChangedVatDate)
+                        {
+                            <td>
+                                <span>@String.Format("{0:n0}", ((item.SubTotalInclTaxValue * 100) / 110))</span>
+                                <span>@T("store.global.price.label")</span>
+                            </td>
+                        }
+                        else
+                        {
+                            <td>
+                                <span>@String.Format("{0:n0}", ((item.SubTotalInclTaxValue * 100) / 109))</span>
+                                <span>@T("store.global.price.label")</span>
+                            </td>
+                        }
+                        @if (Model.CreatedOn >= ChangedVatDate)
+                        {
+                            <td>
+                                <span>@String.Format("{0:n0}", (((item.SubTotalInclTaxValue *100) / 110) * 10 / 100))</span>
+                                <span>@T("store.global.price.label")</span>
+                            </td>
+                        }
+                        else
+                        {
+                            <td>
+                                <span>@String.Format("{0:n0}", (((item.SubTotalInclTaxValue *100) / 109) * 9 / 100))</span>
+                                <span>@T("store.global.price.label")</span>
+                            </td>
+                        }
+                        <td>
+                            <span>@String.Format("{0:n0}", item.SubTotalInclTaxValue)</span>
+                            <span>@T("store.global.price.label")</span>
+                        </td>
+                    </tr>
+
+                }
+                <tr>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                        <label>@T("Total.Price"):</label>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                        <span>@Model.OrderSubtotalInclTax</span>
+                    </td>
+                    <td></td>
+                    <td></td>
+                </tr>
+                <tr>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                        <label>@T("Shipping.Cost.Invoice"):</label>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td class="price-details">
+                        <span>@String.Format("{0:n0}", Model.OrderShippingInclTaxValue)</span>
+                        <span>@T("store.global.price.label")</span>
+                    </td>
+                    <td></td>
+                    <td></td>
+                </tr>
+                @if (Model.OrderTotalDiscountValue > 0)
+                {
+                    <tr>
+                        <td>
+                        </td>
+                        <td>
+                        </td>
+                        <td>
+                        </td>
+                        <td>
+                        </td>
+                        <td>
+                            <label>@T("Order.Total.Discount.Value"):</label>
+                        </td>
+                        <td>
+                        </td>
+                        <td>
+                        </td>
+                        <td class="price-details">
+                            <span>@String.Format("{0:n0}", Model.OrderTotalDiscountValue)</span>
+                            <span>@T("store.global.price.label")</span>
+                        </td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                }
+                <tr>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                        <label>@T("Price.To.Number"):</label>
+                    </td>
+                    <td>
+                    </td>
+                    <td>
+                    </td>
+                    <td class="price-details">
+                        <span>@String.Format("{0:n0}", Model.OrderTotalValue)</span>
+                        <span>@T("store.global.price.label")</span>
+                    </td>
+                    <td></td>
+                    <td></td>
+                </tr>
+                <tr>
+                    <td></td>
+                    <td class="terms-condition">
+                        <label>@T("Terms.conditions.ofsale"):</label>
+                        <div class="condition-sales">
+                            <label>@T("Non.Cash.payment")</label>
+                            <div class="bullet @(Model.IsOnlinePayment ? "active":"")"></div>
+                            <label>@T("Cash.payment")</label>
+                            <div class="bullet @(!Model.IsOnlinePayment ? "active":"")"></div>
+                        </div>
+
+                    </td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                    <td class="decription">
+                        <label>@T("Order.Decription"):</label>
+                    </td>
+                    <td></td>
+                    <td></td>
+                </tr>
+            </tbody>
+
+        </table>
+    </section>
+    <div class="invoice-footer">
+        <div class="buyer-signature">
+            <strong class="font-color-gray">@T("Buyer.Signature")</strong>
+        </div>
+        <div class="seller-signature">
+            <strong class="font-color-gray">@T("Seller.Signature")</strong>
+            @*<div class="seller-signature-icon">
+                    <img src="/css/admin/images/seller-signature.png" />
+                </div>*@
+        </div>
+    </div>
+</div>
+
+<script>
+    setTimeout(function () {
+        print();
+    }, 2000);
+
+</script>

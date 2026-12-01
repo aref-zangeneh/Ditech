@@ -1,0 +1,157 @@
+﻿@model HeaderLinksModel
+@using Domain.Entities.Customers
+@inject Domain.IWebHelper webHelper
+
+
+
+    @if (Model.WishlistEnabled)
+    {
+        <a href="@Url.RouteUrl("Wishlist")" class="wishlist">
+            <img src="../../../Themes/DefaultClean/Content/images/favorite-product-icon.svg" />
+        </a>
+    }
+    @if (Model.ShoppingCartEnabled)
+    {
+        <div id="carticon" class="shoppingcart @(Model.ShoppingCartItems > 0 ? "active" : "")">
+            <a href=@Url.RouteUrl("ShoppingCart")>
+                <img src="../../../Themes/DefaultClean/Content/images/basket-icon.svg" />
+                <span class="item-counter">@Model.ShoppingCartItems</span>
+                <div class="shoppingcart-list">
+                    <div class="product-itmes">
+                        @await Component.InvokeAsync("FlyoutShoppingCart")
+                    </div>
+                    @*<div class="cart-box--shopping bg-color-blue">
+                        <strong>@T("Check.Cart.Page")</strong>
+                        <span>@T("Products.Number")</span>
+                        </div>*@
+                </div>
+            </a>
+        </div>
+    }
+@if (Model.IsAuthenticated)
+{
+    <div class="login-btn" id="loginBtn" onclick="openProfileInfo()">
+
+
+        <div class="ico-account">
+            <img src="../../../Themes/DefaultClean/Content/images/login-icon.svg" />
+            <span>@T("Account.MyAccount")</span>
+
+        </div>
+        <div class="profile-info" id="profileInfo" style="display:none">
+            <a href=@Url.RouteUrl("CustomerInfo") class="login-profile">@T("See.Profile.Info")</a>
+            <a href="/order/history" class="order-history-profile">@T("Order.History.Profile")</a>
+            <a href="/logout" onclick="window.location.reload(true)" class="logout-profile">@T("Logout.Profile")</a>
+        </div>
+    </div>
+    @*<a href="@Url.RouteUrl("Logout")" class="ico-logout">@T("Account.Logout")</a>*@
+}
+else
+{
+    var returnUrl = Context.Request.Query.TryGetValue("returnUrl", out var url) && !StringValues.IsNullOrEmpty(url)
+        ? url.ToString()
+        : webHelper.GetRawUrl(Context.Request);
+
+    @*@if (Model.RegistrationType != UserRegistrationType.Disabled)
+        {
+        <a href="@Url.RouteUrl("Register", new { returnUrl })" class="ico-register">@T("Account.Register")</a>
+        }*@
+    <div class="login-btn">
+
+        <a href="@Url.RouteUrl("Login", new { returnUrl })" class="ico-login">
+            <img src="../../../Themes/DefaultClean/Content/images/login-icon.svg" />
+            <span>@T("Account.Login")</span>
+
+        </a>
+    </div>
+}
+@if (Model.ShoppingCartEnabled)
+{
+    <script asp-location="Footer">
+        $(document).ready(function () {
+            $('.header').on('mouseenter', '#topcartlink', function () {
+                $('#flyout-cart').addClass('active');
+            });
+            $('.header').on('mouseleave', '#topcartlink', function () {
+                $('#flyout-cart').removeClass('active');
+            });
+            $('.header').on('mouseenter', '#flyout-cart', function () {
+                $('#flyout-cart').addClass('active');
+            });
+            $('.header').on('mouseleave', '#flyout-cart', function () {
+                $('#flyout-cart').removeClass('active');
+            });
+        });
+    </script>
+}
+@*<div class="header-links">
+    <ul>
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HeaderLinksBefore })
+
+    @if (Model.AllowPrivateMessages)
+    {
+    <li>
+    <a href="@Url.RouteUrl("PrivateMessages", new { tab = "" })" class="ico-inbox">
+    <span class="inbox-label">@T("PrivateMessages.Inbox")</span>
+    <span class="inbox-unread">@Model.UnreadPrivateMessages</span>
+    </a>
+    </li>
+    }
+
+
+    @await Component.InvokeAsync("Widget", new { widgetZone = PublicWidgetZones.HeaderLinksAfter })
+    </ul>
+    @if (Model.AllowPrivateMessages && !string.IsNullOrEmpty(Model.AlertMessage))
+    {
+    //new private message notification
+    <script asp-location="Footer">
+    $(document).ready(function () {
+    displayPopupNotification('@Html.Raw(JavaScriptEncoder.Default.Encode(Model.AlertMessage))', 'success', false);
+    });
+    </script>
+    }
+
+    </div>*@
+@*@await Component.InvokeAsync("FlyoutShoppingCart")*@
+
+
+
+<script asp-location="Footer">
+    openProfileInfo = (close = false) => {
+        let profielBtn = document.getElementById("loginBtn");
+        let infoBox = document.getElementById("profileInfo");
+
+        if (infoBox.style.display === "none") {
+            $('body').append($("<div id='fadebox' onclick='openProfileInfo()'></div>"))
+            infoBox.style.display = "block";
+            profielBtn.classList.add("active");
+        } else {
+            $('#fadebox').remove();
+            infoBox.style.display = "none";
+            profielBtn.classList.remove("active");
+        }
+
+    }
+
+    hideOnclick = () => {
+        debugger
+        //let profielBtn = document.getElementById("loginBtn");
+        //let infoBox = document.getElementById("profileInfo");
+
+        console.log("log")
+        //infoBox.style.display = "none";
+        //profielBtn.classList.remove("active");
+    }
+</script>
+
+<script asp-location="Footer">
+    $(document).ready(function () {
+        $.ajax({
+            url:"@(Url.RouteUrl("GetShoppingCartTotalCount"))",
+            type: 'GET',
+            success: function (data) {
+                $(".item-counter").text(data)
+            }
+        });
+    })
+</script>

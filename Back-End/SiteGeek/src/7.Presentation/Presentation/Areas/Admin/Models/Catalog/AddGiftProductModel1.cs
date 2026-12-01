@@ -1,0 +1,26 @@
+﻿using Framework.Models;
+
+namespace Presentation.Areas.Admin.Models.Catalog
+{
+    /// <summary>
+    /// Represents a related product model to add to the product
+    /// </summary>
+    public partial record AddGiftProductModel : BaseSiteGeekModel
+    {
+        #region Ctor
+
+        public AddGiftProductModel()
+        {
+            SelectedProductIds = new List<int>();
+        }
+        #endregion
+
+        #region Properties
+
+        public int ProductId { get; set; }
+
+        public IList<int> SelectedProductIds { get; set; }
+
+        #endregion
+    }
+}

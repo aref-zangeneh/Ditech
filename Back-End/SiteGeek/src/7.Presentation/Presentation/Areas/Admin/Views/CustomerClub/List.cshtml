@@ -1,0 +1,309 @@
+﻿@model Presentation.Areas.Admin.Models.CustomerClub.CustomerClubSearchModel
+@using Framework.Infrastructure
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.CustomerClub
+@using SharedKernel.Settings.Media
+
+@inject MediaSettings _mediaSettings
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Customers.Customers").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("Customers list");
+}
+
+@{
+    const string hideSearchBlockAttributeName = "CustomerListPage.HideSearchBlock";
+    var hideSearchBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideSearchBlockAttributeName);
+}
+
+<form asp-controller="Customer" asp-action="List" method="post">
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("Admin.Customers.Customers")
+        </h1>
+        <div class="float-right">
+@*            <div class="btn-group">
+                <button type="button" class="btn btn-success">
+                    <i class="fas fa-download"></i>
+                    @T("Admin.Common.Export")
+                </button>
+                <button type="button" class="btn btn-success dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
+                    <span class="caret"></span>
+                    <span class="sr-only">&nbsp;</span>
+                </button>
+                <ul class="dropdown-menu" role="menu">
+                    <li class="dropdown-item">
+                        <button asp-action="ExportXML" type="submit" name="exportxml-all">
+                            <i class="far fa-file-code"></i>
+                            @T("Admin.Common.ExportToXml.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="exportxml-selected">
+                            <i class="far fa-file-code"></i>
+                            @T("Admin.Common.ExportToXml.Selected")
+                        </button>
+                    </li>
+                    <li class="dropdown-divider"></li>
+                    <li class="dropdown-item">
+                        <button asp-action="ExportExcel" type="submit" name="exportexcel-all">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.ExportToExcel.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="exportxmlList-selected">
+                            <i class="far fa-file-code"></i>
+                            @T("Admin.Common.ExportToXml.Selected")
+                        </button>
+                    </li>
+                    <li class="dropdown-divider"></li>
+                    <li class="dropdown-item">
+                        <button asp-action="ExportExcelList" type="submit" name="exportexcelList-all">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Customer.ExportRegisteredToExcel.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="exportexcelList-selected">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Customer.ExportRegisteredToExcel.Selected")
+                        </button>
+                    </li>
+                </ul>
+
+            </div>*@
+            @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.CustomerListButtons })
+        </div>
+    </div>
+
+    <section class="content">
+        <div class="container-fluid">
+            <div class="form-horizontal">
+                <div class="cards-group">
+                    <div class="card card-default card-search">
+                        <div class="card-body">
+                            <div class="row search-row @(!hideSearchBlock ? "opened" : "")" data-hideAttribute="@hideSearchBlockAttributeName">
+                                <div class="search-text">@T("Admin.Common.Search")</div>
+                                <div class="icon-search"><i class="fas fa-search" aria-hidden="true"></i></div>
+                                <div class="icon-collapse"><i class="far fa-angle-@(!hideSearchBlock ? "up" : "down")" aria-hidden="true"></i></div>
+                            </div>
+                            <div class="search-body @(hideSearchBlock ? "closed" : "")">
+                                <div class="row">
+                                    <div class="col-md-5">
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchPhoneNumber" />
+                                            </div>
+                                            <div class="col-md-8">
+												<sitegeek-editor asp-for="SearchPhoneNumber" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchCreatedFromUtc" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-editor asp-for="SearchCreatedFromUtc" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchCreatedToUtc" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-editor asp-for="SearchCreatedToUtc" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchName" />
+                                            </div>
+                                            <div class="col-md-8">
+												<sitegeek-editor asp-for="SearchName" />
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SelectedWarehouseIds" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SelectedWarehouseIds" asp-items="Model.AvailableWarehouses" asp-multiple="true" />
+                                                <script>
+                                            $(document).ready(function() {
+                                                var rolesIdsInput =
+                                                    $('#@Html.IdFor(model => model.SelectedWarehouseIds)')
+                                                        .data("kendoMultiSelect");
+                                                rolesIdsInput.setOptions({
+                                                    autoClose: false,
+                                                    filter: "contains"
+                                                });
+
+                                                @if (Model.AvailableWarehouses.Count == 0)
+                                                {
+                                                    <text>
+                                                        rolesIdsInput.setOptions({
+                                                            enable: false,
+                                                            placeholder:
+                                                                '@T("Admin.Catalog.Products.CustomerClub.NoWarehousesAvailable")'
+                                                        });
+                                                        rolesIdsInput._placeholder();
+                                                        rolesIdsInput._enable();
+                                                    </text>
+                                                }
+                                            });
+                                                </script>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="row">
+                                    <div class="text-center col-12">
+										<button type="button" id="search-customerclubs" class="btn btn-primary btn-search">
+                                            <i class="fas fa-search"></i>
+                                            @T("Admin.Common.Search")
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card card-default">
+                        <div class="card-body">
+                            @{
+                                var gridModel = new DataTablesModel
+                                {
+                                    Name = "customerclubs-grid",
+                    				UrlRead = new DataUrl("CustomerClubList", "CustomerClub", null),
+                                    SearchButtonId = "search-customerclubs",
+                                    Length = Model.PageSize,
+                                    LengthMenu = Model.AvailablePageSizes,
+                                    Filters = new List<FilterParameter>
+                                                                                                                                                            {
+                                    new FilterParameter(nameof(Model.SelectedWarehouseIds)),
+                                    new FilterParameter(nameof(Model.SearchName)),
+                                    new FilterParameter(nameof(Model.SearchPhoneNumber)),
+                                    new FilterParameter(nameof(Model.SearchCreatedFromUtc)),
+                                    new FilterParameter(nameof(Model.SearchCreatedToUtc)),
+                                    }
+                                };
+
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.CustomerName))
+                                {
+                    				Title = T("Admin.Customers.Customerclubs.Fields.FullName").Text
+                                });
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.WarehouseName))
+                                {
+                                    Title = T("Admin.Customers.Customerclubs.Fields.Warehouse").Text
+                                });
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.OrderTotal))
+                                {
+                                    Title = T("Admin.Customers.Customerclubs.Fields.OrderTotal").Text
+                                });
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.DiscountValue))
+                                {
+                                    Title = T("Admin.Customers.Customerclubs.Fields.DiscountValue").Text
+                                });
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.RecievedPoints))
+                                {
+                    				Title = T("Admin.Customers.Customerclubs.Fields.RecievedPoints").Text
+                                });
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.TotalItems))
+                                {
+                    				Title = T("Admin.Customers.Customerclubs.Fields.TotalItems").Text
+                                });
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.FormatedCreatedTime))
+                                {
+				                    Title = T("Admin.Customers.Customerclubs.Fields.FormatedCreatedTime").Text,
+                                    Width = "100"
+                                });
+								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.Id))
+                                {
+                                    Title = T("Admin.Common.Edit").Text,
+                                    Width = "50",
+                                    ClassName = SiteGeekColumnClassDefaults.Button,
+                                    Render = new RenderButtonEdit(new DataUrl("Edit"))
+                                });
+                            }
+                            @await Html.PartialAsync("Table", gridModel)
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</form>
+
+@*export selected (XML). We don't use GET approach because it's limited to 2K-4K chars and won't work for large number of entities*@
+@*<form asp-controller="CustomerClub" asp-action="ExportXmlSelected" method="post" id="export-xml-selected-form">
+    <input type="hidden" id="selectedIds" name="selectedIds" value="" />
+</form>*@
+@*<script>
+    $(document).ready(function () {
+        $('#exportxml-selected').click(function (e) {
+            e.preventDefault();
+            var ids = selectedIds.join(",");
+            if (!ids) {
+                $('#exportXmlSelected-info').text("@T("Admin.Customers.NoCustomers")");
+                $("#exportXmlSelected").click();
+            }
+            else {
+                $('#export-xml-selected-form #selectedIds').val(ids);
+                $('#export-xml-selected-form').submit();
+                updateTable('#customers-grid');
+            }
+            return false;
+        });
+    });
+</script>*@
+@*<sitegeek-alert asp-alert-id="exportXmlSelected" />*@
+
+@*export selected (Excel). We don't use GET approach because it's limited to 2K-4K chars and won't work for large number of entities*@
+@*<form asp-controller="Customer" asp-action="ExportExcelSelected" method="post" id="export-excel-selected-form">
+    <input type="hidden" id="selectedIds" name="selectedIds" value="" />
+</form>
+
+<form asp-controller="Customer" asp-action="ExportExcelListSelected" method="post" id="export-excel-list-selected-form">
+    <input type="hidden" id="selectedIds" name="selectedIds" value="" />
+</form>*@
+@*<script>
+    $(document).ready(function () {
+        $('#exportexcel-selected').click(function (e) {
+            e.preventDefault();
+            var ids = selectedIds.join(",");
+            if (!ids) {
+                $('#exportExcelSelected-info').text("@T("Admin.Customers.NoCustomers")");
+                $("#exportExcelSelected").click();
+            }
+            else {
+                $('#export-excel-selected-form #selectedIds').val(ids);
+                $('#export-excel-selected-form').submit();
+                updateTable('#customers-grid');
+            }
+            return false;
+        });
+
+        $('#exportexcelList-selected').click(function (e) {
+            e.preventDefault();
+            var ids = selectedIds.join(",");
+            if (!ids) {
+
+            }
+            else {
+                $('#export-excel-list-selected-form #selectedIds').val(ids);
+                $('#export-excel-list-selected-form').submit();
+                updateTable('#customers-grid');
+            }
+            return false;
+        });
+    });
+</script>*@
+@*<sitegeek-alert asp-alert-id="exportExcelSelected" /> *@

@@ -1,0 +1,9 @@
+﻿@model DateTime
+@* Kendo scripts are loaded globally in _AdminScripts.cshtml *@
+
+<input id="@Html.IdForModel()" name="@Html.NameForModel()" value="@((Model > DateTime.MinValue ? Model : DateTime.Today).ToShortDateString())" />
+<script>
+    $(document).ready(function () {
+        $("#@Html.IdForModel()").kendoDatePickerShamsi({ culture: "fa-IR" });
+    });
+</script>

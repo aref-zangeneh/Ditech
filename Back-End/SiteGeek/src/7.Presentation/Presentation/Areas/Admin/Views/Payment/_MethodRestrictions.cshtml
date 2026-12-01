@@ -1,0 +1,81 @@
+﻿@using Domain.Entities.Directory
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.UI
+@using Presentation.Areas.Admin.Models.Directory
+@model Presentation.Areas.Admin.Models.Directory.StateProvinceSearchModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Configuration.MethodRestrictions").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("MethodRestrictions");
+    string editQueryString = string.Empty;
+}
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+                <div class="card card-default">
+                    <div class="card-body">
+                        <p>
+                            @T("Admin.Catalog.Attributes.MethodRestrictions.Description")
+                            <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.MethodRestrictions")" asp-add-wrapper="false" />
+                        </p>
+                        @await Html.PartialAsync("Table", new DataTablesModel {
+                            Name = "stateProvince-grid",
+                            UrlRead = new DataUrl("List", "Payment", null),
+                            PrimaryKeyColumn = nameof(StateProvinceModel.Id),
+                            Length = Model.PageSize,
+                            LengthMenu = Model.AvailablePageSizes,
+                            ColumnCollection = new List<ColumnProperty>
+                            {
+                                new ColumnProperty(null)
+                                {
+                                    Render = new RenderChildCaret(),
+                                    Width = "5",
+                                    Searchable = false,
+                                    ClassName =  SiteGeekColumnClassDefaults.ChildControl
+                                },
+                                new ColumnProperty(nameof(StateProvinceModel.Name))
+                                {
+                                    Title = T("Admin.Catalog.Attributes.MethodRestrictions.Fields.Name").Text
+                                }
+                            },
+                            ChildTable = new DataTablesModel {
+                                Name = "city-grid",
+                                UrlRead = new DataUrl("ChildList", "Payment", null),
+                                IsChildTable = true,
+                                Length = Model.PageSize,
+                                LengthMenu = Model.AvailablePageSizes,
+                                Filters = new List<FilterParameter>
+                                {
+                                    new FilterParameter(nameof(CityModel.StateProvinceId), nameof(StateProvinceModel.Id), true)
+                                },
+                                ColumnCollection = new List<ColumnProperty>
+                                {
+                                    new ColumnProperty(nameof(CityModel.Id))
+                                    {
+                                        IsMasterCheckBox = true,
+                                        Render = new RenderCheckBox("checkbox_Citys"),
+                                        ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                        Width = "50"
+                                    },
+                                    new ColumnProperty(nameof(CityModel.Name))
+                                    {
+                                        Title = T("Admin.Catalog.Attributes.MethodRestrictions.Fields.Name").Text,
+                                            Width = "300"
+                                    }
+                                }
+                            }
+                        })
+                        <sitegeek-alert asp-alert-id="delete-selected-MethodRestrictions-attributes-alert" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<sitegeek-alert asp-alert-id="publishSelectedFailed" />
+<sitegeek-alert asp-alert-id="unpublishSelectedFailed" />

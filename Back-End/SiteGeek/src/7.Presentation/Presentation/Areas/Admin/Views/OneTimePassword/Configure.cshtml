@@ -1,0 +1,84 @@
+@model Presentation.Areas.Admin.Models.OneTimePassword.ConfigurationModel
+
+@{
+    Layout = "_ConfigurePlugin";
+}
+
+<form asp-controller="OneTimePassword" asp-action="Configure" method="post">    
+    <section class="content">
+        <div class="container-fluid">
+            <div class="card card-default">
+                <div class="card-body">
+                    <div class="form-group row">                    
+                        <div class="col-md-3">
+                            <label asp-for="APIKey" />
+                        </div>
+                        <div class="col-md-9">
+                            <input asp-for="APIKey" class="form-control" />
+                            <span asp-validation-for="APIKey"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">                    
+                        <div class="col-md-3">
+                            <label asp-for="TemplateName" />
+                        </div>
+                        <div class="col-md-9">
+                            <input asp-for="TemplateName" class="form-control" />
+                            <span asp-validation-for="TemplateName"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">                    
+                        <div class="col-md-3">
+                            <label asp-for="CodeLength" />
+                        </div>
+                        <div class="col-md-9">
+                            <input asp-for="CodeLength" class="form-control" />
+                            <span asp-validation-for="CodeLength"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">                    
+                        <div class="col-md-3">
+                            <label asp-for="CodeValidationTimeout" />
+                        </div>
+                        <div class="col-md-9">
+                            <input asp-for="CodeValidationTimeout" class="form-control" />
+                            <span asp-validation-for="CodeValidationTimeout"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">                    
+                        <div class="col-md-3">
+                            <label asp-for="TestMode" />
+                        </div>
+                        <div class="col-md-9">
+                            <input asp-for="TestMode" class="form-control" type="checkbox" />
+                            <span asp-validation-for="TestMode"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">                    
+                        <div class="col-md-3">
+                            <label asp-for="TestCode" />
+                        </div>
+                        <div class="col-md-9">
+                            <input asp-for="TestCode" class="form-control" />
+                            <span asp-validation-for="TestCode"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">                    
+                        <div class="col-md-3">
+                            <label asp-for="CustomerRegistrationEmailDomain" />
+                        </div>
+                        <div class="col-md-9">
+                            <input asp-for="CustomerRegistrationEmailDomain" class="form-control" />
+                            <span asp-validation-for="CustomerRegistrationEmailDomain"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <button type="submit" name="save" class="btn btn-primary">Save</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</form> 

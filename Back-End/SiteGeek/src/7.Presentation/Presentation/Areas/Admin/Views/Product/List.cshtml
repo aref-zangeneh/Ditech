@@ -1,0 +1,869 @@
+﻿@model Presentation.Areas.Admin.Models.Catalog.ProductSearchModel
+@using Domain.Entities.Catalog.Enums
+@using Framework.Extensions
+@using Framework.Infrastructure
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Catalog
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Catalog.Products").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("Products");
+}
+
+@{
+    const string hideSearchBlockAttributeName = "ProductListPage.HideSearchBlock";
+    var hideSearchBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideSearchBlockAttributeName);
+}
+
+<script asp-location="None">
+    // ==========================================================================
+    // CUSTOM RENDER FUNCTIONS FOR DATATABLES
+    // These must be defined FIRST in global scope before DataTables initialization
+    // ==========================================================================
+    
+    // Render price column - hide for grouped products
+    function renderColumnPrice(data, type, row, meta) {
+        return (row.ProductTypeId != @((int)ProductType.GroupedProduct)) ? data : null;
+    }
+
+    // Render product attributes combinations with warnings
+    function renderProductAttributesCombinationsColumnAttributesXml(data, type, row, meta) {
+        var warnings = (row.Warnings != null) ? '<div><span style="color: red">' + row.Warnings + '</span></div>' : '';
+        return row.AttributesXml + warnings;
+    }
+
+    // Render edit button for product attribute combinations
+    function renderProductAttributesCombinationsColumnEdit(data, type, row, meta) {
+        return '<button onclick=\"javascript:OpenWindow(\'@Url.Content("~/Admin/Product/ProductAttributeCombinationEditPopup/")' + data + '?btnId=btnRefreshCombinations&formId=product-form\', 800, 700, true); return false;\" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</button>';
+    }
+</script>
+
+<form asp-controller="Product" asp-action="List" method="post">
+    @*widgetZone*@
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("Admin.Catalog.Products")
+        </h1>
+        <div class="float-right">
+            <a asp-action="Create" class="btn btn-primary">
+                <i class="fas fa-plus-square"></i>
+                @T("Admin.Common.AddNew")
+            </a>
+
+            <div class="btn-group">
+                <button type="button" class="btn btn-success">
+                    <i class="fas fa-download"></i>
+                    @T("Admin.Common.DisableBuyButton.EnableDisable")
+                </button>
+                <button type="button" class="btn btn-success dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
+                    <span class="caret"></span>
+                    <span class="sr-only">&nbsp;</span>
+                </button>
+                <ul class="dropdown-menu" role="menu">
+                    <li class="dropdown-item">
+                        <button type="button" id="disableBuyButton-selected" class="btn btn-success" data-toggle="dropdown" aria-expanded="false">
+                            <i class="fa fa-toggle-off"></i>
+                            @T("Admin.Common.DisableBuyButton.Selected")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="enableBuyButton-selected" class="btn btn-success" data-toggle="dropdown" aria-expanded="false">
+                            <i class="fa fa-toggle-on"></i>
+                            @T("Admin.Common.EnableBuyButton.Selected")
+                        </button>
+                    </li>
+                </ul>
+            </div>
+            <sitegeek-action-confirmation asp-button-id="disableBuyButton-selected" />
+            <sitegeek-action-confirmation asp-button-id="enableBuyButton-selected" />
+
+            <button asp-action="DownloadCatalogPDF" type="submit" name="download-catalog-pdf" class="btn bg-purple">
+                <i class="far fa-file-pdf"></i>
+                @T("Admin.Catalog.Products.List.DownloadPDF")
+            </button>
+            <div class="btn-group">
+                <button type="button" class="btn btn-success">
+                    <i class="fas fa-download"></i>
+                    @T("Admin.Common.Export")
+                </button>
+                <button type="button" class="btn btn-success dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
+                    <span class="caret"></span>
+                    <span class="sr-only">&nbsp;</span>
+                </button>
+                <ul class="dropdown-menu" role="menu">
+                    <li class="dropdown-item">
+
+                        <button asp-action="ExportToXml" type="submit" name="exportxml-all">
+                            <i class="far fa-file-code"></i>
+                            @T("Admin.Common.ExportToXml.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+
+                        <button type="button" id="exportxml-selected">
+                            <i class="far fa-file-code"></i>
+                            @T("Admin.Common.ExportToXml.Selected")
+                        </button>
+                    </li>
+                    <li class="dropdown-divider"></li>
+                    <li class="dropdown-item">
+                        <button asp-action="ExportToExcel" type="submit" name="exportexcel-all">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.ExportToExcel.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="exportexcel-selected">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.ExportToExcel.Selected")
+                        </button>
+                    </li>
+                    <li class="dropdown-divider"></li>
+                    <li class="dropdown-item">
+                        <button asp-action="ExportPriceToExcel" type="submit" name="exportpriceexcel-all">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.ExportToExcelPrice.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="exportpriceexcel-selected">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.ExportToExcelPrice.Selected")
+                        </button>
+                    </li>
+
+                </ul>
+            </div>
+            @if (!Model.IsLoggedInAsVendor || Model.AllowVendorsToImportProducts)
+            {
+                //a vendor cannot import products
+                <button type="button" name="importexcel" class="btn bg-olive" data-toggle="modal" data-target="#importexcel-window">
+                    <i class="fas fa-upload"></i>
+                    @T("Admin.Common.Import")
+                </button>
+            }
+            @if (!Model.IsLoggedInAsVendor || Model.AllowVendorsToImportProducts)
+            {
+                //a vendor cannot import products
+                <button type="button" name="importexcel" class="btn bg-olive" data-toggle="modal" data-target="#importexcelPrice-window">
+                    <i class="fas fa-upload"></i>
+                    @T("Admin.Common.ImportProductsPrice")
+                </button>
+            }
+            <button type="button" id="delete-selected" class="btn btn-danger">
+                <i class="far fa-trash-alt"></i>
+                @T("Admin.Common.Delete.Selected")
+            </button>
+            <sitegeek-action-confirmation asp-button-id="delete-selected" />
+
+            @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductListButtons })
+        </div>
+    </div>
+
+    <section class="content">
+        <div class="container-fluid">
+            <div class="form-horizontal">
+                <div class="cards-group">
+                    <div class="card card-default card-search">
+                        <div class="card-body">
+                            <div class="row search-row @(!hideSearchBlock ? "opened" : "")" data-hideAttribute="@hideSearchBlockAttributeName">
+                                <div class="search-text">@T("Admin.Common.Search")</div>
+                                <div class="icon-search"><i class="fas fa-search" aria-hidden="true"></i></div>
+                                <div class="icon-collapse"><i class="far fa-angle-@(!hideSearchBlock ? "up" : "down")" aria-hidden="true"></i></div>
+                            </div>
+
+                            <div class="search-body @(hideSearchBlock ? "closed" : "")">
+                                <div class="row">
+                                    <div class="col-md-5">
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchProductName" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-editor asp-for="SearchProductName" />
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group row" @(Model.AvailableCategories.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchCategoryId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchCategoryId" asp-items="Model.AvailableCategories" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row" @(Model.AvailableCategories.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchIncludeSubCategories" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-editor asp-for="SearchIncludeSubCategories" />
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group row" @(Model.AvailableManufacturers.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchManufacturerId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchManufacturerId" asp-items="Model.AvailableManufacturers" />
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group row" @(Model.AvailableCategories.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchIncludePriceStatusId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchIncludePriceStatusId" asp-items="Model.AvailablePriceStatus" />
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group row" @(Model.AvailableDisableBuyButton.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchDisableBuyButton" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchDisableBuyButton" asp-items="Model.AvailableDisableBuyButton" />
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group row" @(Model.AvailableVendors.SelectionIsNotPossible() || Model.IsLoggedInAsVendor ? Html.Raw("style='display: none;'") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchVendorId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchVendorId" asp-items="Model.AvailableVendors" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-7">
+                                        <div class="form-group row" @(Model.HideStoresList ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchStoreId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchStoreId" asp-items="Model.AvailableStores" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row" @(Model.AvailableWarehouses.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchWarehouseId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchWarehouseId" asp-items="Model.AvailableWarehouses" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchProductTypeId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchProductTypeId" asp-items="Model.AvailableProductTypes" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchPublishedId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchPublishedId" asp-items="Model.AvailablePublishedOptions" />
+                                            </div>
+                                        </div>
+                                        <div class="form-group row">
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="GoDirectlyToSku" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <div class="input-group input-group-short">
+                                                    <sitegeek-editor asp-for="GoDirectlyToSku" />
+                                                    <span class="input-group-append">
+                                                        <button type="submit" id="go-to-product-by-sku" name="go-to-product-by-sku" class="btn btn-info btn-flat">
+                                                            @T("Admin.Common.Go")
+                                                        </button>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group row" @(Model.AvailableCategories.SelectionIsNotPossible() ? Html.Raw("style=\"display:none\"") : null)>
+                                            <div class="col-md-4">
+                                                <sitegeek-label asp-for="SearchIncludeStockQuantityStatusId" />
+                                            </div>
+                                            <div class="col-md-8">
+                                                <sitegeek-select asp-for="SearchIncludeStockQuantityStatusId" asp-items="Model.AvailableQuantityStatus" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="row">
+                                    <div class="text-center col-12">
+                                        <button type="button" id="search-products" class="btn btn-primary btn-search">
+                                            <i class="fas fa-search"></i>
+                                            @T("Admin.Common.Search")
+                                        </button>
+                                        <button type="button" id="search-product-combinations" class="btn btn-warning btn-search">
+                                            <i class="fas fa-search"></i>
+                                            @T("Admin.Common.SearchCombination")
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card card-default">
+                        <div class="card-body">
+                            <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.Products")" />
+
+                            @await Html.PartialAsync("Table", new DataTablesModel
+                            {
+                            Name = "products-grid",
+                            UrlRead = new DataUrl("ProductList", "Product", null),
+                            UrlUpdate = new DataUrl("ProductPriceAndStockQuantityUpdate", "Product", null),
+                            SearchButtonId = "search-products",
+                            Length = Model.PageSize,
+                            PrimaryKeyColumn = nameof(ProductModel.Id),
+                            LengthMenu = Model.AvailablePageSizes,
+                            Filters = new List<FilterParameter>
+                            {
+                            new FilterParameter(nameof(Model.SearchProductName)),
+                            new FilterParameter(nameof(Model.SearchCategoryId)),
+                            new FilterParameter(nameof(Model.SearchIncludeSubCategories), typeof(bool)),
+                            new FilterParameter(nameof(Model.SearchManufacturerId)),
+                            new FilterParameter(nameof(Model.SearchStoreId)),
+                            new FilterParameter(nameof(Model.SearchWarehouseId)),
+                            new FilterParameter(nameof(Model.SearchVendorId)),
+                            new FilterParameter(nameof(Model.SearchProductTypeId)),
+                            new FilterParameter(nameof(Model.SearchPublishedId)),
+                            new FilterParameter(nameof(Model.SearchIncludePriceStatusId)),
+                            new FilterParameter(nameof(Model.SearchIncludeStockQuantityStatusId)),
+                            new FilterParameter(nameof(Model.SearchDisableBuyButton))
+                            },
+                            ColumnCollection = new List<ColumnProperty>
+                            {
+                            new ColumnProperty(nameof(ProductModel.Id))
+                            {
+                            IsMasterCheckBox = true,
+                            Render = new RenderCheckBox("checkbox_products"),
+                            ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                            Width = "50"
+                            },
+                            new ColumnProperty(nameof(ProductModel.Id))
+                            {
+                            Render = new RenderChildCaret(),
+                            Width = "5",
+                            Searchable = false,
+                            ClassName =  SiteGeekColumnClassDefaults.ChildControl
+                            },
+                            new ColumnProperty(nameof(ProductModel.PictureThumbnailUrl))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.PictureThumbnailUrl").Text,
+                            Width = "100",
+                            Render = new RenderPicture()
+                            },
+                            new ColumnProperty(nameof(ProductModel.Name))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.Name").Text
+                            },
+                            new ColumnProperty(nameof(ProductModel.Gtin))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.GtinModelNumber").Text
+                            },
+                            new ColumnProperty(nameof(ProductModel.Sku))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.Sku").Text,
+                            Width = "100"
+                            },
+                            new ColumnProperty(nameof(ProductModel.Price))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.Price").Text,
+                            Render = new RenderCustom("renderColumnPrice"),
+                            Editable = true,
+                            Width = "100",
+                            EditType=EditType.String
+                            },
+                            new ColumnProperty(nameof(ProductModel.StockQuantityStr))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.StockQuantity").Text,
+                            Editable = true,
+                            Width = "100",
+                            EditType=EditType.String
+                            },
+                            new ColumnProperty(nameof(ProductModel.State))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.state").Text,
+                            Width = "80",
+                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                            Render = new RenderBoolean()
+                            },
+                            new ColumnProperty(nameof(ProductModel.TotalRecommendedCount))
+                            {
+                            Title = T("Admin.Catalog.CustomerRecommendations.List.TotalRecommendedCount").Text,
+                            Width = "200",
+                            EditType = EditType.Number
+                            },
+                            new ColumnProperty(nameof(ProductModel.TotalNotRecommendedCount))
+                            {
+                            Title = T("Admin.Catalog.CustomerRecommendations.List.TotalNotRecommendedCount").Text,
+                            Width = "200",
+                            EditType = EditType.Number
+                            },
+                            new ColumnProperty(nameof(ProductModel.Published))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.Published").Text,
+                            Width = "80",
+                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                            Render = new RenderBoolean()
+                            },
+                            new ColumnProperty(nameof(ProductModel.Id))
+                            {
+                            Title = T("Admin.Common.Edit").Text,
+                            Width = "80",
+                            ClassName =  SiteGeekColumnClassDefaults.Button,
+                            Render = new RenderButtonEdit(new DataUrl("Edit"))
+                            },
+                            new ColumnProperty(nameof(ProductModel.Id))
+                            {
+                            Title = T("Admin.Product.EditStockQuantityAndPrice").Text,
+                            Width = "100",
+                            ClassName =  SiteGeekColumnClassDefaults.Button,
+                            Render = new RenderButtonsInlineEdit()
+                            }
+                            },
+                            ChildTable = new DataTablesModel
+                            {
+                            Name = "child-combinations-grid",
+                            UrlRead = new DataUrl("CombinationProductList", "Product", null),
+                            UrlUpdate = new DataUrl("ProductAttributeCombinationUpdate", "Product", null),
+                            IsChildTable = true,
+                            ServerSide = true,
+                            Length = Model.PageSize,
+                            LengthMenu = Model.AvailablePageSizes,
+                            Filters = new List<FilterParameter>
+                            {
+                            new FilterParameter(nameof(ProductAttributeCombinationModel.ProductId), nameof(ProductModel.Id), true),
+                            new FilterParameter(nameof(ProductAttributeCombinationModel.CombinationProductNameSearch),nameof(ProductModel.CombinationProductNameSearch),false)
+                            },
+                            ColumnCollection = new List<ColumnProperty>
+                            {
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.AttributesXml))
+                            {
+                            Title = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Fields.Attributes").Text,
+                            Width = "400",
+                            Render = new RenderCustom("renderProductAttributesCombinationsColumnAttributesXml")
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.StockQuantityStr))
+                            {
+                            Title = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Fields.StockQuantity").Text,
+                            Width = "150",
+                            Editable = true,
+                            EditType = EditType.Number
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Sku))
+                            {
+                            Title = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Fields.Sku").Text,
+                            Width = "200"
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.ManufacturerPartNumber))
+                            {
+                            Title = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Fields.ManufacturerPartNumber").Text,
+                            Width = "200"
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Gtin))
+                            {
+                            Title = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Fields.Gtin").Text,
+                            Width = "200"
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Price))
+                            {
+                            Title = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Fields.OverriddenPrice").Text,
+                            Width = "200",
+                            Render = new RenderCustom("renderColumnPrice"),
+                            Editable = true,
+                            EditType = EditType.Number
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.PictureThumbnailUrl))
+                            {
+                            Title = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Fields.Picture").Text,
+                            Width = "200",
+                            Render = new RenderPicture()
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Id))
+                            {
+                            Title = T("Admin.Product.EditStockQuantityAndPrice").Text,
+                            Width = "200",
+                            ClassName =  SiteGeekColumnClassDefaults.Button,
+                            Render = new RenderButtonsInlineEdit()
+                            }
+                            }
+                            }
+                            })
+                            <div class="card-footer">
+                                <button type="submit" id="btnRefreshCombinations" style="display: none"></button>
+                            </div>
+                            <sitegeek-alert asp-alert-id="deleteSelectedFailed" />
+                        </div>
+
+                    </div>
+                    <hr />
+                    <div class="card card-default">
+                        <div class="card-body" id="product-attribute-combinations">
+                            @await Html.PartialAsync("Table", new DataTablesModel
+                            {
+                            Name = "products-combinations-grid",
+                            UrlRead = new DataUrl("ProductCombinationsList", "Product", null),
+                            UrlUpdate = new DataUrl("ProductAttributeCombinationUpdate", "Product", null),
+                            SearchButtonId = "search-product-combinations",
+                            Length = Model.PageSize,
+                            PrimaryKeyColumn = nameof(ProductAttributeCombinationModel.Id),
+                            LengthMenu = Model.AvailablePageSizes,
+                            Filters = new List<FilterParameter>
+                            {
+                            new FilterParameter(nameof(Model.SearchProductName)),
+                            new FilterParameter(nameof(Model.SearchCategoryId)),
+                            new FilterParameter(nameof(Model.SearchIncludeSubCategories), typeof(bool)),
+                            new FilterParameter(nameof(Model.SearchManufacturerId)),
+                            new FilterParameter(nameof(Model.SearchStoreId)),
+                            new FilterParameter(nameof(Model.SearchWarehouseId)),
+                            new FilterParameter(nameof(Model.SearchVendorId)),
+                            new FilterParameter(nameof(Model.SearchProductTypeId)),
+                            new FilterParameter(nameof(Model.SearchPublishedId)),
+                            new FilterParameter(nameof(Model.SearchIncludePriceStatusId)),
+                            new FilterParameter(nameof(Model.SearchIncludeStockQuantityStatusId)),
+                            new FilterParameter(nameof(Model.SearchDisableBuyButton))
+                            },
+                            ColumnCollection = new List<ColumnProperty>
+                            {
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.AttributesXml))
+                            {
+
+                            Title = T("Admin.Catalog.Products.Fields.Name").Text,
+                            Width = "200",
+                            Render = new RenderCustom("renderProductAttributesCombinationsColumnAttributesXml")
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Gtin))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.GtinModelNumber").Text,
+                            Width = "120"
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Sku))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.Sku").Text,
+                            Width = "100"
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.PictureThumbnailUrl))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.PictureThumbnailUrl").Text,
+                            Width = "80",
+                            Render = new RenderPicture()
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Price))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.OverriddenPrice").Text,
+                            Render = new RenderCustom("renderColumnPrice"),
+                            Editable = true,
+                            Width = "100",
+                            EditType = EditType.Number
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.StockQuantityStr))
+                            {
+                            Title = T("Admin.Catalog.Products.Fields.StockQuantity").Text,
+                            Editable = true,
+                            Width = "100",
+                            EditType = EditType.Number
+
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.Id))
+                            {
+                            Title = T("Admin.Common.View.ProductCombination").Text,
+                            Width = "50",
+                            ClassName = SiteGeekColumnClassDefaults.Button,
+                            Render = new RenderCustom("renderProductAttributesCombinationsColumnEdit")
+                            },
+                            new ColumnProperty(nameof(ProductAttributeCombinationModel.ProductId))
+                            {
+                            Title = T("Admin.Common.Edit.Product").Text,
+                            Width = "80",
+                            ClassName =  SiteGeekColumnClassDefaults.Button,
+                            Render = new RenderButtonEdit(new DataUrl("Edit"))
+                            }
+                            }
+                            })
+                        </div>
+                        <div class="card-footer">
+                            <button type="submit" id="btnRefreshProductsCombinations" style="display: none"></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</form>
+
+@*import products form*@
+<div id="importexcel-window" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="importexcel-window-title">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="importexcel-window-title">@T("Admin.Common.ImportFromExcel")</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <form asp-controller="Product" asp-action="ImportExcel" method="post" enctype="multipart/form-data">
+                <div class="form-horizontal">
+                    <div class="modal-body">
+                        <ul class="common-list">
+                            <li>
+                                <em>@T("Admin.Catalog.Products.List.ImportFromExcelTip")</em>
+                            </li>
+                            <li>
+                                <em>@T("Admin.Common.ImportFromExcel.ManyRecordsWarning")</em>
+                            </li>
+                        </ul>
+                        <div class="form-group row">
+                            <div class="col-md-2">
+                                <div class="label-wrapper">
+                                    <label class="col-form-label">
+                                        @T("Admin.Common.ExcelFile")
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-10">
+                                <input type="file" id="importexcelfile" name="importexcelfile" class="form-control" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary">
+                            @T("Admin.Common.ImportFromExcel")
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+@*import products form*@
+<div id="importexcelPrice-window" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="importexcelPrice-window">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="importexcelPrice-window">@T("Admin.Common.ImportFromExcel")</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <form asp-controller="Product" asp-action="UpdatetExcelPrice" method="post" enctype="multipart/form-data">
+                <div class="form-horizontal">
+                    <div class="modal-body">
+                        <ul class="common-list">
+                            <li>
+                                <em>@T("Admin.Catalog.Products.List.ImportPriceFromExcelTip")</em>
+                            </li>
+                            <li>
+                                <em>@T("Admin.Common.ImportPriceFromExcel.ManyRecordsWarning")</em>
+                            </li>
+                        </ul>
+                        <div class="form-group row">
+                            <div class="col-md-2">
+                                <div class="label-wrapper">
+                                    <label class="col-form-label">
+                                        @T("Admin.Common.ExcelFile")
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-10">
+                                <input type="file" id="importpriceexcelfile" name="importpriceexcelfile" class="form-control" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary">
+                            @T("Admin.Common.ImportFromExcel")
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@*export selected (XML). We don't use GET approach because it's limited to 2K-4K chars and won't work for large number of entities*@
+<form asp-controller="Product" asp-action="ExportXmlSelected" method="post" id="export-xml-selected-form">
+    <input type="hidden" id="selectedIds" name="selectedIds" value="" />
+</form>
+<sitegeek-alert asp-alert-id="exportXmlSelected" />
+
+@*export selected (Excel). We don't use GET approach because it's limited to 2K-4K chars and won't work for large number of entities*@
+<form asp-controller="Product" asp-action="ExportExcelSelected" method="post" id="export-excel-selected-form">
+    <input type="hidden" id="selectedIds" name="selectedIds" value="" />
+</form>
+
+
+@*export selected (Excel). We don't use GET approach because it's limited to 2K-4K chars and won't work for large number of entities*@
+<form asp-controller="Product" asp-action="ExportPriceExcelSelected" method="post" id="export-excel-price-selected-form">
+    <input type="hidden" id="selectedpriceIds" name="selectedIds" value="" />
+</form>
+
+<sitegeek-alert asp-alert-id="exportExcelSelected" />
+<sitegeek-alert asp-alert-id="ExportPriceExcelSelected" />
+
+<script asp-location="None">
+
+    
+    $(document).ready(function () {
+            
+
+            $("#@Html.IdFor(model => model.GoDirectlyToSku)").keydown(function (event) {
+                if (event.keyCode === 13) {
+                    $("#go-to-product-by-sku").click();
+                    return false;
+                }
+            });
+
+            $('#delete-selected-action-confirmation-submit-button').on('click', function () {
+                var postData = {
+                    selectedIds: selectedIds
+                };
+                addAntiForgeryToken(postData);
+                
+                $.ajax({
+                    cache: false,
+                    type: "POST",
+                    url: "@(Url.Action("DeleteSelected", "Product"))",
+                    data: postData,
+                    error: function (jqXHR, textStatus, errorThrown) {
+                        $('#deleteSelectedFailed-info').text(errorThrown);
+                        $('#deleteSelectedFailed').click();
+                    },
+                    complete: function (jqXHR, textStatus) {
+                        updateTable('#products-grid');
+                    }
+                });
+                
+                $('#delete-selected-action-confirmation').modal('toggle');
+                return false;
+            });
+
+
+            $('#disableBuyButton-selected-action-confirmation-submit-button').on('click', function () {
+                var postData = {
+                    selectedIds: selectedIds,
+                    disabled: true
+                };
+                addAntiForgeryToken(postData);
+                
+                $.ajax({
+                    cache: false,
+                    type: "POST",
+                    url: "@(Url.Action("DisableBuyButtonSelected", "Product"))",
+                    data: postData,
+                    error: function (jqXHR, textStatus, errorThrown) {
+                        $('#deleteSelectedFailed-info').text(errorThrown);
+                        $('#deleteSelectedFailed').click();
+                    },
+                    complete: function (jqXHR, textStatus) {
+                        updateTable('#products-grid');
+                    }
+                });
+                
+                $('#disableBuyButton-selected-action-confirmation').modal('toggle');
+                return false;
+            });
+
+
+            $('#enableBuyButton-selected-action-confirmation-submit-button').on('click', function () {
+                var postData = {
+                    selectedIds: selectedIds,
+                    disabled: false
+                };
+                addAntiForgeryToken(postData);
+                
+                $.ajax({
+                    cache: false,
+                    type: "POST",
+                    url: "@(Url.Action("DisableBuyButtonSelected", "Product"))",
+                    data: postData,
+                    error: function (jqXHR, textStatus, errorThrown) {
+                        $('#deleteSelectedFailed-info').text(errorThrown);
+                        $('#deleteSelectedFailed').click();
+                    },
+                    complete: function (jqXHR, textStatus) {
+                        updateTable('#products-grid');
+                    }
+                });
+                
+                $('#enableBuyButton-selected-action-confirmation').modal('toggle');
+                return false;
+            });
+
+
+            $('#btnRefreshCombinations').on('click', function () {
+                $("#products-grid").DataTable().ajax.reload();
+                return false;
+            });
+
+
+            $('#btnRefreshProductsCombinations').on('click', function () {
+                $("#products-combinations-grid").DataTable().ajax.reload();
+                return false;
+            });
+
+
+            $('#exportxml-selected').on('click', function (e) {
+                e.preventDefault();
+                var ids = selectedIds.join(",");
+                
+                if (!ids) {
+                    $('#exportXmlSelected-info').text("@T("Admin.Products.NoProducts")");
+                    $("#exportXmlSelected").click();
+                } else {
+                    $('#export-xml-selected-form #selectedIds').val(ids);
+                    $('#export-xml-selected-form').submit();
+                    updateTable('#products-grid');
+                }
+                
+                return false;
+            });
+
+
+            $('#exportexcel-selected').on('click', function (e) {
+                e.preventDefault();
+                var ids = selectedIds.join(",");
+                
+                if (!ids) {
+                    $('#exportExcelSelected-info').text("@T("Admin.Products.NoProducts")");
+                    $("#exportExcelSelected").click();
+                } else {
+                    $('#export-excel-selected-form #selectedIds').val(ids);
+                    $('#export-excel-selected-form').submit();
+                    updateTable('#products-grid');
+                }
+                
+                return false;
+            });
+
+
+            $('#exportpriceexcel-selected').on('click', function (e) {
+                e.preventDefault();
+                var ids = selectedIds.join(",");
+                
+                if (!ids) {
+                    $('#ExportPriceExcelSelected-info').text("@T("Admin.Products.NoProducts")");
+                    $("#ExportPriceExcelSelected").click();
+                } else {
+                    $('#export-excel-price-selected-form #selectedpriceIds').val(ids);
+                    $('#export-excel-price-selected-form').submit();
+                    updateTable('#products-grid');
+                }
+                
+                return false;
+            });
+        });
+</script>

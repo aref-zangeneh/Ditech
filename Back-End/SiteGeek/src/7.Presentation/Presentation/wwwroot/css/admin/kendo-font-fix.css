@@ -1,0 +1,13 @@
+/* Fix for missing WebComponentsIcons font in KendoUI */
+/* Override the font-family to prevent 404 errors */
+.k-icon,
+.k-column-menu .k-sprite,
+.k-gantt-views > .k-current-view > .k-link:after,
+.k-grid-mobile .k-resize-handle-inner:after,
+.k-grid-mobile .k-resize-handle-inner:before,
+.k-i-drag-and-drop,
+.k-pager-numbers .k-current-page .k-link:after,
+.k-scheduler-toolbar > ul.k-scheduler-views > li.k-current-view > .k-link:after {
+    font-family: "Font Awesome 5 Free", sans-serif !important;
+}
+

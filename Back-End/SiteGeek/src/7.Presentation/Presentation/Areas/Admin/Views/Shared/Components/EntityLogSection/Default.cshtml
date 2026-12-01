@@ -1,0 +1,30 @@
+﻿@model List<ActivityLogModel>
+@if (Model.Any())
+{
+    <div style="height: 300px; overflow-y: auto;">
+        <table class="table table-bordered table-striped">
+            <thead>
+                <tr>
+                    <th>@T("ActivityLog.LogType")</th>
+                    <th>@T("ActivityLog.Message")</th>
+                    <th>@T("ActivityLog.UsernameAndPhonenumber")</th>
+                    <th>@T("ActivityLog.Ip")</th>
+                    <th>@T("ActivityLog.Date")</th>
+                </tr>
+            </thead>
+            <tbody style="height: 300px; overflow-y: scroll;">
+                @foreach (var log in Model)
+                {
+                    <tr>
+                        <td>@log.ActivityLogTypeName</td>
+                        <td>@log.Comment</td>
+                        <td>@log.NameAndPhonenumber</td>
+                        <td>@log.IpAddress</td>
+                        <td>@log.CreatedOn.ToString("yyyy-MM-dd HH:mm")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+

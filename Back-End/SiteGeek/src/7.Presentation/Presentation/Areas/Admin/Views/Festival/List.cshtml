@@ -1,0 +1,161 @@
+﻿@using Domain.Entities.Festival
+@using Framework.Infrastructure
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Festivals
+@model Presentation.Areas.Admin.Models.Festivals.FestivalProductSearchModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Configuration.Festival").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("Festival");
+    string editQueryString = string.Empty;
+}
+
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @T("Admin.Configuration.Festival")
+    </h1>
+    <div class="float-right">
+        <a asp-action="Create" class="btn btn-primary">
+            <i class="fas fa-plus-square"></i>
+            @T("Admin.Common.AddNew")
+        </a>
+        @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.FestivalListButtons })
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+                <div class="card card-default">
+                    <div class="card-body">
+
+                        <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.Festival")" />
+
+                        @await Html.PartialAsync("Table", new DataTablesModel
+                   {
+                       Name = "festival-grid",
+                       UrlRead = new DataUrl("List", "Festival", null),
+                       UrlDelete = new DataUrl("Delete", "Festival", null),
+                       SearchButtonId = "search-festival",
+                       Length = Model.PageSize,
+                       LengthMenu = Model.AvailablePageSizes,
+                       ColumnCollection = new List<ColumnProperty>
+                            {
+                                new ColumnProperty(nameof(FestivalModel.Name))
+                                {
+                                    Title = T("Admin.Configuration.Festival.Fields.Name").Text,
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll
+                                },
+                                new ColumnProperty(nameof(FestivalModel.StartDate))
+                                {
+                                    Title = T("Admin.Catalog.Festival.Fields.StartDate").Text,
+                                    Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderDate(),
+                                },
+
+                                new ColumnProperty(nameof(FestivalModel.EndDate))
+                                {
+                                    Title = T("Admin.Catalog.Festival.Fields.EndDate").Text,
+                                    Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderDate(),
+                                },
+
+                                new ColumnProperty(nameof(FestivalModel.IsFreeShipping))
+                                {
+                                    Title = T("Admin.Catalog.Festival.Fields.IsFreeShipping").Text,
+                                    Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderBoolean(),
+                                    Editable = true,
+                                    EditType = EditType.Checkbox
+                                },
+
+                                new ColumnProperty(nameof(FestivalModel.Published))
+                                {
+                                    Title = T("Admin.Configuration.Festival.Fields.Published").Text,
+                                    Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderBoolean(),
+                                    Editable = true,
+                                    EditType = EditType.Checkbox
+                                },
+                                new ColumnProperty(nameof(FestivalModel.Id))
+                                {
+                                    Title = T("Admin.Common.Edit").Text,
+                                    Width = "100",
+                                    ClassName = SiteGeekColumnClassDefaults.Button,
+                                    Render = new RenderButtonEdit(new DataUrl("Edit"))
+                                },
+                                new ColumnProperty(nameof(FestivalModel.Id))
+                                {
+                                    Title = T("Admin.Common.Delete").Text,
+                                    Width="100",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderButtonRemove(T("Admin.Common.Delete").Text)
+                                },
+                           #region Send Notification To All CUstomer
+                           //new ColumnProperty(nameof(FestivalModel.Id))
+                           //{
+                           //    Title = T("Admin.Festival.SendNotificationToCustomers").Text,
+                           //    Width="200",
+                           //    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                        //    Render = new RenderButtonCustom(SiteGeekButtonClassDefaults.Olive, T("Admin.Festival.SendNotificationToCustomers").Text)
+                           //    {
+                           //        OnClickFunctionName =  "SendNotificationToCustomers"
+                           //    }
+                           //}
+                            #endregion
+                       }
+                   })
+                        <button type="submit" class="btn btn-default" id="btnSendNotification" style="display:none" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+<sitegeek-action-confirmation asp-button-id="btnSendNotification" asp-additional-confirm="Admin.Festival.SendNotificationToCustomer.SendConfirm" />
+<sitegeek-alert asp-alert-id="sendSMSAlert" asp-alert-message="@T("admin.configuration.sendnotification.alert.error")" />
+<script>
+    var selectedId;
+    function SendNotificationToCustomers(id) {
+        //selectedId = id;
+        //$("#btnSendNotification").click();
+    }
+
+    $(document).ready(function () {
+        @*$("#btnSendNotification-action-confirmation-submit-button").bind("click", function () {
+            var postData = {
+                id: selectedId
+            };
+            addAntiForgeryToken(postData);
+            $.ajax({
+                url: `@Url.Action("SendNotificationToCustomer", "Festival")`,
+                data: { id: selectedId },
+                success:function(data) {
+                    updateTable('#festival-grid');
+                },
+                error: function (err) {
+                    $("#sendSMSAlert").click();
+                }
+            });
+            $('#btnSendNotification-action-confirmation').modal('toggle');
+        });*@
+    });
+
+    function renderColumnEdit(data, type, row, meta) {
+        return '<a href="@Url.Content("~/Admin/Festival/Edit/")' + data + '@(editQueryString)" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</a>';
+    }
+</script>
+<sitegeek-alert asp-alert-id="publishSelectedFailed" />
+<sitegeek-alert asp-alert-id="unpublishSelectedFailed" />

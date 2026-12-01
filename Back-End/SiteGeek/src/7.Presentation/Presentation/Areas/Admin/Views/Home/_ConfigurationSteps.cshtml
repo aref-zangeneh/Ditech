@@ -1,0 +1,18 @@
+﻿@using Application.Stores
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using SharedKernel.Defaults
+@inject IStoreService storeService
+@inject IWorkContext workContext
+
+@{
+    const string cardId = "configuration-steps-card";
+    var customer = await workContext.GetCurrentCustomerAsync();
+
+    //hide value
+    var hideCard = await genericAttributeService.GetAttributeAsync<bool>(customer, SiteGeekCustomerDefaults.HideConfigurationStepsAttribute);
+
+    //close value
+    var closeCard = await genericAttributeService.GetAttributeAsync<bool>(customer, SiteGeekCustomerDefaults.CloseConfigurationStepsAttribute);
+
+    var defaultStoreId = (await storeService.GetAllStoresAsync()).FirstOrDefault()?.Id ?? 0;
+}

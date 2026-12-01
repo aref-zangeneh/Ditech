@@ -1,0 +1,5 @@
+
+
+select * from SMSTemplate where name='ShipmentSent.CustomerShipmentTipaxPostTrackingNumberNotification'
+
+insert into SMSTemplate select 'ShipmentSent.CustomerShipmentTipaxPostTrackingNumberNotification',7,N'مشتری گرامی، سفارش شما توسط پست ارسال گشت؛ کد رهگیری سفارش شما: %Shipment.TipaxPostTrackingNumber% مشاهده وضعیت سفارش از: https://tipaxco.com/tracking/ با سپاس فروشگاه تیکاکالا ',1

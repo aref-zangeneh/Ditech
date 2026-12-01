@@ -1,0 +1,107 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Messages.SMSTemplateModel
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="cards-group">
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSTemplateDetailsTop, additionalData = Model })
+                <div class="card card-default">
+                    <div class="card-body">
+                        <div class="form-group row">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="AllowedTokens" />
+                            </div>
+                            <div class="col-md-9">
+                                <a id="allowedTokensShowHide" href="javascript:toggleLoadedAllowedTokens();">@T("Admin.Common.Show")</a>
+                                <div id="pnlAllowedTokens" class="d-none" style="white-space: pre-line">
+                                    <div class="form-text-row">@Model.AllowedTokens</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-group row" id="Name-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="Name" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="Name" asp-required="true" />
+                                <span asp-validation-for="Name"></span>
+                            </div>
+                        </div>
+                        <div class="form-group row" id="Body-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="Body" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-textarea asp-for="Body" asp-required="true" />
+                                <span asp-validation-for="Body"></span>
+                            </div>
+                        </div>
+                        <div class="form-group row">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="SMSAccountId" />
+                            </div>
+                            <div class="col-md-4">
+                                <sitegeek-select asp-for="SMSAccountId" asp-items="Model.AvailableSMSAccounts" />
+                            </div>
+                        </div>
+                        <div class="form-group row" id="IsDefault-area">
+                            <div class="col-md-3">
+                                <sitegeek-label asp-for="IsActive" />
+                            </div>
+                            <div class="col-md-9">
+                                <sitegeek-editor asp-for="IsActive" />
+                                <span asp-validation-for="IsActive"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                    function toggleLoadedAllowedTokens() {
+                        $('#pnlAllowedTokens').toggleClass('d-none');
+                        if ($('#pnlAllowedTokens').hasClass('d-none')) {
+                            $('#allowedTokensShowHide').text('@T("Admin.Common.Show")');
+                        } else {
+                            $('#allowedTokensShowHide').text('@T("Admin.Common.Hide")');
+                        }
+                    }
+                </script>
+
+                @*@if (Model.Id > 0) {
+                        <div class="card card-default" id="test-sms-area">
+                            <div class="card-header">
+                                @T("Admin.Configuration.SMSTemplates.SendTestSMS")
+                            </div>
+                            <div class="card-body">
+                                <div class="form-group row">
+                                    <div class="col-md-3">
+                                        <sitegeek-label asp-for="SendTestSMSTo" />
+                                    </div>
+                                    <div class="col-md-9">
+                                        <div class="input-group">
+                                            <sitegeek-editor asp-for="SendTestSMSTo" />
+                                            <div class="input-group-append">
+                                                <button type="submit" name="sendtestsms" class="btn btn-info">
+                                                    @T("Admin.Configuration.SMSTemplates.SendTestSMS.Button")
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <span asp-validation-for="SendTestSMSTo"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }*@
+
+
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSTemplateDetailsBottom, additionalData = Model })
+            </div>
+        </div>
+    </div>
+</section>

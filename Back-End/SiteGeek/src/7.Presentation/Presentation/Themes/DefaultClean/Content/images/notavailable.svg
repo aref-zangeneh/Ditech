@@ -1,0 +1,16 @@
+<svg id="Iconly_Bulk_Info_Circle" data-name="Iconly/Bulk/Info Circle" xmlns="http://www.w3.org/2000/svg" width="35" height="35" viewBox="0 0 35 35">
+  <defs>
+    <style>
+      .cls-1 {
+      fill:rgb(109 109 112 / 11%);
+      }
+
+      .cls-2 {
+      fill: #200e32;
+      opacity: 0.44;
+      }
+    </style>
+  </defs>
+  <path id="Fill_1" data-name="Fill 1" class="cls-1" d="M35,17.5A17.5,17.5,0,1,1,17.5,0,17.5,17.5,0,0,1,35,17.5"/>
+  <path id="Fill_4" data-name="Fill 4" class="cls-2" d="M9.257,7.435,6.639,4.818,9.256,2.2A1.288,1.288,0,0,0,7.435.379L4.817,3,2.2.376A1.288,1.288,0,0,0,.376,2.2L3,4.818.382,7.431A1.288,1.288,0,0,0,2.2,9.253L4.817,6.639l2.62,2.618A1.288,1.288,0,0,0,9.257,7.435" transform="translate(12.681 12.675)"/>
+</svg>

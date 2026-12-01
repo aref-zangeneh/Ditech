@@ -1,0 +1,175 @@
+﻿@using Framework.Models.AdminAreaTour
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Festivals.FestivalModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Configuration.Festivals.EditFestivalDetails", Model.Name).Text;
+    //tour step
+    ViewBag.TourStep = TourStep.Festival;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("Festival");
+
+    const string hideFestivalNotificationsBlockAttributeName = "ProductPage.HideFestivalNotificationsBlock";
+    var hideFestivalNotificationsBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideFestivalNotificationsBlockAttributeName, defaultValue: true);
+}
+
+@await Html.PartialAsync("_AdminTour")
+
+<form asp-controller="Festival" id="festivalIdForm" asp-action="Edit" method="post">
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("Admin.Configuration.Festivals.EditFestivalDetails") - @Model.Name
+            <small>
+                <i class="fas fa-arrow-circle-left"></i>
+                <a asp-action="List">@T("Admin.Configuration.Festival.BackToList")</a>
+            </small>
+        </h1>
+
+        <div class="float-right">
+            @*<button type="button" id="delete-selected" name="delete-selected" class="btn btn-danger">
+                    <i class="far fa-trash-alt"></i>
+                    @T("Admin.System.Log.DeleteSelected")
+                </button>
+                <sitegeek-action-confirmation asp-button-id="delete-selected" />*@
+
+            <div class="btn-group">
+                <button type="button" class="btn btn-success">
+                    @*<i class="fas fa-download"></i>*@
+                    <i class="far fa-file-excel"></i>
+                    @T("admin.common.excelfile")
+                </button>
+                <button type="button" class="btn btn-success dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
+                    <span class="caret"></span>
+                    <span class="sr-only">&nbsp;</span>
+                </button>
+                <ul class="dropdown-menu" role="menu">
+                    <li class="dropdown-item">
+                        <button asp-action="ExportPriceToExcel" type="submit" name="exportpriceexcel-all"
+                                asp-route-festivalId="@Model.Id">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.ExportToExcelPrice.All")
+                        </button>
+                    </li>
+                    <li class="dropdown-item">
+                        <button type="button" id="exportpriceexcel-selected">
+                            <i class="far fa-file-excel"></i>
+                            @T("Admin.Common.ExportToExcelPrice.Selected")
+                        </button>
+                    </li>
+                    <li class="dropdown-divider"></li>
+                    <li class="dropdown-item">
+                        <button type="button" name="importexcel" data-toggle="modal" data-target="#importexcelPrice-window">
+                            <i class="fas fa-upload"></i>
+                            @T("Admin.Common.ImportFestivalItems")
+                        </button>
+                    </li>
+                </ul>
+            </div>
+
+            <button type="submit" name="save" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Common.Save")
+            </button>
+            <button type="submit" name="save-continue" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Common.SaveContinue")
+            </button>
+        </div>
+    </div>
+    @await Html.PartialAsync("_CreateOrUpdate", Model)
+</form>
+@if (!Model.IsTodaySale)
+{
+    <section class="content">
+        <div class="container-fluid">
+            <div class="form-horizontal">
+                <sitegeek-cards>
+                    <sitegeek-card asp-name="product-festival-notification" asp-icon="fas fa-object-group" asp-title="@T("admin.products.FestivalNotifications")" asp-hide-block-attribute-name="@hideFestivalNotificationsBlockAttributeName" asp-hide="@hideFestivalNotificationsBlock">@await Html.PartialAsync("_SendNotification", Model)</sitegeek-card>
+                </sitegeek-cards>
+            </div>
+        </div>
+    </section>
+}
+
+
+@*import products form*@
+<div id="importexcelPrice-window" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="importexcelPrice-window">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="importexcelPrice-window">@T("Admin.Common.ImportFromExcel")</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <form asp-controller="Festival" asp-action="ImportExcelFestivalItems" enctype="multipart/form-data">
+                <div class="form-horizontal">
+                    <div class="modal-body">
+                        @*<ul class="common-list">
+                                <li>
+                                    <em>@T("Admin.Catalog.Products.List.ImportPriceFromExcelTip")</em>
+                                </li>
+                                <li>
+                                    <em>@T("Admin.Common.ImportPriceFromExcel.ManyRecordsWarning")</em>
+                                </li>
+                            </ul>*@
+                        <div class="form-group row">
+                            <div class="col-md-2">
+                                <div class="label-wrapper">
+                                    <label class="col-form-label">
+                                        @T("Admin.Common.ExcelFile")
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-10">
+                                <input type="file" id="importpriceexcelfile" name="importpriceexcelfile" class="form-control" />
+                                <input type="hidden" id="currentFestivalId" name="currentFestivalId" value="@Model.Id" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary">
+                            @T("Admin.Common.ImportFromExcel")
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+<form asp-controller="Festival" asp-action="ExportPriceExcelSelected" method="post" id="export-excel-price-selected-form">
+    <input type="hidden" id="selectedpriceIds" name="selectedIds" value="" />
+</form>
+
+<script>
+    $('#exportpriceexcel-selected').click(function (e) {
+        e.preventDefault();
+        var ids = selectedIds.join(",");
+        if (!ids)
+            return;
+        else {
+            $('#export-excel-price-selected-form #selectedpriceIds').val(ids);
+            $('#export-excel-price-selected-form').submit();
+            updateTable('#festivalproducts-grid');
+        }
+        return false;
+    });
+
+    $('#exportSkupriceexcel-selected').click(function (e) {
+        e.preventDefault();
+        var ids = selectedIds.join(",");
+        if (!ids)
+            return;
+        else {
+            $('#export-excel-sku-price-selected-form #selectedpriceIds').val(ids);
+            $('#export-excel-sku-price-selected-form').submit();
+            updateTable('#festivalproducts-grid');
+        }
+        return false;
+    });
+
+</script>

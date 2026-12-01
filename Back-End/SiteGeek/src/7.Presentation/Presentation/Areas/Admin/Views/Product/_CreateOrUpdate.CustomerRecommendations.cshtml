@@ -1,0 +1,88 @@
+﻿@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Presentation.Areas.Admin.Models.Customers
+@model Presentation.Areas.Admin.Models.Catalog.ProductModel
+
+<div class="card-body">
+    <div class="form-group row">
+        <div class="col-md-2">
+            <sitegeek-label asp-for="TotalRecommendedCount" />
+        </div>
+        <div class="col-md-9">
+            <div class="form-text-row">
+                @Html.Raw(Model.TotalRecommendedCount)
+            </div>
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-2">
+            <sitegeek-label asp-for="TotalNotRecommendedCount" />
+        </div>
+        <div class="col-md-9">
+            <div class="form-text-row">
+                @Html.Raw(Model.TotalNotRecommendedCount)
+            </div>
+        </div>
+    </div>
+    <div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="SearchRecommend" />
+            </div>
+            <div class="col-md-3">
+                <sitegeek-select asp-for="SearchRecommend" asp-items="Model.ProductCustomerRecommendationSearchModel.AvailableRecommendedOptions" />
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md- offset-md-3">
+                <button type="button" id="search-customerrecommendations" class="btn btn-primary btn-search">
+                    <i class="fas fa-search"></i>
+                    @T("Admin.Common.Search")
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("Table", new DataTablesModel
+{
+    Name = "customerrecommendations-grid",
+    UrlRead = new DataUrl("ProductCustomerRecommendations", "Product", new RouteValueDictionary { [nameof(Model.ProductCustomerRecommendationSearchModel.ProductId)] = Model.Id }),
+    SearchButtonId = "search-customerrecommendations",
+    Length = Model.ProductCustomerRecommendationSearchModel.PageSize,
+    LengthMenu = Model.ProductCustomerRecommendationSearchModel.AvailablePageSizes,
+    Filters = new List<FilterParameter>
+    {
+    new FilterParameter(nameof(Model.SearchRecommend))
+    },
+    ColumnCollection = new List<ColumnProperty>
+    {
+    new ColumnProperty(nameof(CustomerRecommendationModel.CustomerFullName))
+    {
+    Title = T("Admin.CustomerRecommendation.Fields.CustomerFullName").Text,
+    Visible = true,
+    Width = "150",
+    Render = new RenderLink(new DataUrl("~/Admin/Customer/Edit", nameof(CustomerRecommendationModel.CustomerId)))
+    },
+    new ColumnProperty(nameof(CustomerRecommendationModel.CustomerPhoneNumber))
+    {
+    Title = T("Admin.CustomerRecommendation.Fields.CustomerPhoneNumber").Text,
+    Visible = true,
+    Width = "150",
+    Render = new RenderLink(new DataUrl("~/Admin/Customer/Edit", nameof(CustomerRecommendationModel.CustomerId)))
+    },
+    new ColumnProperty(nameof(CustomerRecommendationModel.Recommend))
+    {
+    Title = T("Admin.CustomerRecommendation.Fields.Recommend").Text,
+    Width = "100",
+    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+    Render = new RenderBoolean()
+    },
+    new ColumnProperty(nameof(CustomerRecommendationModel.CreatedOn))
+    {
+    Title = T("Admin.CustomerRecommendation.Fields.CreatedOn").Text,
+    Width = "150",
+    Render = new RenderDate()
+    }
+    }
+})
+</div>

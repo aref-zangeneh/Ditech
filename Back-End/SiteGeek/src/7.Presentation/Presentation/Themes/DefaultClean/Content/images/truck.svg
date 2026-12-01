@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="21.5" height="21.5" viewBox="0 0 21.5 21.5">
+  <g id="Group_813" data-name="Group 813" transform="translate(-438.25 -679.25)">
+    <path id="Path_83" data-name="Path 83" d="M12,14h1a2,2,0,0,0,2-2V2H6A4,4,0,0,0,2.506,4.052" transform="translate(437 678)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+    <path id="Path_84" data-name="Path 84" d="M2,17a3,3,0,0,0,3,3H6a2,2,0,0,1,4,0h4a2,2,0,0,1,4,0h1a3,3,0,0,0,3-3V14H19a1,1,0,0,1-1-1V10a1,1,0,0,1,1-1h1.29L18.58,6.01A2.006,2.006,0,0,0,16.839,5H15v7a2,2,0,0,1-2,2H12" transform="translate(437 678)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+    <circle id="Ellipse_22" data-name="Ellipse 22" cx="2" cy="2" r="2" transform="translate(443 696)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+    <circle id="Ellipse_23" data-name="Ellipse 23" cx="2" cy="2" r="2" transform="translate(451 696)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+    <path id="Path_85" data-name="Path 85" d="M22,12v2H19a1,1,0,0,1-1-1V10a1,1,0,0,1,1-1h1.29Z" transform="translate(437 678)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+    <line id="Line_107" data-name="Line 107" x2="6" transform="translate(439 686)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+    <line id="Line_108" data-name="Line 108" x2="4" transform="translate(439 689)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+    <line id="Line_109" data-name="Line 109" x2="2" transform="translate(439 692)" fill="none" stroke="#435fcb" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
+  </g>
+</svg>

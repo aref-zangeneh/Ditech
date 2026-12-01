@@ -1,0 +1,28 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Directory.StateProvinceModel
+
+@{
+    const string hideInfoBlockAttributeName = "StateProvincePage.HideInfoBlock";
+    var hideInfoBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideInfoBlockAttributeName);
+
+    const string hideStatesBlockAttributeName = "StateProvincePage.HideStatesBlock";
+    var hideStatesBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideStatesBlockAttributeName, defaultValue: true);
+}
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <sitegeek-cards id="stateProvince-cards">
+                <sitegeek-card asp-name="stateProvince-info" asp-icon="fas fa-info" asp-title="@T("Admin.Configuration.StateProvince.Info")" asp-hide-block-attribute-name="@hideInfoBlockAttributeName" asp-hide="@hideInfoBlock" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.Info", Model)</sitegeek-card>
+                <sitegeek-card asp-name="stateProvince-states" asp-icon="fas fa-globe" asp-title="@T("admin.configuration.citys")" asp-hide-block-attribute-name="@hideStatesBlockAttributeName" asp-hide="@hideStatesBlock" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.States", Model)</sitegeek-card>
+
+                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.StateProvinceDetailsBlock, additionalData = Model })
+            </sitegeek-cards>
+        </div>
+    </div>
+</section>

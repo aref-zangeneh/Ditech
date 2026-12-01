@@ -1,0 +1,141 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Festivals.FestivalModel
+
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+@{
+    Model.Published = (Model.Id == 0 ? true : Model.Published);
+}
+
+<div class="card-body">
+    @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.FestivalDetailsTop, additionalData = Model })
+    <div class="card card-default">
+        <div class="card-body">
+            <div class="form-group row" id="OperatorName-area">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="Name" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="Name" asp-required="true" />
+                    <span asp-validation-for="Name"></span>
+                </div>
+            </div>
+            <div class="form-group row" id="SenderNumber-area">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="StartDate" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="StartDate" asp-required="true" />
+                    <span asp-validation-for="StartDate"></span>
+                </div>
+            </div>
+            <div class="form-group row" id="Token-area">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="EndDate" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="EndDate" asp-required="true" />
+                    <span asp-validation-for="EndDate"></span>
+                </div>
+            </div>
+
+            <div class="form-group row" id="IsDefault-area">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="PictureBannerId" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="PictureBannerId" />
+                    <span asp-validation-for="PictureBannerId"></span>
+                </div>
+            </div>
+
+            <div class="form-group row" id="IsDefault-area">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="PictureRibonId" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="PictureRibonId" />
+                    <span asp-validation-for="PictureRibonId"></span>
+                </div>
+            </div>
+			@if (!Model.IsTodaySale)
+			{
+			    <div class="form-group row">
+                    <div class="col-md-3">
+                        <sitegeek-label asp-for="SelectedCustomerRoleIds" />
+                    </div>
+                    <div class="col-md-9">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <sitegeek-select asp-for="SelectedCustomerRoleIds" asp-items="Model.AvailableCustomerRoles" asp-multiple="true" />
+                                <script>
+                                    $(document).ready(function() {
+                                        var rolesIdsInput = $('#@Html.IdFor(model => model.SelectedCustomerRoleIds)')
+                                            .data("kendoMultiSelect");
+                                        rolesIdsInput.setOptions({
+                                            autoClose: false,
+                                            filter: "contains"
+                                        });
+
+                                        @if (Model.AvailableCustomerRoles.Count == 0)
+                                        {
+                                            <text>
+                                                rolesIdsInput.setOptions({
+                                                    enable: false,
+                                                    placeholder: 'No customer roles available'
+                                                });
+                                                rolesIdsInput._placeholder();
+                                                rolesIdsInput._enable();
+                                            </text>
+                                        }
+                                    });
+                                </script>
+                            </div>
+                            <div class="col-md-8">
+                                @await Component.InvokeAsync("AclDisabledWarning")
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+			}
+
+            <div class="form-group row" id="IsDefault-area">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="Published" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="Published" />
+                    <span asp-validation-for="Published"></span>
+                </div>
+            </div>
+
+            <div class="form-group row" id="IsDefault-area">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="ShowInHomePage" />
+                </div>
+                <div class="col-md-9">
+                    <sitegeek-editor asp-for="ShowInHomePage" />
+                    <span asp-validation-for="ShowInHomePage"></span>
+                </div>
+            </div>
+			
+			@if (!Model.IsTodaySale)
+			{
+			    <div class="form-group row" id="IsDefault-area">
+                    <div class="col-md-3">
+                        <sitegeek-label asp-for="IsFreeShipping" />
+                    </div>
+                    <div class="col-md-9">
+                        <sitegeek-editor asp-for="IsFreeShipping" />
+                        <span asp-validation-for="IsFreeShipping"></span>
+                    </div>
+                </div>
+			}
+        </div>
+    </div>
+    @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.FestivalDetailsButtons, additionalData = Model })
+</div>

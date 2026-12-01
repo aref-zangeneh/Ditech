@@ -1,0 +1,24 @@
+﻿@inherits Framework.Mvc.Razor.SiteGeekRazorPage<TModel>
+
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@*we remove the default InputTagHelper to prevent the checkbox duplicating: https://stackoverflow.com/questions/42544961/asp-net-core-custom-input-tag-helper-rendering-duplicate-checkboxes*@
+@removeTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.InputTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
+@addTagHelper *, Framework
+@addTagHelper *, MiniProfiler.AspNetCore.Mvc
+
+@using System.Text.Encodings.Web
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@using Microsoft.Extensions.Primitives
+@using Presentation.Extensions
+@using Framework
+@using Framework.Extensions
+@using Framework.Infrastructure
+@using Framework.Models
+@using Framework.Security.Captcha
+@using Framework.Security.Honeypot
+@using Framework.Themes
+@using Framework.UI
+@using Framework.Models.Cms
+@using Framework.Models.Common
+@using Framework.Models.Customer
+@using Framework.Models.Profile

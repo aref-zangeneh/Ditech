@@ -1,0 +1,228 @@
+﻿@model Presentation.Areas.Admin.Models.Orders.ShipmentModel
+@{
+    Layout = "";
+}
+<link href="/lib_npm/jquery-ui-dist/jquery-ui.min.css" rel="stylesheet" media="all"/>
+<link href="/lib_npm/bootstrap-touchspin/jquery.bootstrap-touchspin.min.css" rel="stylesheet" media="all"/>
+<link href="/lib_npm/datatables.net-bs4/css/dataTables.bootstrap4.min.css" rel="stylesheet" media="all"/>
+<link href="/lib_npm/datatables.net-buttons-bs4/css/buttons.bootstrap4.min.css" rel="stylesheet" media="all"/>
+<link href="/lib_npm/overlayscrollbars/css/OverlayScrollbars.min.css" rel="stylesheet" media="all"/>
+@*<link href="/lib_npm/@laylazi/bootstrap-rtl/css/bootstrap-rtl.min.css" rel="stylesheet">*@
+
+<link href="/lib/adminLTE/css/adminlte-rtl.min.css" rel="stylesheet"/>
+@*<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/paper-css/0.3.0/paper.css">*@
+
+<link href="/css/admin/styles.rtl.css" rel="stylesheet" media="all"/>
+<link href="/lib_npm/ionicons/css/ionicons.min.css" rel="stylesheet"/>
+<style>
+    @@media print {
+        .print-container {
+            /*transform-origin: center;
+            -webkit-transform: rotate(-90deg) scale(0.9);
+            -moz-transform: rotate(-90deg) scale(0.9);*/
+        }
+        /*   @@page {
+            size: A5 landscape;
+            margin: 3px;
+
+        }*/
+        /*to support in firefox*/
+        @@supports (-moz-appearance:meterbar) {
+            .print-container {
+                -webkit-print-color-adjust: exact;
+                color-adjust: exact;
+            }
+        }
+    }
+</style>
+<div class=" print-container ">
+    <div>
+        <div class="row">
+            <div class="col-sm-3 d-flex flex-column justify-content-center mb-3">
+                <img src="~/css/admin/images/faresbazar-adminlogo.png">
+            </div>
+            <div class="col-sm-9 d-flex">
+                <div class="card bg-light mb-3 w-100 align-content-stretch">
+                    <div class="card-header  text-center text-white bg-dark">
+                        <span class="p-text">
+                            @T("admin.print.sender")
+                        </span>
+                    </div>
+                    <div class="card-body">
+                        <div class="p-text cart-text text-center mb-1">
+                            @T("admin.seller.name")
+                        </div>
+                        <div class="p-text card-text d-flex justify-content-center">
+
+                            <div class="d-flex">
+                                <div class="p-text mx-1">@T("admin.seller.phone.title")</div>
+                                <div class="p-text">@T("admin.phone.number.invoice.num")</div>
+                                <span class="p-text mx-2">@T("admin.vert.line")</span>
+                            </div>
+                            <div>
+                                <span class="p-text mr-1">@T("admin.zip.number.invoice.title")</span>
+                                <span class="p-text">@T("admin.zip.number.invoice	")</span>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-sm-9 ">
+                <div class="row">
+                    <div class=" col-6 d-flex">
+                        <div class="card bg-light mb-3 w-100 align-content-stretch">
+                            <div class="card-header text-center  text-white bg-dark">
+                                <span class="p-text">
+                                    @T("admin.print.receiver")
+                                </span>
+                            </div>
+                            <div class="card-body">
+                                <p class="p-text card-text persian-digit text-center">
+                                    @if (Model.LegalInvoice)
+                                    {
+                                        @Model.CustomerModel.Company
+                                        <br />
+                                        @Model.CustomerPhonenumber
+                                    }
+                                    else
+                                    {
+                                        @Model.CustomerName
+                                        <br />
+                                        @Model.CustomerPhonenumber
+                                        <br />
+                                    }
+                                    @*ostan va shahr bayad ezafe beshe*@
+                                    @*@Model.ShippingAddress.StateProvince
+                                        <br />
+                                        @Model.ShippingAddress.City
+                                        <br />*@
+                                </p>
+                            </div>
+
+                        </div>
+                    </div>
+                    <div class="col-6 d-flex">
+                        <div class="card bg-light mb-3 w-100 align-content-stretch">
+                            <div class="card-header  text-center text-white bg-dark">
+                                <span class="p-text">
+                                    @T("admin.print.shipment.date")
+                                </span>
+                            </div>
+                            <div class="card-body">
+                                <p class="p-text card-text text-center  persian-digit">
+                                    @{
+                                        try
+                                        {
+                                            @Convert.ToDateTime(Model.ShippedDate).ToString("yyyy-MM-dd")
+                                        }
+                                        catch
+                                        {
+                                            @Model.ShippedDate.ToString();
+                                        }
+
+
+                                    }
+                                </p>
+                                <p class="p-text card-text text-center">
+                                    @if (Model.PickUpInstore)
+                                    {
+                                        <span>@T("Invoice.Pickupinstore.Shipping")</span>
+                                    }
+                                    else
+                                    {
+                                        <span>@Model.ShippingMethod</span>
+                                        <br />
+                                    }
+                                </p>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-6 d-flex">
+                        <div class="card bg-light mb-3  w-100 align-content-stretch">
+                            <div class="card-header text-center text-white bg-dark ">
+                                <span class="p-text">
+                                    @T("admin.print.tracking.number")
+                                </span>
+                            </div>
+                            <div class="card-body text-center">
+                                <p class="p-text card-text">
+                                    @Model.TrackingNumber
+                                </p>
+                            </div>
+
+                        </div>
+                    </div>
+                    <div class="col-6 d-flex">
+                        <div class="card bg-light mb-3  w-100 align-content-stretch">
+                            <div class="card-header  text-center text-white bg-dark">
+                                <span class="p-text">
+                                    @T("admin.print.payment.method")
+                                </span>
+                            </div>
+                            <div class="card-body p-text">
+                                @if (Model.PaymentMethodName == "Payments.CashOnDelivery")
+                                {
+                                    <p class="card-text text-center p-text">@T("Admin.CashOnDelivery")</p>
+                                    <p class="card-text text-center p-text">
+                                        <span>@T("Admin.Delivery.Paid.Price")</span>
+                                        <span class="card-text text-center persian-digit p-text">@String.Format("{0:n0}", Model.OrderTotal)</span>
+                                    </p>
+                                }
+                                else
+                                {
+                                    <p class="card-text text-center p-text">@Model.PaymentMethodName</p>
+                                }
+
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+                <div>
+                    <div class="card bg-light mb-3">
+                        <div class="card-header text-white text-center  bg-dark">
+                            <span class="p-text">
+                                @T("admin.print.ship.address")
+                            </span>
+                        </div>
+                        <div class="card-body">
+                            <p class="card-text p-text">
+                                @Model.ShippingAddress
+                                <br />
+                                <span class="p-text">@T("admin.zip.number.invoice.title")</span> <span class=" persian-digit">@Model.ShippingZipCode</span>
+                            </p>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-3 d-flex flex-column justify-content-evenly">
+                <div class="card bg-light mb-3 w-full h-50 light-shadow">
+                    <div class="card-body">
+                        <h5 class="card-title"></h5>
+                        <p class="card-text"></p>
+                    </div>
+                </div>
+                <div class="card bg-light mb-3 w-full h-50  light-shadow">
+                    <div class="card-body">
+                        <h5 class="card-title"></h5>
+                        <p class="card-text"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script defer>
+        window.onload = function () {
+            window.print();
+        }
+    </script>
+
+
+</div>

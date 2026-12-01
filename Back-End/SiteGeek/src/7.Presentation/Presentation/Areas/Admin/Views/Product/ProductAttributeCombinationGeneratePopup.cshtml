@@ -1,0 +1,104 @@
+﻿@using Framework.Infrastructure
+@using Framework.TagHelpers.Shared
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@model Presentation.Areas.Admin.Models.Catalog.ProductAttributeCombinationModel
+
+@{
+    Layout = "_AdminPopupLayout";
+
+    //page title
+    ViewBag.PageTitle = T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.GenerateSeveralTitle").Text;
+}
+
+@if (ViewBag.RefreshPage == true)
+{
+<script type="text/javascript">
+    try {window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();}
+    catch (e){}
+    window.close();
+</script>
+}
+
+@if (Model.Warnings.Count > 0)
+{
+    <div class="callout callout-danger">
+        <ul>
+            @foreach (var warning in Model.Warnings)
+            {
+                <li>@warning</li>
+            }
+        </ul>
+    </div>
+}
+
+<form asp-controller="Product" asp-action="ProductAttributeCombinationGeneratePopup"
+      asp-route-productId="@Context.Request.Query["productId"]"
+      asp-route-btnId="@Context.Request.Query["btnId"]"
+      asp-route-formId="@Context.Request.Query["formId"]">
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.GenerateSeveralTitle")
+        </h1>
+        <div class="float-right">
+            <button type="submit" name="save" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.Generate")
+            </button>
+            @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductAttributeCombinationDetailsButtons })
+        </div>
+    </div>
+    <section class="content">
+        <div class="container-fluid">
+            <div class="form-horizontal">
+                <h4>@T("Admin.Catalog.Products.ProductAttributes.AttributeCombinations.RequiredAttribute")</h4>
+                <div class="form-horizontal">
+                    @foreach (var attribute in Model.ProductAttributes)
+                    {
+                        <div class="cards-group">
+                            <div class="card card-default">
+                                <div class="card-header">
+                                    @(attribute.Name)
+                                    @if (attribute.IsRequired)
+                                    {
+                                        <span>*</span>
+                                    }
+                                </div>
+                                <div class="card-body" data-autocompleteid="@(attribute.Id)">
+                                    @if (attribute.Values.Count() >= 5)
+                                    {
+                                        <div class="form-group row">
+                                            <div class="col-md-9">
+                                                <input placeholder="@T("attribute.selectcombination.autocompleterplaceholder")" class="form-control text-box single-line autocompleter" id="@(attribute.Id)"> 
+                                            </div>
+                                        </div>
+                                    }
+                                    @foreach (var attributeValue in attribute.Values)
+                                    {
+                                        <div class="attributeList">
+                                            <input id="attribute_value_@(attributeValue.Id)" type="checkbox" value="@(attributeValue.Id)" name="attribute_value_@(attributeValue.Id)" @(attributeValue.Checked)/>
+                                            <label for="attribute_value_@(attributeValue.Id)">@(attributeValue.Name)</label>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </section>
+    <script>
+		$('.autocompleter').on('keyup keypress blur change',function() {
+            var attribute = $(this).attr('id');
+            var val = $(this).val();
+            $(`div[data-autocompleteid=${attribute}] label`).each(function() {
+                if ($(this).text().indexOf(val) > -1) {
+                    $(this).parent('.attributeList').show();
+                } else {
+                    $(this).parent('.attributeList').hide();
+                }
+            });
+
+        })
+    </script>
+</form>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="25.572" height="29.918" viewBox="0 0 25.572 29.918">
+  <defs>
+    <style>
+      .cls-1, .cls-2, .cls-3 {
+        fill: none;
+        stroke-linecap: round;
+        stroke-width: 2.5px;
+      }
+
+      .cls-1, .cls-3 {
+        stroke: #200e32;
+      }
+
+      .cls-1, .cls-2 {
+        stroke-linejoin: round;
+        stroke-miterlimit: 10;
+      }
+
+      .cls-2 {
+        stroke: #435fcb;
+      }
+    </style>
+  </defs>
+  <g id="Iconly_Light_Paper_Upload" data-name="Iconly/Light/Paper Upload" transform="translate(1.25 1.25)">
+    <g id="Paper_Upload" data-name="Paper Upload" transform="translate(0 0)">
+      <path id="Stroke_1" data-name="Stroke 1" class="cls-1" d="M7.516,0h9.869a5.684,5.684,0,0,1,5.688,5.567V21.6a5.665,5.665,0,0,1-5.688,5.8H5.534A5.757,5.757,0,0,1,0,21.6V7.877Z" transform="translate(0 0.017)"/>
+      <path id="Stroke_3" data-name="Stroke 3" class="cls-1" d="M8.247,0V4.535A4,4,0,0,1,4.267,8.55c-2.039,0-4.126.006-4.267,0" transform="translate(0.685)"/>
+      <path id="Stroke_7" data-name="Stroke 7" class="cls-2" d="M0,7.784,6.9,0l4.212,4.257" transform="translate(18.542 17.231) rotate(180)"/>
+      <line id="Line_56" data-name="Line 56" class="cls-3" x2="7.224" transform="translate(8.127 21.445)"/>
+    </g>
+  </g>
+</svg>

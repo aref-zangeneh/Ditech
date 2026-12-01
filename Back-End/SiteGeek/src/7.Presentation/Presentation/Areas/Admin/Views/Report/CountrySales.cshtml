@@ -1,0 +1,132 @@
+﻿@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.UI
+@using Presentation.Areas.Admin.Models.Reports
+@using SharedKernel.Security
+@model Presentation.Areas.Admin.Models.Reports.StateProvinceReportSearchModel
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.Reports.Sales.StateProvince").Text;
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("StateProvince sales");
+}
+
+@{
+    const string hideSearchBlockAttributeName = "StateProvinceSalesPage.HideSearchBlock";
+    var hideSearchBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideSearchBlockAttributeName);
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @T("Admin.Reports.Sales.StateProvince")
+    </h1>
+    <div class="float-right">
+        &nbsp;
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+    <div class="form-horizontal">
+        <div class="cards-group">
+            <div class="card card-default card-search">
+                <div class="card-body">
+                    <div class="row search-row @(!hideSearchBlock ? "opened" : "")" data-hideAttribute="@hideSearchBlockAttributeName">
+                        <div class="search-text">@T("Admin.Common.Search")</div>
+                        <div class="icon-search"><i class="fas fa-search" aria-hidden="true"></i></div>
+                        <div class="icon-collapse"><i class="far fa-angle-@(!hideSearchBlock ? "up" : "down")" aria-hidden="true"></i></div>
+                    </div>
+
+                    <div class="search-body @(hideSearchBlock ? "closed" : "")">
+
+                        <div class="row">
+                            <div class="col-md-5">
+                                <div class="form-group row">
+                                    <div class="col-md-4">
+                                        <sitegeek-label asp-for="StartDate" />
+                                    </div>
+                                    <div class="col-md-8">
+                                        <sitegeek-editor asp-for="StartDate" />
+                                    </div>
+                                </div>
+                                <div class="form-group row">
+                                    <div class="col-md-4">
+                                        <sitegeek-label asp-for="EndDate" />
+                                    </div>
+                                    <div class="col-md-8">
+                                        <sitegeek-editor asp-for="EndDate" />
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-7">
+                                <div class="form-group row">
+                                    <div class="col-md-4">
+                                        <sitegeek-label asp-for="OrderStatusId" />
+                                    </div>
+                                    <div class="col-md-8">
+                                        <sitegeek-select asp-for="OrderStatusId" asp-items="Model.AvailableOrderStatuses" />
+                                    </div>
+                                </div>
+                                <div class="form-group row">
+                                    <div class="col-md-4">
+                                        <sitegeek-label asp-for="PaymentStatusId" />
+                                    </div>
+                                    <div class="col-md-8">
+                                        <sitegeek-select asp-for="PaymentStatusId" asp-items="Model.AvailablePaymentStatuses" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="text-center col-12">
+                                <button type="button" id="search-stateProvincereport" class="btn btn-primary btn-search">
+                                    <i class="fas fa-chart-line"></i>
+                                    @T("Admin.Reports.Sales.StateProvince.RunReport")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card card-default">
+                <div class="card-body">
+                    <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.Reports")" />
+
+                    @await Html.PartialAsync("Table", new DataTablesModel
+                    {
+                        Name = "stateProvincereport-grid",
+                        UrlRead = new DataUrl("StateProvinceSalesList", "Report", null),
+                        SearchButtonId = "search-stateProvincereport",
+                        Length = Model.PageSize,
+                        LengthMenu = Model.AvailablePageSizes,
+                        Filters = new List<FilterParameter>
+                        {
+                            new FilterParameter(nameof(Model.StartDate), typeof(DateTime?)),
+                            new FilterParameter(nameof(Model.EndDate), typeof(DateTime?)),
+                            new FilterParameter(nameof(Model.OrderStatusId)),
+                            new FilterParameter(nameof(Model.PaymentStatusId))
+                        },
+                        ColumnCollection = new List<ColumnProperty>
+                        {
+                            new ColumnProperty(nameof(StateProvinceReportModel.StateProvinceName))
+                            {
+                                Title = T("Admin.Reports.Sales.StateProvince.Fields.StateProvinceName").Text
+                            },
+                            new ColumnProperty(nameof(StateProvinceReportModel.TotalOrders))
+                            {
+                                Title = T("Admin.Reports.Sales.StateProvince.Fields.TotalOrders").Text
+                            },
+                            new ColumnProperty(nameof(StateProvinceReportModel.SumOrders))
+                            {
+                                Title = T("Admin.Reports.Sales.StateProvince.Fields.SumOrders").Text
+                            }
+                        }
+                    })
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</section>

@@ -1,0 +1,46 @@
+﻿@model Presentation.Areas.Admin.Models.Messages.SMSTemplateModel
+@using Framework.Infrastructure
+@using Framework.Models.AdminAreaTour
+@using Framework.TagHelpers.Admin
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+
+@{
+    //page title
+    ViewBag.PageTitle = T("Admin.contentmanagement.SMSTemplates.EditSMSTemplateDetails").Text;
+    //tour step
+    ViewBag.TourStep =" TourStep.SMSTemplate";
+    //active menu item (system name)
+    Html.SetActiveMenuItemSystemName("SMS Templates");
+}
+
+@await Html.PartialAsync("_AdminTour")
+
+<form asp-controller="SMSTemplate" asp-action="Edit" method="post">
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("admin.contentmanagement.editsmstemplatedetails")
+            <small>
+                <i class="fas fa-arrow-circle-left"></i>
+                <a asp-action="List">@T("Admin.ContentManagement.SMSTemplates.BackToList")</a>
+            </small>
+        </h1>
+        <div class="float-right">
+            <button type="submit" name="save" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Common.Save")
+            </button>
+            <button type="submit" name="save-continue" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                @T("Admin.Common.SaveContinue")
+            </button>
+            <span id="smsTemplate-delete" class="btn btn-danger">
+                <i class="far fa-trash-alt"></i>
+                @T("Admin.Common.Delete")
+            </span>
+            @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSTemplateDetailsButtons, additionalData = Model })
+        </div>
+    </div>
+    @await Html.PartialAsync("_CreateOrUpdate", Model)
+</form>
+<sitegeek-delete-confirmation asp-model-id="@Model.Id" asp-button-id="smsTemplate-delete" />

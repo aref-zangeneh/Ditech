@@ -1,0 +1,190 @@
+@using Framework.Extensions
+@using Framework.Infrastructure
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Catalog
+@model Presentation.Areas.Admin.Models.Catalog.PredefinedProductAttributeValueModel
+
+@{
+    Html.AddScriptParts(ResourceLocation.Footer, "~/lib_npm/farbstastic/farbtastic.min.js");
+    Html.AddCssFileParts(ResourceLocation.Head, "~/lib_npm/farbstastic/farbtastic.css");
+}
+<link rel="stylesheet" href="~/lib_npm/farbstastic/farbtastic.css" />
+<div asp-validation-summary="All"></div>
+<input asp-for="Id" type="hidden" />
+<input asp-for="ProductAttributeId" type="hidden" />
+
+@if (ViewBag.RefreshPage == true)
+{
+    <script>
+        try {window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();}
+        catch (e){}
+        window.close();
+    </script>
+}
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="form-horizontal">
+            <div class="form-horizontal">
+                <div class="cards-group">
+                    @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductAttributePredefinedValuesDetailsTop, additionalData = Model })
+                    <div class="card card-default card-popup">
+                        <div class="card-body">
+                            @(await Html.LocalizedEditorAsync<PredefinedProductAttributeValueModel, PredefinedProductAttributeValueLocalizedModel>("productattributevalue-localized",
+                                    @<div>
+                                        <div class="form-group row">
+                                            <div class="col-sm-3">
+                                                <sitegeek-label asp-for="@Model.Locales[item].Name" />
+                                            </div>
+                                            <div class="col-sm-9">
+                                                <sitegeek-editor asp-for="@Model.Locales[item].Name" />
+                                                <span asp-validation-for="@Model.Locales[item].Name"></span>
+                                            </div>
+                                        </div>
+                                        <input type="hidden" asp-for="@Model.Locales[item].LanguageId" />
+                                    </div>
+          ,
+                                                    @<div>
+                                                        <div class="form-group row">
+                                                            <div class="col-sm-3">
+                                                                <sitegeek-label asp-for="Name" />
+                                                            </div>
+                                                            <div class="col-sm-9">
+                                                                <sitegeek-editor asp-for="Name" asp-required="true" />
+                                                                <span asp-validation-for="Name"></span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                          ))
+                            @if (string.IsNullOrEmpty(Model.ColorCode))
+                            {
+                                Model.ColorCode = "#000000";
+                            }
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="ColorCode" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="ColorCode" />
+                                    <div id="color-picker"></div>
+                                    <span asp-validation-for="ColorCode"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="PriceAdjustment" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="PriceAdjustment" />
+                                    <span asp-validation-for="PriceAdjustment"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="PriceAdjustmentUsePercentage" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="PriceAdjustmentUsePercentage" />
+                                    <span asp-validation-for="PriceAdjustmentUsePercentage"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="WeightAdjustment" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="WeightAdjustment" />
+                                    <span asp-validation-for="WeightAdjustment"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="Cost" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="Cost" />
+                                    <span asp-validation-for="Cost"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="IsPreSelected" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="IsPreSelected" />
+                                    <span asp-validation-for="IsPreSelected"></span>
+                                </div>
+                            </div>
+                            <div class="form-group row">
+                                <div class="col-sm-3">
+                                    <sitegeek-label asp-for="DisplayOrder" />
+                                </div>
+                                <div class="col-sm-9">
+                                    <sitegeek-editor asp-for="DisplayOrder" />
+                                    <span asp-validation-for="DisplayOrder"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.ProductAttributePredefinedValuesDetailsBottom, additionalData = Model })
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script src="~/lib_npm/farbstastic/farbtastic.min.js" onload="initFarbtasticColorPicker()"></script>
+<script>
+    var colorCodeId = '@Html.IdFor(model => model.ColorCode)';
+    var farbtasticInitialized = false;
+    
+    function initFarbtasticColorPicker() {
+        if (farbtasticInitialized) {
+            return;
+        }
+        
+        if (typeof jQuery === 'undefined' || typeof jQuery.fn === 'undefined' || typeof jQuery.fn.farbtastic === 'undefined') {
+            // jQuery or farbtastic not ready yet, try again
+            setTimeout(initFarbtasticColorPicker, 50);
+            return;
+        }
+        
+        try {
+            jQuery('#color-picker').farbtastic('#' + colorCodeId);
+            farbtasticInitialized = true;
+            console.log('Farbtastic color picker initialized successfully');
+        } catch (e) {
+            console.error('Error initializing farbtastic:', e);
+            // Retry once more
+            setTimeout(function() {
+                if (!farbtasticInitialized) {
+                    try {
+                        jQuery('#color-picker').farbtastic('#' + colorCodeId);
+                        farbtasticInitialized = true;
+                    } catch (e2) {
+                        console.error('Failed to initialize farbtastic after retry:', e2);
+                    }
+                }
+            }, 200);
+        }
+    }
+    
+    // Also try when DOM is ready
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(initFarbtasticColorPicker, 100);
+        });
+    } else {
+        setTimeout(initFarbtasticColorPicker, 100);
+    }
+    
+    // Final fallback on window load
+    window.addEventListener('load', function() {
+        if (!farbtasticInitialized) {
+            setTimeout(initFarbtasticColorPicker, 200);
+        }
+    });
+</script>

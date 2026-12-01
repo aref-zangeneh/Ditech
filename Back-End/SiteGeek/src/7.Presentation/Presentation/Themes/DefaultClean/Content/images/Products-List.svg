@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="2339" viewBox="0 0 1920 2339">
+  <defs>
+    <style>
+      .cls-1 {
+        clip-path: url(#clip-Products_List);
+      }
+
+      .cls-2 {
+        opacity: 0.08;
+        fill: url(#linear-gradient);
+      }
+
+      .cls-3 {
+        fill: #fff;
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="0.5" x2="0.5" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="rgb(109 109 112 / 20%)"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <clipPath id="clip-Products_List">
+      <rect width="1920" height="2339"/>
+    </clipPath>
+  </defs>
+  <g id="Products_List" data-name="Products List" class="cls-1">
+    <rect class="cls-3" width="1920" height="2339"/>
+    <rect id="Rectangle_73" data-name="Rectangle 73" class="cls-2" width="331" height="684" rx="165.5" transform="translate(234.281 1358.271) rotate(-135)"/>
+    <rect id="Rectangle_53" data-name="Rectangle 53" class="cls-2" width="358" height="1141" rx="179" transform="translate(1719.612 136.674) rotate(45)"/>
+  </g>
+</svg>

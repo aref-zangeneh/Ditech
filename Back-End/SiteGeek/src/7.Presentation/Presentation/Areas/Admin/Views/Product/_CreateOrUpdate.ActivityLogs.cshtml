@@ -1,0 +1,18 @@
+﻿@model Presentation.Areas.Admin.Models.Catalog.ProductModel
+
+<div class="card-body">
+    @if (Model.Id > 0)
+    {
+        @await Component.InvokeAsync("EntityLogSection", new { entityName = "Product", entityValue = Model.Id })
+
+    }
+    else
+    {
+        <div class="card card-default">
+            <div class="card-body">
+                @T("Admin.Product.ActivityLogs")
+            </div>
+        </div>
+    }
+</div>
+

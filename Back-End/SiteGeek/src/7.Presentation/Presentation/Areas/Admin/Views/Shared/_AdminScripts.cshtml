@@ -1,0 +1,168 @@
+@inject ISiteGeekFileProvider fileProvider;
+@inject IWebHelper webHelper
+@inject IPermissionService permissionService
+@inject LocalizationSettings localizationSettings
+
+@inject IWebHostEnvironment WebHostEnvironment
+@using SharedKernel.Defaults
+@using SharedKernel.Settings.Localization
+@using SharedKernel.Security
+@using Application.Security
+@using System.Globalization
+
+@{
+    var supportRtl = (await workContext.GetWorkingLanguageAsync()).Rtl && !localizationSettings.IgnoreRtlPropertyForAdminArea;
+    var returnUrl = webHelper.GetRawUrl(Context.Request);
+    var culture = CultureInfo.CurrentCulture;
+    var uiCulture = CultureInfo.CurrentUICulture;
+
+    string adminPageTitle = !string.IsNullOrWhiteSpace(ViewBag.PageTitle) ? ViewBag.PageTitle + " / " : "";
+    var currentCustomer = await workContext.GetCurrentCustomerAsync();
+
+    var canManageMaintenance = await permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMaintenance);
+
+    //Code to get check if current cultures scripts are exists. If not, select parent cultures scripts
+    string GetDefaultCulture()
+    {
+        var localePattern = SiteGeekCommonDefaults.LocalePatternPath;
+
+        var cultureToUse = SiteGeekCommonDefaults.DefaultLocalePattern; //Default regionalisation to use
+
+        if (fileProvider.DirectoryExists(fileProvider.Combine(WebHostEnvironment.WebRootPath, string.Format(localePattern, culture.Name))))
+            cultureToUse = culture.Name;
+        else if (fileProvider.DirectoryExists(fileProvider.Combine(WebHostEnvironment.WebRootPath, string.Format(localePattern, culture.TwoLetterISOLanguageName))))
+            cultureToUse = culture.TwoLetterISOLanguageName;
+
+        return cultureToUse;
+    }
+}
+
+@*Google Font*@
+<!link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600,700,300italic,400italic,600italic" />
+
+@* CSS resources - Order matches faress (Libraries -> Framework -> Custom) *@
+<link rel="stylesheet" href="~/lib_npm/jquery-ui-dist/jquery-ui.min.css" />
+<link rel="stylesheet" href="~/lib_npm/bootstrap-touchspin/jquery.bootstrap-touchspin.min.css" />
+<link rel="stylesheet" href="~/lib_npm/@("@fortawesome")/fontawesome-free/css/all.min.css" />
+
+<link rel="stylesheet" href="~/KendoUI-Persian-Calendar/css/kendo.common.min.css" />
+<link rel="stylesheet" href="~/KendoUI-Persian-Calendar/css/kendo.default.min.css" />
+<link rel="stylesheet" href="~/KendoUI-Persian-Calendar/css/kendo.rtl.min.css" />
+
+<link rel="stylesheet" href="~/lib_npm/datatables.net-bs4/css/dataTables.bootstrap4.min.css" />
+<link rel="stylesheet" href="~/lib_npm/datatables.net-buttons-bs4/css/buttons.bootstrap4.min.css" />
+<link rel="stylesheet" href="~/lib_npm/overlayscrollbars/css/OverlayScrollbars.min.css" />
+<link rel="stylesheet" href="~/lib_npm/admin-lte/plugins/select2/css/select2.min.css">
+
+@if (supportRtl)
+{
+    <link rel="stylesheet" href="~/lib_npm/@("@laylazi")/bootstrap-rtl/css/bootstrap-rtl.min.css" />
+    <link rel="stylesheet" href="~/lib/adminLTE/css/adminlte-rtl.min.css" />
+    <link rel="stylesheet" href="~/css/admin/styles.rtl.css" />
+}
+else
+{
+    <link rel="stylesheet" href="~/lib_npm/bootstrap/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib_npm/admin-lte/css/adminlte.min.css" />
+    <link rel="stylesheet" href="~/css/admin/styles.css" />
+}
+
+<link rel="stylesheet" href="~/css/admin/kendo-font-fix.css">
+
+@SiteGeekHtml.GenerateCssFiles()
+
+@{
+    // Use Html.Raw to bypass the script tag helper entirely
+    // This ensures scripts load immediately and synchronously in HEAD
+    var rootPath = Url.Content("~/");
+}
+
+@Html.Raw($@"<script>
+    var rootAppPath = '{rootPath}';
+    var culture = '{GetDefaultCulture()}';
+    console.log('🚀 STARTING: _AdminScripts.cshtml loading...');
+</script>")
+
+@* Core jQuery - MUST load first *@
+@Html.Raw($@"<script src=""{rootPath}lib_npm/jquery/jquery.min.js""></script>")
+@Html.Raw($@"<script>console.log('✓ jQuery loaded:', typeof $ !== 'undefined');</script>")
+
+@Html.Raw($@"<script src=""{rootPath}lib_npm/jquery-ui-dist/jquery-ui.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/admin-lte/js/adminlte.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/overlayscrollbars/js/jquery.overlayScrollbars.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/bootstrap-touchspin/jquery.bootstrap-touchspin.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/bootstrap/js/bootstrap.bundle.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/admin-lte/plugins/select2/js/select2.full.min.js""></script>")
+
+@Html.Raw($@"<script src=""{rootPath}lib_npm/cldrjs/cldr.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/cldrjs/cldr/event.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/cldrjs/cldr/supplemental.js""></script>")
+
+@* globalize scripts *@
+@Html.Raw($@"<script src=""{rootPath}lib_npm/globalize/globalize.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/globalize/globalize/number.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/globalize/globalize/date.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/globalize/globalize/currency.js""></script>")
+
+@Html.Raw($@"<script src=""{rootPath}lib_npm/jquery-validation/jquery.validate.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib/jquery-validation-globalize/jquery.validate.globalize.min.js""></script>")
+
+@* Load CLDR data IMMEDIATELY (not in document.ready) so Globalize is configured before jquery-validation-unobtrusive initializes *@
+@Html.Raw(@"<script type=""text/javascript"">
+    var culture = '" + GetDefaultCulture() + @"';
+    console.log('✓ Starting CLDR data load for culture:', culture);
+    
+    // Load CLDR data immediately, not waiting for document.ready
+    $.when(
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/supplemental/likelySubtags.json"", dataType: ""json""}),
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/main/"" + culture + ""/numbers.json"", dataType: ""json""}),
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/main/"" + culture + ""/currencies.json"", dataType: ""json""}),
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/supplemental/numberingSystems.json"", dataType: ""json""}),
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/main/"" + culture + ""/ca-gregorian.json"", dataType: ""json""}),
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/main/"" + culture + ""/timeZoneNames.json"", dataType: ""json""}),
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/supplemental/timeData.json"", dataType: ""json""}),
+        $.get({ url: rootAppPath + ""lib_npm/cldr-data/supplemental/weekData.json"", dataType: ""json""}),
+    ).then(function () {
+        // Normalize $.get results, we only need the JSON, not the request statuses.
+        return [].slice.apply(arguments, [0]).map(function (result) {
+            return result[0];
+        });
+    }).then(Globalize.load).then(function () {
+        Globalize.locale(culture);
+        console.log('✓ Globalize locale set to:', culture);
+    }).fail(function(err) {
+        console.error('❌ Failed to load CLDR data:', err);
+    });
+</script>")
+
+@Html.Raw($@"<script src=""{rootPath}lib_npm/jquery-validation-unobtrusive/jquery.validate.unobtrusive.min.js""></script>")
+
+@Html.Raw($@"<script src=""{rootPath}lib_npm/jquery-migrate/jquery-migrate.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/typeahead.js/typeahead.bundle.min.js""></script>")
+
+@* DataTables *@
+@Html.Raw($@"<script src=""{rootPath}lib_npm/datatables.net/js/jquery.dataTables.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/datatables.net-bs4/js/dataTables.bootstrap4.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/moment/min/moment-with-locales.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/datatables.net-buttons/js/dataTables.buttons.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/datatables.net-buttons-bs4/js/buttons.bootstrap4.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}js/admin.table.js""></script>")
+
+@* TagEditor *@
+@Html.Raw($@"<script src=""{rootPath}lib_npm/jquery-tageditor/jquery.caret.min.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}lib_npm/jquery-tageditor/jquery.tag-editor.min.js""></script>")
+
+@* KENDO UI CORE + PERSIAN CALENDAR *@
+@Html.Raw($@"<script src=""{rootPath}KendoUI-Persian-Calendar/kendo.web.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}KendoUI-Persian-Calendar/fa-IR.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}KendoUI-Persian-Calendar/JalaliDate.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}KendoUI-Persian-Calendar/kendo.calendar.fa.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}KendoUI-Persian-Calendar/kendo.datepicker.fa.js""></script>")
+
+@* Admin Scripts - Depend on everything above *@
+@Html.Raw($@"<script src=""{rootPath}js/admin.common.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}js/admin.navigation.js""></script>")
+@Html.Raw($@"<script src=""{rootPath}js/admin.search.js""></script>")
+
+@SiteGeekHtml.GenerateScripts(ResourceLocation.Head)
+@SiteGeekHtml.GenerateInlineScripts(ResourceLocation.Head)

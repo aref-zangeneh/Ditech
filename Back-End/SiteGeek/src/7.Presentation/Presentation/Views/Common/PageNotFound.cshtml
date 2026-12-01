@@ -1,0 +1,233 @@
+﻿@{
+    Layout = "";
+    //title
+    Html.AddTitleParts(T("PageTitle.PageNotFound").Text);
+    //page class
+    Html.AppendPageCssClassParts("html-not-found-page");
+}
+<meta charset="utf-8">
+<style>
+    @@font-face {
+        font-family: yekanbakh;
+        src: url('../../../Themes/DefaultClean/Content/css/fonts/Fa-En/Yekan Bakh Fa-En 05 Medium.woff')
+    }
+
+    html {
+        margin: 0;
+        -webkit-text-size-adjust: none;
+        direction: rtl;
+    }
+
+    *, *:before, *:after {
+        -webkit-box-sizing: border-box;
+        -moz-box-sizing: border-box;
+        box-sizing: border-box;
+        white-space: none;
+        white-space: nowrap;
+        align-items: center;
+        font-family: 'yekanbakh';
+        font-size: 15px;
+        /* margin-top: 4px; */
+        /* color: #200E32; */
+        font-size: 13px;
+        font-weight: 100;
+    }
+
+    * {
+        margin: 0;
+        padding: 0;
+        text-decoration: none !important;
+    }
+
+    body {
+        max-width: 100%;
+        overflow-x: hidden;
+        background-color: #fff;
+        font-family: yekanbakh !important;
+        color: #777;
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    .page-error-container {
+        padding: 20px 10px;
+        height: 100%;
+    }
+
+    .page-error-body {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        height: 100%;
+    }
+
+    .grid-error-page, .grid-error-page-footer {
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+    }
+
+    .grid-error-page-footer {
+        border-top: 1px solid #E6E5EB;
+        padding: 1rem 0;
+        width: 100%;
+    }
+
+    .error-image-container, .error-content-footer {
+        grid-column: 3 / span 4
+    }
+
+    .error-content-container {
+        grid-column: 7 / span 4
+    }
+
+    .error-image-footer {
+        grid-column: 9 / span 1;
+        width:210px;
+    }
+
+    .error-badge {
+        background-color: #E6E5EB;
+        border-radius: 16px;
+        height: 55px;
+        width: 94px;
+        position: relative;
+    }
+
+        .error-badge > * {
+            font-size: 30px;
+            color: #A39FAC;
+            font-weight: 700;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -40%)
+        }
+
+    .img-fluid {
+        max-width: 100%;
+        height: auto;
+    }
+
+    .error-page-title {
+        font-size: 35px;
+        font-weight: bold;
+    }
+
+    .error-page-title, .error-page-subtitle {
+        margin-top: 1rem;
+        white-space: normal;
+    }
+
+        .error-page-subtitle,
+        .error-page-subtitle h2 {
+            font-size: 22px;
+            color: rgb(109 109 112 / 35%);
+            font-weight: normal;
+        }
+
+    .back-home-btn-mini {
+        margin-top: 2rem;
+        width: 155px;
+        height: 58px;
+        display: flex;
+        justify-content: center;
+        align-content: center;
+        background-color: #F68A1E;
+        border-radius: 22px;
+        color: white;
+        font-size: 16px;
+    }
+
+        a.back-home-btn-mini:hover, .back-home-btn-mini:hover {
+            color: aliceblue;
+        }
+
+    .font-color-red {
+        color: #F68A1E;
+    }
+
+    @@media all and (max-width:768px) {
+        body {
+            min-height: 100vh;
+            overflow: auto;
+        }
+
+        .error-image-container, .error-image-footer {
+            grid-column: 1 / span 12
+        }
+
+        .error-content-container, .error-content-footer {
+            grid-column: 1 / span 12;
+            text-align: center;
+        }
+
+        .grid-error-page-footer {
+            margin-top: 1rem;
+        }
+
+        .error-content-container > div, .error-image-container > div {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+        }
+
+        .footer-rule {
+            margin: 1rem 0;
+            text-align: center;
+        }
+
+        .error-logo-img-container {
+            display: block;
+            width: 100%;
+        }
+
+        .error-logo-img {
+            display: block;
+            max-width: 40%;
+            margin: 0 auto;
+        }
+    }
+</style>
+<div class="page not-found-page page-error-container" lang="fa">
+    <div class="page-body page-error-body">
+        <div class="grid-error-page">
+            <div class="error-image-container">
+                <div class="">
+                    <img src="../../../Themes/DefaultClean/Content/images/Error-404.svg" class="img-fluid" alt="Alternate Text" />
+                </div>
+            </div>
+            <div class="error-content-container">
+                <div>
+                    <div class="error-badge">
+                        <span> @T("Notfound.404")</span>
+                    </div>
+                </div>
+                <h1 class="error-page-title">
+                     @T("PageTitle.PageNotFound2")
+                </h1>
+                <h2 class="error-page-subtitle">
+                    @T("Notfound.Back")
+                </h2>
+                <div>
+                    <a href="@Url.RouteUrl("Homepage")" class="back-home-btn-mini">
+                        @T("search.back.home")
+                    </a>
+                </div>
+
+            </div>
+        </div>
+        <div class="grid-error-page-footer">
+            <div class="error-content-footer footer-rule">
+                <p> @T("footer.brandrule")</p>
+                <p class="font-color-blue">
+                    @T("footer.brandinfo")
+                </p>
+            </div>
+            <div class="error-image-footer">
+                <a href="@Url.RouteUrl("Homepage")" class="error-logo-img-container"><img src="../../../Themes/DefaultClean/Content/images/Daitech_Logo.png" class="img-fluid error-logo-img" alt="daitech-logo" /></a>
+            </div>
+        </div>
+        @*@await Component.InvokeAsync("TopicBlock", new { systemName = "PageNotFound" })*@
+    </div>
+
+</div>

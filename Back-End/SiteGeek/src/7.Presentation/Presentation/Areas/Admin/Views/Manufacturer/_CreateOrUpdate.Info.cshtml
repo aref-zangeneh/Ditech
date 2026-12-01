@@ -1,0 +1,123 @@
+﻿@using Framework.Extensions
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Catalog
+@model Presentation.Areas.Admin.Models.Catalog.ManufacturerModel
+
+@{
+	Html.AddScriptParts("~/lib_npm/farbstastic/farbtastic.min.js");
+	Html.AddCssFileParts("~/lib_npm/farbstastic/farbtastic.css");
+}
+<div class="card-body">
+    @(await Html.LocalizedEditorAsync<ManufacturerModel, ManufacturerLocalizedModel>("manufacturer-name-localized",
+    @<div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="@Model.Locales[item].Name" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="@Model.Locales[item].Name" />
+                <span asp-validation-for="@Model.Locales[item].Name"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="@Model.Locales[item].Description" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="@Model.Locales[item].Description" asp-template="RichEditor" />
+                <span asp-validation-for="@Model.Locales[item].Description"></span>
+            </div>
+        </div>
+        <input type="hidden" asp-for="@Model.Locales[item].LanguageId" />
+    </div>
+,
+    @<div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="Name" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="Name" asp-required="true" />
+                <span asp-validation-for="Name"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <sitegeek-label asp-for="Description" />
+            </div>
+            <div class="col-md-9">
+                <sitegeek-editor asp-for="Description" asp-template="RichEditor" />
+                <span asp-validation-for="Description"></span>
+            </div>
+        </div>
+    </div>))
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="CustomerClubPoint" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="CustomerClubPoint" />
+            <span asp-validation-for="CustomerClubPoint"></span>
+        </div>
+    </div>
+    @if (string.IsNullOrEmpty(Model.ColorSet))
+    {
+		Model.ColorSet = "#000000";
+    }
+    <div class="form-group row">
+        <div class="col-sm-3">
+            <sitegeek-label asp-for="ColorSet"/>
+        </div>
+        <div class="col-sm-9">
+			<sitegeek-editor asp-for="ColorSet" />
+            <div id="color-picker"></div>
+            <script>
+                $(document).ready(function(){
+					$('#color-picker').farbtastic('#@Html.IdFor(model => model.ColorSet)');
+                });
+            </script>
+			<span asp-validation-for="ColorSet"></span>
+        </div>
+    </div>
+    @* <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="SliderId" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="SliderId" />
+            <span asp-validation-for="SliderId"></span>
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="ShortcutId" />
+        </div>
+        <div class="col-md-9">
+			<sitegeek-editor asp-for="ShortcutId" />
+			<span asp-validation-for="ShortcutId"></span>
+        </div>
+    </div> *@
+
+    <div class="form-group row advanced-setting">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="PictureId" />
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="PictureId" />
+            <span asp-validation-for="PictureId"></span>
+        </div>
+    </div>
+	
+    <div class="form-group row advanced-setting">
+        <div class="col-md-3">
+            <sitegeek-label asp-for="LandingPictureId" />
+        </div>
+        <div class="col-md-9">
+			<sitegeek-editor asp-for="LandingPictureId" />
+			<span asp-validation-for="LandingPictureId"></span>
+        </div>
+    </div>
+</div>

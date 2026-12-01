@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1926.84" height="561" viewBox="0 0 1926.84 561">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #f2f4fb;
+        opacity: 0.75;
+      }
+
+      .cls-2 {
+        opacity: 0.11;
+        mix-blend-mode: multiply;
+        isolation: isolate;
+      }
+
+      .cls-3 {
+        fill: url(#linear-gradient);
+      }
+
+      .cls-4 {
+        fill: none;
+        stroke: #405bc3;
+        stroke-width: 50px;
+      }
+    </style>
+    <linearGradient id="linear-gradient" x1="0.5" y1="0.053" x2="0.56" y2="0.892" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#435fcb"/>
+      <stop offset="0.648" stop-color="#f4f4f6"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <g id="Group_963" data-name="Group 963" transform="translate(20 -786)">
+    <path id="Path_91" data-name="Path 91" class="cls-1" d="M0,0H1920V561H0Z" transform="translate(-20 786)"/>
+    <g id="Group_190" data-name="Group 190" class="cls-2" transform="translate(569.406 -6660.133) rotate(45)">
+      <g id="Group_962" data-name="Group 962">
+        <rect id="Rectangle_27" data-name="Rectangle 27" class="cls-3" width="66.071" height="369.172" rx="33.035" transform="translate(6304.499 4490)"/>
+        <circle id="Ellipse_5" data-name="Ellipse 5" class="cls-4" cx="28.76" cy="28.76" r="28.76" transform="translate(6212 4623.207)"/>
+        <circle id="Ellipse_6" data-name="Ellipse 6" class="cls-4" cx="28.76" cy="28.76" r="28.76" transform="translate(6407.104 4623.207)"/>
+      </g>
+    </g>
+  </g>
+</svg>

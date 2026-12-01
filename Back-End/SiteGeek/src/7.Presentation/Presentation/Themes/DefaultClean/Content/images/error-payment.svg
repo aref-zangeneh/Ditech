@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="35" height="35" viewBox="0 0 35 35">
+  <defs>
+    <style>
+      .cls-1 {
+        fill: #ff4e4e;
+      }
+
+      .cls-2 {
+        fill: none;
+        stroke: #fff;
+        stroke-linecap: round;
+        stroke-width: 3px;
+      }
+    </style>
+  </defs>
+  <g id="Group_950" data-name="Group 950" transform="translate(-1109 -340)">
+    <g id="Iconly_Bold_Tick_Square" data-name="Iconly/Bold/Tick Square" transform="translate(1109 340)">
+      <g id="Tick_Square" data-name="Tick Square" transform="translate(-0.111 -0.111)">
+        <path id="Tick_Square-2" data-name="Tick Square" class="cls-1" d="M25.1,0H9.923C3.99,0,0,4.165,0,10.36v14.3C0,30.835,3.99,35,9.923,35H25.1C31.028,35,35,30.835,35,24.659V10.36C35,4.165,31.028,0,25.1,0" transform="translate(0.111 0.111)"/>
+      </g>
+    </g>
+    <g id="Group_830" data-name="Group 830" transform="translate(61.5 -9.5)">
+      <line id="Line_117" data-name="Line 117" class="cls-2" x1="10" y1="10" transform="translate(1060.5 362.5)"/>
+      <line id="Line_118" data-name="Line 118" class="cls-2" y1="10" x2="10" transform="translate(1060.5 362.5)"/>
+    </g>
+  </g>
+</svg>

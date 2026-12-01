@@ -1,0 +1,107 @@
+@model Presentation.Areas.Admin.Models.Messages.EmailAccountSearchModel
+@using Framework.Infrastructure
+@using Framework.Models.AdminAreaTour
+@using Framework.Models.DataTables
+@using Framework.TagHelpers.Admin
+@using Framework.TagHelpers.Shared
+@using Framework.UI
+@using Microsoft.AspNetCore.Mvc.TagHelpers
+@using Presentation.Areas.Admin.Models.Messages
+
+@{
+  //page title
+  ViewBag.PageTitle = T("Admin.Configuration.EmailAccounts").Text;
+  //tour step
+  ViewBag.TourStep = TourStep.EmailAccountList;
+  //active menu item (system name)
+  Html.SetActiveMenuItemSystemName("Email accounts");
+
+  string editQueryString = string.Empty;
+  var showTour = ViewBag.ShowTour ?? false;
+  if (showTour)
+  {
+      editQueryString = "?showtour=true";
+  }
+}
+
+@await Html.PartialAsync("_AdminTour")
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @T("Admin.Configuration.EmailAccounts")
+    </h1>
+    <div class="float-right">
+        <a asp-action="Create" class="btn btn-primary">
+            <i class="fas fa-plus-square"></i>
+            @T("Admin.Common.AddNew")
+        </a>
+        @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.EmailAccountListButtons })
+    </div>
+</div>
+
+  <section class="content">
+   <div class="container-fluid">
+    <div class="form-horizontal">
+        <div class="cards-group">
+            <div class="card card-default">
+                <div class="card-body">
+                    <div id="email-accounts-area">
+                        <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.EmailAccounts")" />
+
+                        @await Html.PartialAsync("Table", new DataTablesModel
+                        {
+                            Name = "email-accounts-grid",
+                            RowIdBasedOnField = nameof(EmailAccountModel.Email),
+                            UrlRead = new DataUrl("List", "EmailAccount", null),
+                            Length = Model.PageSize,
+                            LengthMenu = Model.AvailablePageSizes,
+                            ColumnCollection = new List<ColumnProperty>
+                            {
+                                new ColumnProperty(nameof(EmailAccountModel.Email))
+                                {
+                                    Title = T("Admin.Configuration.EmailAccounts.Fields.Email").Text
+                                },
+                                new ColumnProperty(nameof(EmailAccountModel.DisplayName))
+                                {
+                                    Title = T("Admin.Configuration.EmailAccounts.Fields.DisplayName").Text,
+                                    Width = "200"
+                                },
+                                new ColumnProperty(nameof(EmailAccountModel.IsDefaultEmailAccount))
+                                {
+                                    Title = T("Admin.Configuration.EmailAccounts.Fields.IsDefaultEmailAccount").Text,
+                                    Width = "200",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderBoolean()
+                                },
+                                new ColumnProperty(nameof(EmailAccountModel.Id))
+                                {
+                                    Title = T("Admin.Configuration.EmailAccounts.Fields.MarkAsDefaultEmail").Text,
+                                    Width = "300",
+                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll + " column-default",
+                            Render = new RenderButtonCustom(SiteGeekButtonClassDefaults.Success, T("Admin.Configuration.EmailAccounts.Fields.MarkAsDefaultEmail").Text)
+                                    {
+                                        Url = Url.Content("~/Admin/EmailAccount/MarkAsDefaultEmail/")
+                                    }
+                                },
+                                new ColumnProperty(nameof(EmailAccountModel.Id))
+                                {
+                                    Title = T("Admin.Common.Edit").Text,
+                                    Width = "100",
+                                    ClassName =  SiteGeekColumnClassDefaults.Button + " column-edit",
+                                    Render = new RenderCustom("renderColumnEdit")
+                                }
+                            }
+                        })
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</section>
+
+<script>
+    function renderColumnEdit(data, type, row, meta) {
+        return '<a href="@Url.Content("~/Admin/EmailAccount/Edit/")' + data + '@(editQueryString)" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</a>';
+    }
+</script>

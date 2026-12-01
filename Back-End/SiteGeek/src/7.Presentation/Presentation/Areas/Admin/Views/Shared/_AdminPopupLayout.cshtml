@@ -1,0 +1,57 @@
+﻿@inject IWorkContext workContext
+@inject LocalizationSettings localizationSettings
+@inject CommonSettings commonSettings
+@inject IEventPublisher eventPublisher
+@inject ISiteGeekFileProvider fileProvider;
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebHostEnvironment
+@using System.Globalization
+@using Framework.UI;
+@using Domain.Entities.Localization
+@using Application.Common
+@using SharedKernel.Defaults
+@using SharedKernel.Extensions.Events
+@using SharedKernel.Settings.Common
+@using SharedKernel.Settings.Localization
+@inject Application.Localization.Interfaces.ILanguageService languageService
+@{
+    //page title
+    string adminPageTitle = !string.IsNullOrWhiteSpace(ViewBag.PageTitle) ? ViewBag.PageTitle + " / " : "";
+    adminPageTitle += T("Admin.PageTitle").Text;
+
+    //event
+    //await eventPublisher.PublishAsync(new PageRenderingEvent(SiteGeekHtml));
+}
+<!DOCTYPE html>
+<html lang="@CultureInfo.CurrentUICulture.TwoLetterISOLanguageName" dir="@Html.GetUIDirection(localizationSettings.IgnoreRtlPropertyForAdminArea)">
+<head>
+    <title>@adminPageTitle</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
+
+    @SiteGeekHtml.GenerateHeadCustom()
+
+    @* CSS & Script resources *@
+    @{ await Html.RenderPartialAsync("_AdminScripts");  }
+</head>
+<body class="hold-transition skin-blue sidebar-collapse layout-fixed">
+<div class="wrapper">
+    <div class="content-wrapper">
+        @await Html.PartialAsync("~/Areas/Admin/Views/Shared/Notifications.cshtml")
+        <div>
+            <sitegeek-antiforgery-token />
+            @RenderBody()
+        </div>
+    </div>
+</div>
+
+<script>
+        $(function() {
+            //enable tooltips
+            $('[data-toggle="tooltip"]').tooltip();
+        });
+    </script>
+
+@SiteGeekHtml.GenerateScripts(ResourceLocation.Footer)
+@SiteGeekHtml.GenerateInlineScripts(ResourceLocation.Footer)    
+</body>
+</html>
