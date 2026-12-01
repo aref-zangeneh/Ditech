@@ -38,7 +38,7 @@ public class SiteGeekProcessorAccessor : IProcessorAccessor
             {
                 DataProviderType.SqlServer => FindGenerator(processors, "SqlServer"),
                 DataProviderType.MySql => FindGenerator(processors, "MySQL"),
-                DataProviderType.PostgreSQL => FindGenerator(processors, "Postgres"),
+                DataProviderType.PostgreSQL => FindGenerator(processors, "PostgreSQL"),
                 _ => throw new ProcessorFactoryNotFoundException(
                     $@"A migration generator for Data provider type {dataSettings.DataProvider} couldn't be found.")
             };

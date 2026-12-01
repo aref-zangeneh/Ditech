@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import RadioCheckbox from '@/../components/common/RadioCheckbox'; // assuming this is your shared component
+import RadioCheckbox from '@/../components/common/RadioCheckBox';
 
 const PaymentMethod = () => {
     const [paymentType, setPaymentType] = useState('online');

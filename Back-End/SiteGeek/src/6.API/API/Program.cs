@@ -1,17 +1,82 @@
-﻿var builder = WebApplication.CreateBuilder(args);
+﻿using API.Data;
+using Autofac.Extensions.DependencyInjection;
+using Framework.Infrastructure.Extensions;
+using SharedKernel.Configuration;
+using SharedKernel.Infrastructure;
+using SharedKernel.Settings;
 
-// Add services to the container.
-builder.Services.AddControllers();
+var builder = WebApplication.CreateBuilder(args);
 
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+builder.Configuration.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
+if (!string.IsNullOrEmpty(builder.Environment?.EnvironmentName))
+{
+    builder.Configuration.AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.json", optional: true, reloadOnChange: true);
+}
+builder.Configuration.AddEnvironmentVariables();
+
+// Load SiteGeek application settings
+builder.Services.ConfigureApplicationSettings(builder);
+
+var appSettings = Singleton<AppSettings>.Instance;
+var useAutofac = appSettings.Get<CommonConfig>().UseAutofac;
+
+if (useAutofac)
+{
+    builder.Host.UseServiceProviderFactory(new AutofacServiceProviderFactory());
+}
+else
+{
+    builder.Host.UseDefaultServiceProvider(options =>
+    {
+        options.ValidateScopes = false;
+        options.ValidateOnBuild = false;
+    });
+}
+
+// Configure CORS for Front-End
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? new[] { "http://localhost:3000", "http://127.0.0.1:3000" };
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("DaitechFrontend", policy =>
+    {
+        policy.WithOrigins(allowedOrigins)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
+
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddOpenApi();
+
+// Register SiteGeek services (Persistence, Application, Infrastructure, Framework)
+builder.Services.ConfigureApplicationServices(builder);
 
 var app = builder.Build();
 
-app.UseHttpsRedirection();
+app.UseCors("DaitechFrontend");
 
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.UseRouting();
 app.UseAuthorization();
-
 app.MapControllers();
 
-app.Run();
+// Initialize SiteGeek database & seed DaiTech catalog
+try
+{
+    await app.StartEngineAsync();
+}
+catch (Exception ex)
+{
+    app.Logger.LogWarning(ex, "SiteGeek StartEngineAsync completed with warnings.");
+}
+
+await DaitechCatalogSeeder.SeedAsync(app.Services);
+
+await app.RunAsync();

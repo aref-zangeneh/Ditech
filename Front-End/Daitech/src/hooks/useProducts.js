@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import axios from "@/lib/axios";
 
 /**
@@ -8,12 +8,13 @@ const fetchProducts = async ({ page = 1, sort = "latest", filters = {} }) => {
     const params = {
         page,
         sort,
-        brand: filters.brand?.join(","),
-        category: filters.category?.join(","),
-        min_price: filters.price?.min,
-        max_price: filters.price?.max,
-        inStock: filters.inStock,
-        hasWarranty: filters.hasWarranty,
+        q: filters.search || undefined,
+        brand: filters.brand?.length ? filters.brand.join(",") : undefined,
+        category: filters.category?.length ? filters.category.join(",") : undefined,
+        min_price: filters.price?.min ?? undefined,
+        max_price: filters.price?.max ?? undefined,
+        inStock: filters.inStock || undefined,
+        hasWarranty: filters.hasWarranty || undefined,
     };
 
     const response = await axios.get("/products", { params });
@@ -27,7 +28,7 @@ export const useProducts = ({ page, sort, filters }) => {
     return useQuery({
         queryKey: ["products", page, sort, filters],
         queryFn: () => fetchProducts({ page, sort, filters }),
-        keepPreviousData: true,
+        placeholderData: keepPreviousData,
         staleTime: 1000 * 60 * 5, // 5 minutes
     });
 };

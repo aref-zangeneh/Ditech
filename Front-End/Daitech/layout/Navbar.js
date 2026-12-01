@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import Link from "next/link";
 import React, { useState } from "react";
 import logo from "../public/images/daitech_logo.png";
 import speaker from "../public/images/speker_product.png";
@@ -36,7 +37,9 @@ const Navbar = () => {
         <nav className="max-w-screen-xl flex flex-wrap gap-[15px] items-center justify-between mx-[277px] mt-5 mb-[15px]">
           <div className="flex items-center justify-between w-full">
             <div className="flex gap-[30px] items-center relative">
-              <Image src={logo} alt="logo" width={200} height={44} />
+              <Link href="/">
+                <Image src={logo} alt="logo" width={200} height={44} />
+              </Link>
               <div className="relative w-[626px]">
                 {!focused && (
                   <OutlinedInput
@@ -166,41 +169,44 @@ const Navbar = () => {
               </div>
             </div>
             <div className="flex gap-4 items-end justify-end w-full">
-              <div
+              <Link
+                href="/cart"
                 className="text-[#292A33] border-[1px] border-solid hover:bg-[#F1F1FB] border-[#E6E7EF] py-[10px] px-[12px] rounded-[10px] cursor-pointer"
-                onClick={() => setCartHover(true)}
+                onMouseEnter={() => setCartHover(true)}
               >
                 <Image src={cart} alt="cart" />
-              </div>
-              <Button
-                variant="outlined"
-                startIcon={<Image src={login} alt="login" className="ml-2" />}
-                sx={{
-                  color: "#292A33",
-                  fontFamily: "Yekan Bakh",
-                  border: "1px solid #E6E7EF",
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                }}
-                onClick={() => setProfileHover(true)}
-              >
-                ورود یا ثبت‌نام
-              </Button>
+              </Link>
+              <Link href="/profile">
+                <Button
+                  variant="outlined"
+                  startIcon={<Image src={login} alt="login" className="ml-2" />}
+                  sx={{
+                    color: "#292A33",
+                    fontFamily: "Yekan Bakh",
+                    border: "1px solid #E6E7EF",
+                    padding: "10px 12px",
+                    borderRadius: "10px",
+                  }}
+                  onMouseEnter={() => setProfileHover(true)}
+                >
+                  ورود یا ثبت‌نام
+                </Button>
+              </Link>
             </div>
           </div>
           <div className="flex justify-between items-center w-full">
             <div className="flex justify-center items-start gap-[30px]">
-              <div
+              <Link
+                href="/store"
                 className="flex items-center gap-[7px] py-[10px] cursor-pointer"
                 onMouseEnter={() => setIsHovered(true)}
-                // onMouseLeave={() => setIsHovered(false)}
               >
                 <Image src={projector} alt="projector" width={24} height={24} />
                 <span className="text-[13px] font-[400] text-[ #292A33] ">
                   دسته‌بندی محصولات
                 </span>
                 <Image src={arrowDown} alt="arrowDown" />
-              </div>
+              </Link>
               <span className="mt-[15px] border-solid border-r-[2px] w-[12px] h-[12px] border-[#E6E7EF] "></span>
               <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
                 <Image src={widget2} alt="widget2" width={24} height={24} />

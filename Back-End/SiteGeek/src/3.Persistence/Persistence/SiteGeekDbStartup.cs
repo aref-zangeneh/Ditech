@@ -51,7 +51,13 @@ public partial class SiteGeekDbStartup : ISiteGeekStartup
                     .ScanIn(mAssemblies).For.Migrations().SetCommandTimeout())
             .Configure<SelectingGeneratorAccessorOptions>(options =>
             {
-                options.GeneratorId = "sqlserver";
+                var dataSettings = DataSettingsManager.LoadSettings();
+                options.GeneratorId = dataSettings?.DataProvider switch
+                {
+                    DataProviderType.PostgreSQL => "PostgreSQL",
+                    DataProviderType.MySql => "mysql5",
+                    _ => "sqlserver"
+                };
             });
 
         var serviceProvider = services.BuildServiceProvider();

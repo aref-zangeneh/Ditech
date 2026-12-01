@@ -20,7 +20,8 @@ public class ProgrammaticInstaller
             return;
 
         // 2. Initialize DB provider
-        var provider = DataProviderManager.GetDataProvider(DataProviderType.SqlServer);
+        var dataConfig = DataSettingsManager.LoadSettings();
+        var provider = DataProviderManager.GetDataProvider(dataConfig?.DataProvider ?? DataProviderType.SqlServer);
         provider.InitializeDatabase();
 
         // 3. Prepare culture & region

@@ -22,7 +22,7 @@ public partial class CarouselBuilder : EntityBuilder<Carousel>
             .WithColumn(nameof(Carousel.DataSourceType)).AsString(200).NotNullable()
             .WithColumn(nameof(Carousel.DataSourceEntityId)).AsInt32().NotNullable()
             .WithColumn(nameof(Carousel.CarouselType)).AsInt32().NotNullable()
-            .WithColumn(nameof(Carousel.JCarouselEntitySettings)).AsCustom("NVARCHAR(MAX)").NotNullable();
+            .WithColumn(nameof(Carousel.JCarouselEntitySettings)).AsString(int.MaxValue).NotNullable();
     }
 
     #endregion

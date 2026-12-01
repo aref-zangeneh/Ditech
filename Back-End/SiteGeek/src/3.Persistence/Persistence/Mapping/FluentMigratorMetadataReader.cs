@@ -121,6 +121,7 @@ public partial class FluentMigratorMetadataReader : IMetadataReader
                 Length = entityField.Size ?? 0,
                 Precision = entityField.Precision ?? 0,
                 IsIdentity = entityField.IsIdentity,
+                SkipOnInsert = entityField.IsIdentity,
                 DataType = DbTypeToDataType(entityField.Type)
             };
         });
@@ -137,9 +138,6 @@ public partial class FluentMigratorMetadataReader : IMetadataReader
         if (attribute is ColumnAttribute column)
         {
             result.Add(column);
-
-            if (column.IsColumn && column.IsIdentity)
-                result.Add(new SequenceNameAttribute($"{entityDescriptor.EntityName}_{column.Name}_seq"));
         }
 
         return result.ToArray();

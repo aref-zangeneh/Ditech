@@ -6,14 +6,18 @@ import AvailabilityToggle from "./AvailabilityToggle";
 import WarrantyToggle from "./WarrantyToggle";
 import SearchInput from "./SearchInput.js";
 import CategoryTagsFilter from "./CategoryTags";
-import {useState} from "react";
 
 const FilterSidebar = ({ filters, onFiltersChange }) => {
-    const [selectedTag, setSelectedTag] = useState('');
+    const selectedTag = filters.category?.length === 1 ? filters.category[0] : '';
 
     return (
         <div className="space-y-4">
-            <SearchInput />
+            <SearchInput
+                value={filters.search || ''}
+                onChange={(e) =>
+                    onFiltersChange({ ...filters, search: e.target.value })
+                }
+            />
 
             <CategoryFilterAccordion
                 selected={filters.category}
@@ -29,7 +33,13 @@ const FilterSidebar = ({ filters, onFiltersChange }) => {
                     onFiltersChange({ ...filters, price: range })
                 }
             />
-            <CategoryTagsFilter selected={selectedTag} onChange={setSelectedTag} />
+
+            <CategoryTagsFilter
+                selected={selectedTag}
+                onChange={(tag) =>
+                    onFiltersChange({ ...filters, category: tag ? [tag] : [] })
+                }
+            />
 
             <AvailabilityToggle
                 value={filters.inStock}

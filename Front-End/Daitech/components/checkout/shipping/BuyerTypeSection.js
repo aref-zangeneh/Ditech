@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react';
-import RadioCheckbox from '../../common/RadioCheckbox';
+import RadioCheckbox from '../../common/RadioCheckBox';
 // import { FaPen } from 'react-icons/fa6';
 
 const BuyerTypeSection = () => {

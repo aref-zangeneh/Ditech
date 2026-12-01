@@ -15,7 +15,7 @@ public static class DatabaseInitializer
     {
         var settings = DataSettingsManager.LoadSettings();
 
-        if (string.IsNullOrEmpty(settings.ConnectionString))
+        if (string.IsNullOrEmpty(settings.ConnectionString) || settings.DataProvider != DataProviderType.SqlServer)
             return;
 
         var builder = new SqlConnectionStringBuilder(settings.ConnectionString)
