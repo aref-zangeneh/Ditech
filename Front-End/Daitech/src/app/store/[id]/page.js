@@ -5,29 +5,52 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProduct } from "@/hooks/useProduct";
 import { useProducts } from "@/hooks/useProducts";
+import {
+  useWishlist,
+  useToggleWishlist,
+  useAddToCart,
+  useProductReviews,
+  useSubmitReview,
+  useVoteReview,
+} from "@/hooks/useStorefront";
 import ProductGrid from "@/../components/store/ProductGrid";
+
+function formatPersianDate(iso) {
+  if (!iso) return "";
+  try {
+    return new Intl.DateTimeFormat("fa-IR", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return "";
+  }
+}
 
 export default function ProductDetailPage() {
   const params = useParams();
   const id = params?.id;
 
   const { data: product, isLoading, isError } = useProduct(id);
+  const { data: wishlistData } = useWishlist();
+  const toggleWishlist = useToggleWishlist();
+  const addToCart = useAddToCart();
+  const { data: reviewsData } = useProductReviews(id);
+  const submitReview = useSubmitReview(id);
+  const voteReview = useVoteReview(id);
+
   const [activeSection, setActiveSection] = useState("description");
-  const [isFavorite, setIsFavorite] = useState(false);
+  const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [addedNotice, setAddedNotice] = useState(false);
+  const [cartFeedback, setCartFeedback] = useState(null);
+  const [wishlistFeedback, setWishlistFeedback] = useState(null);
   const [expandDesc, setExpandDesc] = useState(false);
+
+  const [reviewAuthor, setReviewAuthor] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
-  const [reviews, setReviews] = useState([
-    {
-      id: 1,
-      author: "کاربر دای‌تک",
-      date: "۱۴۰۴/۰۹/۱۰",
-      buyer: true,
-      text: "کیفیت تصویر و شدت روشنایی دستگاه فوق‌العاده است و ارسال دای‌تک بسیار سریع انجام شد.",
-      likes: 12,
-    },
-  ]);
+  const [reviewFeedback, setReviewFeedback] = useState(null);
 
   const { data: relatedData } = useProducts({
     page: 1,
@@ -35,9 +58,11 @@ export default function ProductDetailPage() {
     filters: product?.category ? { category: [product.category] } : {},
   });
 
-  const relatedProducts = (relatedData?.products || [])
-    .filter((p) => String(p.id) !== String(id))
-    .slice(0, 4);
+  const { data: allProductsData } = useProducts({
+    page: 1,
+    sort: "latest",
+    filters: {},
+  });
 
   if (isLoading) {
     return (
@@ -65,58 +90,165 @@ export default function ProductDetailPage() {
   const originalPrice = Number(product.price || 0);
   const hasDiscount = Boolean(product.off && originalPrice > effectivePrice);
 
-  const handleCopyLink = () => {
-    if (typeof window !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  const images =
+    Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : [product.image || "/images/blog1.png"];
+  const activeImage = images[selectedImageIdx] || images[0];
+
+  const isFavorite = (wishlistData?.productIds || []).includes(Number(product.id));
+  const reviews = reviewsData?.reviews || [];
+
+  // Related products: Admin-configured RelatedProductIds first, then same-category fallback
+  const adminRelatedIds = product.relatedProductIds || [];
+  let relatedProducts = [];
+  if (adminRelatedIds.length > 0 && allProductsData?.products) {
+    relatedProducts = allProductsData.products.filter((p) =>
+      adminRelatedIds.includes(p.id)
+    );
+  }
+  if (relatedProducts.length === 0) {
+    relatedProducts = (relatedData?.products || [])
+      .filter((p) => String(p.id) !== String(id))
+      .slice(0, 4);
+  }
+
+  // Hero 4 key spec cards: prefer Admin Highlight specs, fallback to core fields
+  const adminSpecs = product.specifications || [];
+  const highlightedSpecs = adminSpecs.filter((s) => s.highlight);
+  const heroSpecCards = [
+    ...highlightedSpecs.slice(0, 4).map((s, idx) => ({
+      icon: [
+        "/images/icon/hugeicons_colors.svg",
+        "/images/icon/maximize.svg",
+        "/images/icon/lamp.svg",
+        "/images/icon/resize.svg",
+      ][idx % 4],
+      label: s.name,
+      value: s.value,
+    })),
+  ];
+  const defaultHeroCards = [
+    { icon: "/images/icon/hugeicons_colors.svg", label: "برند", value: product.brand || "دای‌تک" },
+    { icon: "/images/icon/maximize.svg", label: "دسته‌بندی", value: product.category || "پروژکتور" },
+    { icon: "/images/icon/lamp.svg", label: "کد محصول", value: product.sku || `DT-${product.id}` },
+    {
+      icon: "/images/icon/resize.svg",
+      label: "موجودی انبار",
+      value: product.isOutOfStock ? "ناموجود" : `${product.stockQuantity} عدد`,
+    },
+  ];
+  for (const card of defaultHeroCards) {
+    if (heroSpecCards.length >= 4) break;
+    if (!heroSpecCards.some((c) => c.label === card.label)) {
+      heroSpecCards.push(card);
     }
-  };
+  }
 
-  const handleAddToCart = () => {
-    setAddedNotice(true);
-    setTimeout(() => setAddedNotice(false), 3000);
-  };
-
-  const handleSubmitReview = (e) => {
-    e.preventDefault();
-    if (!reviewText.trim()) return;
-    setReviews((prev) => [
-      {
-        id: Date.now(),
-        author: "شما",
-        date: "امروز",
-        buyer: false,
-        text: reviewText.trim(),
-        likes: 0,
-      },
-      ...prev,
-    ]);
-    setReviewText("");
-  };
-
-  const scrollToSection = (sectionId) => {
-    setActiveSection(sectionId);
-    const el = document.getElementById(`section-${sectionId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  };
-
+  // Full technical specs table (base fields + all Admin SpecificationAttributes)
   const specRows = [
     { label: "نام محصول", value: product.title },
     { label: "برند سازنده", value: product.brand || "دای‌تک" },
     { label: "دسته‌بندی", value: product.category || "ویدئو پروژکتور" },
     { label: "شناسه کالا (SKU)", value: product.sku || `DT-${product.id}` },
-    {
-      label: "گارانتی",
-      value: product.hasWarranty ? "گارانتی خدمات ۲۴ ماهه دای‌تک" : "گارانتی اصالت و سلامت فیزیکی",
-    },
+    { label: "گارانتی", value: product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک" },
     {
       label: "وضعیت موجودی",
       value: product.isOutOfStock ? "ناموجود" : `موجود (${product.stockQuantity} عدد در انبار)`,
     },
+    ...adminSpecs.map((s) => ({ label: s.name, value: s.value })),
   ];
+
+  const handleCopyLink = () => {
+    if (typeof window === "undefined") return;
+    const url = window.location.href;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    } else {
+      const input = document.createElement("textarea");
+      input.value = url;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleToggleWishlist = async () => {
+    if (product.disableWishlistButton) return;
+    try {
+      const res = await toggleWishlist.mutateAsync(product.id);
+      setWishlistFeedback(
+        res.isFavorite
+          ? { ok: true, msg: "به لیست علاقه‌مندی‌ها اضافه شد" }
+          : { ok: true, msg: "از لیست علاقه‌مندی‌ها حذف شد" }
+      );
+      setTimeout(() => setWishlistFeedback(null), 2500);
+    } catch (err) {
+      setWishlistFeedback({
+        ok: false,
+        msg: err?.response?.data?.message || "خطا در ثبت علاقه‌مندی",
+      });
+      setTimeout(() => setWishlistFeedback(null), 3000);
+    }
+  };
+
+  const handleAddToCart = async () => {
+    if (product.isOutOfStock || product.disableBuyButton || product.callForPrice) return;
+    try {
+      await addToCart.mutateAsync({ productId: product.id, quantity: 1 });
+      setCartFeedback({ ok: true, msg: "به سبد خرید اضافه شد" });
+      setTimeout(() => setCartFeedback(null), 3500);
+    } catch (err) {
+      setCartFeedback({
+        ok: false,
+        msg: err?.response?.data?.message || "خطا در افزودن به سبد خرید",
+      });
+      setTimeout(() => setCartFeedback(null), 3500);
+    }
+  };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    if (!reviewText.trim()) return;
+    try {
+      await submitReview.mutateAsync({
+        author: reviewAuthor.trim() || "کاربر دای‌تک",
+        text: reviewText.trim(),
+        rating: reviewRating,
+      });
+      setReviewText("");
+      setReviewAuthor("");
+      setReviewRating(5);
+      setReviewFeedback({ ok: true, msg: "دیدگاه شما با موفقیت ثبت شد" });
+      setTimeout(() => setReviewFeedback(null), 3000);
+    } catch (err) {
+      setReviewFeedback({
+        ok: false,
+        msg: err?.response?.data?.message || "خطا در ثبت دیدگاه",
+      });
+      setTimeout(() => setReviewFeedback(null), 3500);
+    }
+  };
+
+  const scrollToSection = (sectionId) => {
+    setActiveSection(sectionId);
+    const el = document.getElementById(`section-${sectionId}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const buyDisabled = product.isOutOfStock || product.disableBuyButton || product.callForPrice;
+  const buyButtonLabel = product.callForPrice
+    ? "تماس برای قیمت: ۰۲۱-۹۱۳۱۴۰۱۴"
+    : product.disableBuyButton
+    ? "فروش غیرفعال"
+    : product.isOutOfStock
+    ? "ناموجود"
+    : addToCart.isPending
+    ? "در حال افزودن..."
+    : "افزودن به سبد خرید";
 
   return (
     <div className="w-full yekanImp pb-14">
@@ -125,9 +257,8 @@ export default function ProductDetailPage() {
         <div className="hidden lg:block absolute inset-x-0 bottom-0 h-[255px] bg-[#F1F1FB]/70 -z-10" />
 
         <div className="max-w-[1340px] mx-auto px-4 space-y-5">
-          {/* Top Bar: Breadcrumb (Right) + Wishlist & Share (Left) */}
+          {/* Top Bar: Breadcrumb + Wishlist & Copy Link */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Breadcrumb Pill */}
             <nav className="bg-white border border-[#E6E7EF] rounded-[10px] px-3 py-2.5 flex flex-wrap items-center gap-2 text-[13px]">
               <Link href="/" className="text-[#292A33] hover:text-[#F57313]">
                 صفحه اصلی
@@ -151,20 +282,28 @@ export default function ProductDetailPage() {
               <span className="text-[#6F7285]">{product.title}</span>
             </nav>
 
-            {/* Wishlist & Copy Link Buttons */}
             <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsFavorite((v) => !v)}
-                className={`bg-white border rounded-[10px] px-3 py-2.5 flex items-center gap-2 text-[13px] cursor-pointer transition-colors ${
-                  isFavorite
-                    ? "border-[#F57313] text-[#F57313] bg-[#FFF3EB]"
-                    : "border-[#E6E7EF] text-[#292A33] hover:border-[#F57313]"
-                }`}
-              >
-                <img src="/images/icon/favorite.svg" alt="favorite" className="w-5 h-5" />
-                <span>{isFavorite ? "در علاقه‌مندی‌ها" : "اضافه به موردعلاقه"}</span>
-              </button>
+              {!product.disableWishlistButton && (
+                <button
+                  type="button"
+                  disabled={toggleWishlist.isPending}
+                  onClick={handleToggleWishlist}
+                  className={`border rounded-[10px] px-3 py-2.5 flex items-center gap-2 text-[13px] cursor-pointer transition-colors ${
+                    isFavorite
+                      ? "border-[#F57313] text-[#F57313] bg-[#FFF3EB] font-[500]"
+                      : "bg-white border-[#E6E7EF] text-[#292A33] hover:border-[#F57313]"
+                  }`}
+                >
+                  <img src="/images/icon/favorite.svg" alt="favorite" className="w-5 h-5" />
+                  <span>
+                    {toggleWishlist.isPending
+                      ? "در حال ذخیره..."
+                      : isFavorite
+                      ? "در علاقه‌مندی‌ها ✓"
+                      : "اضافه به موردعلاقه"}
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -173,15 +312,30 @@ export default function ProductDetailPage() {
                 className="bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-[10px] h-[44px] px-3 flex items-center justify-center gap-1.5 text-[12px] text-[#292A33] cursor-pointer"
               >
                 <span>🔗</span>
-                {copied && <span className="text-[#F57313]">کپی شد</span>}
+                {copied && <span className="text-[#F57313]">کپی شد!</span>}
               </button>
             </div>
           </div>
 
-          {/* 3-Column Hero Card (matches Figma Frame 485) */}
+          {wishlistFeedback && (
+            <div
+              className={`text-xs rounded-[10px] px-4 py-2 border ${
+                wishlistFeedback.ok
+                  ? "bg-green-50 border-green-200 text-green-700"
+                  : "bg-red-50 border-red-200 text-red-600"
+              }`}
+            >
+              {wishlistFeedback.msg} —{" "}
+              <Link href="/profile" className="underline font-semibold">
+                مشاهده علاقه‌مندی‌ها
+              </Link>
+            </div>
+          )}
+
+          {/* 3-Column Hero Card */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Right Column: Product Image Gallery Card */}
-            <div className="lg:col-span-3 bg-white border border-[#E6E7EF] rounded-[20px] p-5 relative flex flex-col items-center justify-center min-h-[380px]">
+            {/* Right Column: Gallery Card */}
+            <div className="lg:col-span-3 bg-white border border-[#E6E7EF] rounded-[20px] p-5 relative flex flex-col items-center justify-between min-h-[380px] gap-4">
               {product.offPercent && (
                 <div className="absolute top-5 right-5 bg-[#F57313] text-white rounded-[10px] w-[48px] h-[48px] flex flex-col items-center justify-center faNumImp">
                   <span className="text-[14px] font-bold leading-none">{product.offPercent}%</span>
@@ -193,19 +347,38 @@ export default function ProductDetailPage() {
                   {product.badge}
                 </div>
               )}
-              <img
-                src={product.image || "/images/blog1.png"}
-                alt={product.title}
-                className="max-h-[260px] w-auto object-contain mx-auto"
-              />
+              <div className="flex-1 flex items-center justify-center w-full pt-6">
+                <img
+                  src={activeImage}
+                  alt={product.title}
+                  className="max-h-[250px] w-auto object-contain mx-auto"
+                />
+              </div>
+
+              {images.length > 1 && (
+                <div className="flex items-center justify-center gap-2 flex-wrap pt-2 border-t border-[#E6E7EF] w-full">
+                  {images.map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedImageIdx(idx)}
+                      className={`w-12 h-12 rounded-lg border p-1 cursor-pointer bg-[#F9F9FD] ${
+                        selectedImageIdx === idx
+                          ? "border-[#F57313]"
+                          : "border-[#E6E7EF] hover:border-[#F57313]/50"
+                      }`}
+                    >
+                      <img src={imgUrl} alt="" className="w-full h-full object-contain" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Center Column: Product Info & Key Features (matches Figma Surface 664px) */}
+            {/* Center Column: Product Info & Key Features */}
             <div className="lg:col-span-6 bg-white border border-[#E6E7EF] rounded-[20px] p-[28px] flex flex-col justify-between gap-6">
-              {/* Top: Category/Brand Pills + Title + Satisfaction */}
               <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
                 <div className="space-y-3 flex-1">
-                  {/* Pills */}
                   <div className="flex flex-wrap items-center gap-2">
                     {product.brand && (
                       <span className="bg-[#F1F1FB] text-[#292A33] rounded-[8px] px-3 py-1 text-[12px] font-medium">
@@ -222,22 +395,20 @@ export default function ProductDetailPage() {
                     )}
                   </div>
 
-                  {/* Title */}
                   <h1 className="text-[20px] lg:text-[22px] font-[600] text-[#292A33] leading-snug">
                     {product.title}
                   </h1>
 
-                  {/* Satisfaction & Reviews link */}
                   <div className="flex flex-wrap items-center gap-3 text-[12px] text-[#6F7285] pt-1">
                     <span className="inline-flex items-center gap-1.5 bg-[#F1F1FB] rounded-[8px] px-2.5 py-1 text-[#292A33] faNum">
-                      <span>👍</span>
+                      <span>★</span>
                       <span>امتیاز {product.point || 4.5} از ۵</span>
                     </span>
                     <span className="text-[#E6E7EF]">|</span>
                     <button
                       type="button"
                       onClick={() => scrollToSection("reviews")}
-                      className="text-[#F57313] hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-[#F57313] hover:underline flex items-center gap-1 cursor-pointer faNum"
                     >
                       <span>دیدگاه‌های کاربران ({reviews.length})</span>
                       <img src="/images/icon/arrow-left-orange.svg" alt="" className="w-2 h-2" />
@@ -245,7 +416,6 @@ export default function ProductDetailPage() {
                   </div>
                 </div>
 
-                {/* Gift Badge Box (from Figma Frame 534) */}
                 {product.hasWarranty && (
                   <div className="bg-[#F9F9FD] border border-[#E6E7EF] rounded-[12px] p-2 w-[92px] shrink-0 text-center space-y-1.5">
                     <div className="bg-[#FFF3EB] text-[#F57313] rounded-[8px] py-1.5 px-1 flex flex-col items-center gap-1">
@@ -259,37 +429,23 @@ export default function ProductDetailPage() {
 
               <div className="border-t border-[#E6E7EF]" />
 
-              {/* 4 Key Spec Mini-Cards (matches Figma 4-column icon row) */}
+              {/* 4 Key Spec Mini-Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 flex flex-col items-center text-center gap-1.5">
-                  <img src="/images/icon/hugeicons_colors.svg" alt="" className="w-5 h-5" />
-                  <span className="text-[11px] text-[#6F7285]">برند</span>
-                  <span className="text-[12px] font-[600] text-[#292A33]">{product.brand || "دای‌تک"}</span>
-                </div>
-                <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 flex flex-col items-center text-center gap-1.5">
-                  <img src="/images/icon/maximize.svg" alt="" className="w-5 h-5" />
-                  <span className="text-[11px] text-[#6F7285]">دسته‌بندی</span>
-                  <span className="text-[12px] font-[600] text-[#292A33] truncate max-w-full">
-                    {product.category || "پروژکتور"}
-                  </span>
-                </div>
-                <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 flex flex-col items-center text-center gap-1.5">
-                  <img src="/images/icon/lamp.svg" alt="" className="w-5 h-5" />
-                  <span className="text-[11px] text-[#6F7285]">کد محصول</span>
-                  <span className="text-[12px] font-[600] text-[#292A33] faNum truncate max-w-full">
-                    {product.sku || `DT-${product.id}`}
-                  </span>
-                </div>
-                <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 flex flex-col items-center text-center gap-1.5">
-                  <img src="/images/icon/resize.svg" alt="" className="w-5 h-5" />
-                  <span className="text-[11px] text-[#6F7285]">موجودی انبار</span>
-                  <span className="text-[12px] font-[600] text-[#292A33] faNum">
-                    {product.isOutOfStock ? "ناموجود" : `${product.stockQuantity} عدد`}
-                  </span>
-                </div>
+                {heroSpecCards.map((card, i) => (
+                  <div
+                    key={i}
+                    className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 flex flex-col items-center text-center gap-1.5"
+                  >
+                    <img src={card.icon} alt="" className="w-5 h-5" />
+                    <span className="text-[11px] text-[#6F7285]">{card.label}</span>
+                    <span className="text-[12px] font-[600] text-[#292A33] faNum truncate max-w-full">
+                      {card.value}
+                    </span>
+                  </div>
+                ))}
               </div>
 
-              {/* 4 Orange-check Highlights (matches Figma 2x2 bullet row) */}
+              {/* 4 Orange-dot Highlights */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[12px] text-[#292A33]">
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-[#F57313] shrink-0" />
@@ -310,18 +466,15 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            {/* Left Column: Buy Box Card (matches Figma 318px card 553:951) */}
+            {/* Left Column: Buy Box Card */}
             <div className="lg:col-span-3 bg-white border border-[#E6E7EF] rounded-[20px] p-[25px] flex flex-col justify-between gap-4">
-              {/* Warranty & Stock rows */}
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <div className="bg-[#FFF3EB] p-2 rounded-full shrink-0">
                     <img src="/images/icon/guaranty-orange.svg" alt="" className="w-5 h-5" />
                   </div>
                   <span className="text-[13px] text-[#292A33]">
-                    {product.hasWarranty
-                      ? "گارانتی خدمات ۲۴ ماهه دای‌تک"
-                      : "تضمین سلامت فیزیکی کالا"}
+                    {product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک"}
                   </span>
                 </div>
 
@@ -332,34 +485,41 @@ export default function ProductDetailPage() {
                     <img src="/images/icon/warehouse.svg" alt="" className="w-5 h-5" />
                   </div>
                   <span
-                    className={`text-[13px] ${
+                    className={`text-[13px] faNum ${
                       product.isOutOfStock ? "text-red-500 font-medium" : "text-[#292A33]"
                     }`}
                   >
-                    {product.isOutOfStock ? "ناموجود در انبار" : "موجود در انبار فروشگاه"}
+                    {product.isOutOfStock
+                      ? "ناموجود در انبار"
+                      : `موجود در انبار فروشگاه (${product.stockQuantity} عدد)`}
                   </span>
                 </div>
               </div>
 
-              {/* Price + CTA + Guarantee + Points */}
               <div className="space-y-4 pt-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  {hasDiscount && (
-                    <span className="text-[13px] text-[#6F7285] line-through faNum">
-                      {originalPrice.toLocaleString()}
-                    </span>
-                  )}
-                  <div className="flex items-baseline gap-1 text-[#F57313] mr-auto">
-                    <span className="text-[22px] font-[700] faNum">
-                      {effectivePrice.toLocaleString()}
-                    </span>
-                    <span className="text-[13px]">تومان</span>
+                {product.callForPrice ? (
+                  <div className="text-center text-[15px] font-[600] text-[#F57313] py-1">
+                    تماس برای استعلام قیمت
                   </div>
-                </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    {hasDiscount && (
+                      <span className="text-[13px] text-[#6F7285] line-through faNum">
+                        {originalPrice.toLocaleString()}
+                      </span>
+                    )}
+                    <div className="flex items-baseline gap-1 text-[#F57313] mr-auto">
+                      <span className="text-[22px] font-[700] faNum">
+                        {effectivePrice.toLocaleString()}
+                      </span>
+                      <span className="text-[13px]">تومان</span>
+                    </div>
+                  </div>
+                )}
 
                 <button
                   type="button"
-                  disabled={product.isOutOfStock}
+                  disabled={buyDisabled || addToCart.isPending}
                   onClick={handleAddToCart}
                   className="w-full h-[50px] bg-[#F57313] hover:bg-[#e2650c] disabled:bg-gray-300 text-white rounded-[10px] flex items-center justify-center gap-2 text-[13px] font-[600] cursor-pointer transition-colors"
                 >
@@ -368,15 +528,27 @@ export default function ProductDetailPage() {
                     alt=""
                     className="w-5 h-5 brightness-0 invert"
                   />
-                  <span>{product.isOutOfStock ? "ناموجود" : "افزودن به سبد خرید"}</span>
+                  <span>{buyButtonLabel}</span>
                 </button>
 
-                {addedNotice && (
-                  <div className="text-center text-[12px] text-green-700 bg-green-50 border border-green-200 rounded-[10px] py-2 px-2">
-                    به سبد خرید اضافه شد —{" "}
-                    <Link href="/cart" className="underline font-bold">
-                      مشاهده سبد
-                    </Link>
+                {cartFeedback && (
+                  <div
+                    className={`text-center text-[12px] rounded-[10px] py-2 px-2 border ${
+                      cartFeedback.ok
+                        ? "text-green-700 bg-green-50 border-green-200"
+                        : "text-red-600 bg-red-50 border-red-200"
+                    }`}
+                  >
+                    {cartFeedback.msg}
+                    {cartFeedback.ok && (
+                      <>
+                        {" "}
+                        —{" "}
+                        <Link href="/cart" className="underline font-bold">
+                          مشاهده سبد خرید
+                        </Link>
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -399,23 +571,22 @@ export default function ProductDetailPage() {
         </div>
       </div>
 
-      {/* Main Content + Sticky Sidebar (matches Figma Frame 525) */}
+      {/* Main Content + Sticky Sidebar */}
       <div className="max-w-[1340px] mx-auto px-4 mt-8">
         <div className="flex flex-col lg:flex-row gap-6 items-start">
-          {/* Right Sticky Sidebar (Anchor Tabs + Mini Buy Card) */}
+          {/* Right Sticky Sidebar */}
           <aside className="w-full lg:w-[290px] lg:sticky lg:top-6 space-y-4 shrink-0">
-            {/* Navigation Card */}
             <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-4 space-y-2">
               {[
                 { key: "description", label: "توضیحات" },
                 { key: "specs", label: "مشخصات فنی" },
-                { key: "reviews", label: "دیدگاه‌ها" },
+                { key: "reviews", label: `دیدگاه‌ها (${reviews.length})` },
               ].map((tab) => (
                 <button
                   key={tab.key}
                   type="button"
                   onClick={() => scrollToSection(tab.key)}
-                  className={`w-full text-right px-4 py-3 rounded-[10px] text-[13px] cursor-pointer transition-colors ${
+                  className={`w-full text-right px-4 py-3 rounded-[10px] text-[13px] cursor-pointer transition-colors faNum ${
                     activeSection === tab.key
                       ? "bg-[#FFF3EB] text-[#F57313] font-[600]"
                       : "text-[#6F7285] hover:bg-[#F9F9FD] hover:text-[#292A33]"
@@ -426,11 +597,10 @@ export default function ProductDetailPage() {
               ))}
             </div>
 
-            {/* Sticky Mini Buy Box */}
             <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-4 space-y-4">
               <div className="flex items-center gap-3">
                 <img
-                  src={product.image || "/images/blog1.png"}
+                  src={activeImage}
                   alt={product.title}
                   className="w-16 h-16 object-contain rounded-lg bg-[#F9F9FD] p-1 shrink-0"
                 />
@@ -439,7 +609,9 @@ export default function ProductDetailPage() {
                     {product.title}
                   </p>
                   <p className="text-[13px] font-[700] text-[#F57313] faNum">
-                    {effectivePrice.toLocaleString()} تومان
+                    {product.callForPrice
+                      ? "تماس برای قیمت"
+                      : `${effectivePrice.toLocaleString()} تومان`}
                   </p>
                 </div>
               </div>
@@ -447,7 +619,7 @@ export default function ProductDetailPage() {
               <div className="border-t border-[#E6E7EF] pt-3 space-y-2 text-[12px] text-[#6F7285]">
                 <div className="flex items-center gap-2">
                   <img src="/images/icon/guaranty-orange.svg" alt="" className="w-4 h-4" />
-                  <span>گارانتی خدمات ۲۴ ماهه دای‌تک</span>
+                  <span>{product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک"}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <img src="/images/icon/warehouse.svg" alt="" className="w-4 h-4" />
@@ -457,11 +629,11 @@ export default function ProductDetailPage() {
 
               <button
                 type="button"
-                disabled={product.isOutOfStock}
+                disabled={buyDisabled || addToCart.isPending}
                 onClick={handleAddToCart}
                 className="w-full h-[44px] bg-[#F57313] hover:bg-[#e2650c] disabled:bg-gray-300 text-white rounded-[10px] text-[13px] font-[600] cursor-pointer"
               >
-                {product.isOutOfStock ? "ناموجود" : "افزودن به سبد"}
+                {buyButtonLabel}
               </button>
             </div>
           </aside>
@@ -476,10 +648,14 @@ export default function ProductDetailPage() {
               <h2 className="text-[17px] font-[600] text-[#292A33]">{product.title}</h2>
               <div className="flex flex-col md:flex-row gap-6 items-start">
                 <div className="flex-1 space-y-3 text-[13px] leading-8 text-[#6F7285]">
-                  <p className={expandDesc ? "" : "line-clamp-4"}>
-                    {product.description ||
-                      `${product.title} یکی از باکیفیت‌ترین گزینه‌های موجود در دسته ${product.category || "ویدئو پروژکتور"} است که با تضمین اصالت و گارانتی تخصصی توسط فروشگاه دای‌تک عرضه می‌شود. برای دریافت مشاوره خرید و بررسی سازگاری دستگاه با فضای مورد نظر خود می‌توانید با کارشناسان دای‌تک تماس بگیرید.`}
-                  </p>
+                  <div
+                    className={expandDesc ? "" : "line-clamp-4"}
+                    dangerouslySetInnerHTML={{
+                      __html:
+                        product.description ||
+                        `${product.title} یکی از باکیفیت‌ترین گزینه‌های موجود در دسته ${product.category || "ویدئو پروژکتور"} است که با تضمین اصالت و گارانتی تخصصی توسط فروشگاه دای‌تک عرضه می‌شود.`,
+                    }}
+                  />
                   <button
                     type="button"
                     onClick={() => setExpandDesc((v) => !v)}
@@ -489,7 +665,7 @@ export default function ProductDetailPage() {
                   </button>
                 </div>
                 <img
-                  src={product.image || "/images/blog1.png"}
+                  src={activeImage}
                   alt={product.title}
                   className="w-36 h-36 object-contain rounded-xl bg-[#F9F9FD] p-2 shrink-0 mx-auto md:mx-0"
                 />
@@ -519,7 +695,7 @@ export default function ProductDetailPage() {
               </div>
             </section>
 
-            {/* 3. Reviews Section */}
+            {/* 3. Reviews Section (Connected to PostgreSQL & Admin Product Reviews) */}
             <section
               id="section-reviews"
               className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 scroll-mt-6"
@@ -536,58 +712,128 @@ export default function ProductDetailPage() {
                     </h2>
                   </div>
 
-                  <div className="space-y-4">
-                    {reviews.map((rev) => (
-                      <div
-                        key={rev.id}
-                        className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[14px] p-4 space-y-2"
-                      >
-                        <div className="flex items-center justify-between text-[12px]">
-                          <div className="flex items-center gap-2">
-                            <span className="font-[600] text-[#292A33]">{rev.author}</span>
-                            <span className="text-[#6F7285] faNum">• {rev.date}</span>
-                          </div>
-                          {rev.buyer && (
-                            <span className="bg-green-100 text-green-700 text-[11px] px-2 py-0.5 rounded-md">
-                              خریدار
+                  {reviews.length === 0 ? (
+                    <div className="text-center py-10 text-[13px] text-[#6F7285]">
+                      هنوز دیدگاهی برای این محصول ثبت نشده است. اولین نفر باشید!
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {reviews.map((rev) => (
+                        <div
+                          key={rev.id}
+                          className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[14px] p-4 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between text-[12px]">
+                            <div className="flex items-center gap-2">
+                              <span className="font-[600] text-[#292A33]">{rev.author}</span>
+                              <span className="text-[#6F7285] faNum">
+                                • {formatPersianDate(rev.createdOnUtc)}
+                              </span>
+                            </div>
+                            <span className="text-[#F57313] text-xs faNum">
+                              {"★".repeat(Math.max(1, Math.min(5, rev.rating || 5)))}
                             </span>
+                          </div>
+                          <p className="text-[13px] text-[#292A33] leading-7">{rev.text}</p>
+
+                          {rev.replyText && (
+                            <div className="bg-[#FFF3EB] border border-[#F57313]/20 rounded-[10px] p-3 text-[12px] text-[#292A33]">
+                              <span className="font-[600] text-[#F57313]">پاسخ پشتیبانی دای‌تک: </span>
+                              {rev.replyText}
+                            </div>
                           )}
+
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                voteReview.mutate({ reviewId: rev.id, isHelpful: true })
+                              }
+                              className="text-[11px] bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-lg px-2.5 py-1 text-[#6F7285] hover:text-[#F57313] cursor-pointer faNum"
+                            >
+                              👍 مفید بود ({rev.helpfulYesTotal || 0})
+                            </button>
+                          </div>
                         </div>
-                        <p className="text-[13px] text-[#292A33] leading-7">{rev.text}</p>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Review Form */}
-                <form
-                  onSubmit={handleSubmitReview}
-                  className="md:col-span-4 space-y-3 bg-[#F9F9FD] border border-[#E6E7EF] rounded-[16px] p-4 h-fit"
-                >
+                <div className="md:col-span-4 space-y-3 bg-[#F9F9FD] border border-[#E6E7EF] rounded-[16px] p-4 h-fit">
                   <h3 className="text-[14px] font-[600] text-[#292A33]">
                     دیدگاهتان را اینجا بنویسید
                   </h3>
-                  <textarea
-                    rows={4}
-                    value={reviewText}
-                    onChange={(e) => setReviewText(e.target.value)}
-                    placeholder="دیدگاه شما درباره این محصول..."
-                    className="w-full rounded-[10px] border border-[#E6E7EF] bg-white p-3 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
-                  />
-                  <button
-                    type="submit"
-                    className="w-full h-[44px] bg-[#F57313] hover:bg-[#e2650c] text-white rounded-[10px] text-[13px] font-[600] cursor-pointer"
-                  >
-                    ارسال دیدگاه
-                  </button>
-                </form>
+                  {product.allowCustomerReviews === false ? (
+                    <p className="text-[12px] text-[#6F7285] leading-6">
+                      ثبت دیدگاه برای این محصول توسط مدیریت غیرفعال شده است.
+                    </p>
+                  ) : (
+                    <form onSubmit={handleSubmitReview} className="space-y-3">
+                      <input
+                        type="text"
+                        value={reviewAuthor}
+                        onChange={(e) => setReviewAuthor(e.target.value)}
+                        placeholder="نام شما (اختیاری)"
+                        className="w-full rounded-[10px] border border-[#E6E7EF] bg-white px-3 py-2 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
+                      />
+
+                      <div className="flex items-center justify-between text-[12px] text-[#6F7285]">
+                        <span>امتیاز شما:</span>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setReviewRating(star)}
+                              className={`text-lg cursor-pointer ${
+                                star <= reviewRating ? "text-[#F57313]" : "text-gray-300"
+                              }`}
+                            >
+                              ★
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <textarea
+                        rows={4}
+                        value={reviewText}
+                        onChange={(e) => setReviewText(e.target.value)}
+                        placeholder="دیدگاه شما درباره این محصول..."
+                        className="w-full rounded-[10px] border border-[#E6E7EF] bg-white p-3 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
+                      />
+
+                      <button
+                        type="submit"
+                        disabled={submitReview.isPending || !reviewText.trim()}
+                        className="w-full h-[44px] bg-[#F57313] hover:bg-[#e2650c] disabled:bg-gray-300 text-white rounded-[10px] text-[13px] font-[600] cursor-pointer"
+                      >
+                        {submitReview.isPending ? "در حال ارسال..." : "ارسال دیدگاه"}
+                      </button>
+
+                      {reviewFeedback && (
+                        <div
+                          className={`text-[12px] text-center rounded-lg py-1.5 px-2 ${
+                            reviewFeedback.ok
+                              ? "bg-green-50 text-green-700"
+                              : "bg-red-50 text-red-600"
+                          }`}
+                        >
+                          {reviewFeedback.msg}
+                        </div>
+                      )}
+                    </form>
+                  )}
+                </div>
               </div>
             </section>
           </div>
         </div>
       </div>
 
-      {/* Related Products Section (matches Figma Frame 123) */}
+      {/* Related Products Section */}
       {relatedProducts.length > 0 && (
         <section className="max-w-[1340px] mx-auto px-4 mt-12 space-y-5">
           <div className="flex items-center gap-2">

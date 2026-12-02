@@ -239,6 +239,7 @@ public static class DaitechCatalogSeeder
                     ApprovedTotalReviews = item.Reviews,
                     ShowOnHomepage = true,
                     Published = true,
+                    AllowCustomerReviews = true,
                     MarkAsNew = order <= 4,
                     OrderMinimumQuantity = 1,
                     OrderMaximumQuantity = 100,

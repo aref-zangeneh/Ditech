@@ -1,7 +1,8 @@
-using API.Data;
 using Domain.Entities.Catalog;
+using Domain.Entities.Guaranties;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json;
 
 namespace API.Controllers;
 
@@ -14,19 +15,37 @@ public class ProductsController : ControllerBase
     private readonly IRepository<Manufacturer> _manufacturerRepository;
     private readonly IRepository<ProductCategory> _productCategoryRepository;
     private readonly IRepository<ProductManufacturer> _productManufacturerRepository;
+    private readonly IRepository<ProductPicture> _productPictureRepository;
+    private readonly IRepository<ProductSpecificationAttribute> _productSpecRepository;
+    private readonly IRepository<SpecificationAttributeOption> _specOptionRepository;
+    private readonly IRepository<SpecificationAttribute> _specAttributeRepository;
+    private readonly IRepository<RelatedProduct> _relatedProductRepository;
+    private readonly IRepository<Guaranty> _guarantyRepository;
 
     public ProductsController(
         IRepository<Product> productRepository,
         IRepository<Category> categoryRepository,
         IRepository<Manufacturer> manufacturerRepository,
         IRepository<ProductCategory> productCategoryRepository,
-        IRepository<ProductManufacturer> productManufacturerRepository)
+        IRepository<ProductManufacturer> productManufacturerRepository,
+        IRepository<ProductPicture> productPictureRepository,
+        IRepository<ProductSpecificationAttribute> productSpecRepository,
+        IRepository<SpecificationAttributeOption> specOptionRepository,
+        IRepository<SpecificationAttribute> specAttributeRepository,
+        IRepository<RelatedProduct> relatedProductRepository,
+        IRepository<Guaranty> guarantyRepository)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
         _manufacturerRepository = manufacturerRepository;
         _productCategoryRepository = productCategoryRepository;
         _productManufacturerRepository = productManufacturerRepository;
+        _productPictureRepository = productPictureRepository;
+        _productSpecRepository = productSpecRepository;
+        _specOptionRepository = specOptionRepository;
+        _specAttributeRepository = specAttributeRepository;
+        _relatedProductRepository = relatedProductRepository;
+        _guarantyRepository = guarantyRepository;
     }
 
     [HttpGet]
@@ -77,6 +96,12 @@ public class ProductsController : ControllerBase
                       .Where(n => !string.IsNullOrEmpty(n))
                       .ToList());
 
+        var prodPictures = (await _productPictureRepository.GetAllAsync(q => q))
+            .GroupBy(pp => pp.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
+
         var categoryFilter = ParseCsv(category);
         var brandFilter = ParseCsv(brand);
 
@@ -102,7 +127,7 @@ public class ProductsController : ControllerBase
             }
         }
 
-        IEnumerable<ProductDto> filtered = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands));
+        IEnumerable<ProductDto> filtered = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures));
 
         if (!string.IsNullOrWhiteSpace(q))
         {
@@ -189,7 +214,74 @@ public class ProductsController : ControllerBase
                       .Where(n => !string.IsNullOrEmpty(n))
                       .ToList());
 
-        return Ok(MapToDto(product, prodCats, prodBrands));
+        var prodPictures = (await _productPictureRepository.GetAllAsync(q => q.Where(pp => pp.ProductId == id)))
+            .GroupBy(pp => pp.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
+
+        var dto = MapToDto(product, prodCats, prodBrands, prodPictures);
+
+        // Load Guaranty title if assigned in Admin
+        if (product.GuarantyId.HasValue && product.GuarantyId.Value > 0)
+        {
+            var guaranty = await _guarantyRepository.GetByIdAsync(product.GuarantyId.Value);
+            if (guaranty != null && !guaranty.IsDeleted && !string.IsNullOrWhiteSpace(guaranty.Name))
+                dto.WarrantyTitle = guaranty.Name;
+        }
+
+        // Load Specification Attributes configured in Admin
+        var productSpecs = (await _productSpecRepository.GetAllAsync(
+            q => q.Where(s => s.ProductId == id && s.ShowOnProductPage).OrderBy(s => s.DisplayOrder)))
+            .ToList();
+
+        if (productSpecs.Count > 0)
+        {
+            var optionIds = productSpecs.Select(s => s.SpecificationAttributeOptionId).Distinct().ToList();
+            var options = (await _specOptionRepository.GetAllAsync(
+                q => q.Where(o => optionIds.Contains(o.Id)))).ToDictionary(o => o.Id);
+
+            var attrIds = options.Values.Select(o => o.SpecificationAttributeId).Distinct().ToList();
+            var attrs = attrIds.Count > 0
+                ? (await _specAttributeRepository.GetAllAsync(
+                    q => q.Where(a => attrIds.Contains(a.Id)))).ToDictionary(a => a.Id)
+                : new Dictionary<int, SpecificationAttribute>();
+
+            foreach (var spec in productSpecs)
+            {
+                string name = string.Empty;
+                string value = spec.CustomValue ?? string.Empty;
+
+                if (options.TryGetValue(spec.SpecificationAttributeOptionId, out var opt))
+                {
+                    if (string.IsNullOrWhiteSpace(value))
+                        value = opt.Name;
+                    if (attrs.TryGetValue(opt.SpecificationAttributeId, out var attr))
+                        name = attr.Name;
+                }
+
+                if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(value))
+                {
+                    dto.Specifications.Add(new ProductSpecDto
+                    {
+                        Name = name,
+                        Value = value,
+                        Highlight = spec.Highlight
+                    });
+                }
+            }
+        }
+
+        // Load Related Products configured in Admin
+        var relatedMappings = (await _relatedProductRepository.GetAllAsync(
+            q => q.Where(rp => rp.ProductId1 == id).OrderBy(rp => rp.DisplayOrder)))
+            .Select(rp => rp.ProductId2)
+            .Distinct()
+            .ToList();
+
+        dto.RelatedProductIds = relatedMappings;
+
+        return Ok(dto);
     }
 
     [HttpGet("categories")]
@@ -236,7 +328,6 @@ public class ProductsController : ControllerBase
 
         var tree = BuildTree(0);
 
-        // Include any orphan categories whose parent is unpublished/missing as top-level
         var categoryIdSet = categories.Select(c => c.Id).ToHashSet();
         var orphans = categories
             .Where(c => c.ParentCategoryId != 0 && !categoryIdSet.Contains(c.ParentCategoryId))
@@ -275,7 +366,8 @@ public class ProductsController : ControllerBase
     private static ProductDto MapToDto(
         Product p,
         Dictionary<int, List<string>> prodCats,
-        Dictionary<int, List<string>> prodBrands)
+        Dictionary<int, List<string>> prodBrands,
+        Dictionary<int, List<string>> prodPictures)
     {
         var hasDiscount = p.OldPrice > p.Price && p.Price > 0;
         var offPercent = hasDiscount
@@ -286,17 +378,23 @@ public class ProductsController : ControllerBase
             ? Math.Round((double)p.ApprovedRatingSum / p.ApprovedTotalReviews, 1)
             : 4.5;
 
-        var image = !string.IsNullOrWhiteSpace(p.AdminComment) && p.AdminComment.StartsWith("/")
+        var fallbackImage = !string.IsNullOrWhiteSpace(p.AdminComment) && p.AdminComment.StartsWith("/")
             ? p.AdminComment
             : "/images/blog1.png";
+
+        var images = prodPictures.TryGetValue(p.Id, out var picList) && picList.Count > 0
+            ? picList
+            : new List<string> { fallbackImage };
 
         return new ProductDto
         {
             Id = p.Id,
             Sku = p.Sku,
             Title = p.Name,
-            Description = p.FullDescription,
-            Image = image,
+            ShortDescription = p.ShortDescription ?? string.Empty,
+            Description = p.FullDescription ?? string.Empty,
+            Image = images[0],
+            Images = images,
             Price = hasDiscount ? p.OldPrice : p.Price,
             Off = hasDiscount ? p.Price : null,
             OffPercent = offPercent,
@@ -305,70 +403,108 @@ public class ProductsController : ControllerBase
             IsOutOfStock = p.StockQuantity <= 0,
             StockQuantity = p.StockQuantity,
             HasWarranty = p.GuarantyId.HasValue && p.GuarantyId.Value > 0,
+            WarrantyTitle = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
+                ? "گارانتی خدمات ۲۴ ماهه دای‌تک"
+                : "تضمین سلامت فیزیکی کالا",
+            DisableBuyButton = p.DisableBuyButton,
+            DisableWishlistButton = p.DisableWishlistButton,
+            CallForPrice = p.CallForPrice,
+            AllowCustomerReviews = p.AllowCustomerReviews,
             Category = prodCats.TryGetValue(p.Id, out var cList) && cList.Count > 0 ? cList[0] : "پروژکتور",
             Brand = prodBrands.TryGetValue(p.Id, out var bList) && bList.Count > 0 ? bList[0] : "دای‌تک",
             Point = rating,
+            ReviewsCount = p.ApprovedTotalReviews,
             CreatedOnUtc = p.CreatedOnUtc
         };
     }
 
+    public sealed class ProductSpecDto
+    {
+        [JsonProperty("name")]
+        public string Name { get; set; } = string.Empty;
+        [JsonProperty("value")]
+        public string Value { get; set; } = string.Empty;
+        [JsonProperty("highlight")]
+        public bool Highlight { get; set; }
+    }
+
     public sealed class ProductDto
     {
-        [Newtonsoft.Json.JsonProperty("id")]
+        [JsonProperty("id")]
         public int Id { get; set; }
-        [Newtonsoft.Json.JsonProperty("sku")]
+        [JsonProperty("sku")]
         public string Sku { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("title")]
+        [JsonProperty("title")]
         public string Title { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("description")]
+        [JsonProperty("shortDescription")]
+        public string ShortDescription { get; set; } = string.Empty;
+        [JsonProperty("description")]
         public string Description { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("image")]
+        [JsonProperty("image")]
         public string Image { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("price")]
+        [JsonProperty("images")]
+        public List<string> Images { get; set; } = new();
+        [JsonProperty("price")]
         public decimal Price { get; set; }
-        [Newtonsoft.Json.JsonProperty("off")]
+        [JsonProperty("off")]
         public decimal? Off { get; set; }
-        [Newtonsoft.Json.JsonProperty("offPercent")]
+        [JsonProperty("offPercent")]
         public int? OffPercent { get; set; }
-        [Newtonsoft.Json.JsonProperty("effectivePrice")]
+        [JsonProperty("effectivePrice")]
         public decimal EffectivePrice { get; set; }
-        [Newtonsoft.Json.JsonProperty("badge")]
+        [JsonProperty("badge")]
         public string Badge { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("isOutOfStock")]
+        [JsonProperty("isOutOfStock")]
         public bool IsOutOfStock { get; set; }
-        [Newtonsoft.Json.JsonProperty("stockQuantity")]
+        [JsonProperty("stockQuantity")]
         public int StockQuantity { get; set; }
-        [Newtonsoft.Json.JsonProperty("hasWarranty")]
+        [JsonProperty("hasWarranty")]
         public bool HasWarranty { get; set; }
-        [Newtonsoft.Json.JsonProperty("category")]
+        [JsonProperty("warrantyTitle")]
+        public string WarrantyTitle { get; set; } = string.Empty;
+        [JsonProperty("disableBuyButton")]
+        public bool DisableBuyButton { get; set; }
+        [JsonProperty("disableWishlistButton")]
+        public bool DisableWishlistButton { get; set; }
+        [JsonProperty("callForPrice")]
+        public bool CallForPrice { get; set; }
+        [JsonProperty("allowCustomerReviews")]
+        public bool AllowCustomerReviews { get; set; }
+        [JsonProperty("category")]
         public string Category { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("brand")]
+        [JsonProperty("brand")]
         public string Brand { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("point")]
+        [JsonProperty("point")]
         public double Point { get; set; }
-        [Newtonsoft.Json.JsonProperty("createdOnUtc")]
+        [JsonProperty("reviewsCount")]
+        public int ReviewsCount { get; set; }
+        [JsonProperty("specifications")]
+        public List<ProductSpecDto> Specifications { get; set; } = new();
+        [JsonProperty("relatedProductIds")]
+        public List<int> RelatedProductIds { get; set; } = new();
+        [JsonProperty("createdOnUtc")]
         public DateTime CreatedOnUtc { get; set; }
     }
 
     public sealed class CategoryTreeDto
     {
-        [Newtonsoft.Json.JsonProperty("id")]
+        [JsonProperty("id")]
         public int Id { get; set; }
-        [Newtonsoft.Json.JsonProperty("name")]
+        [JsonProperty("name")]
         public string Name { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("description")]
+        [JsonProperty("description")]
         public string Description { get; set; } = string.Empty;
-        [Newtonsoft.Json.JsonProperty("parentCategoryId")]
+        [JsonProperty("parentCategoryId")]
         public int ParentCategoryId { get; set; }
-        [Newtonsoft.Json.JsonProperty("includeInTopMenu")]
+        [JsonProperty("includeInTopMenu")]
         public bool IncludeInTopMenu { get; set; }
-        [Newtonsoft.Json.JsonProperty("showOnHomepage")]
+        [JsonProperty("showOnHomepage")]
         public bool ShowOnHomepage { get; set; }
-        [Newtonsoft.Json.JsonProperty("displayOrder")]
+        [JsonProperty("displayOrder")]
         public int DisplayOrder { get; set; }
-        [Newtonsoft.Json.JsonProperty("productCount")]
+        [JsonProperty("productCount")]
         public int ProductCount { get; set; }
-        [Newtonsoft.Json.JsonProperty("children")]
+        [JsonProperty("children")]
         public List<CategoryTreeDto> Children { get; set; } = new();
     }
 }

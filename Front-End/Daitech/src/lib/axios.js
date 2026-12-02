@@ -1,8 +1,25 @@
-// src/lib/axios.js or just axios.js in root
+import axios from 'axios';
 
-import axios from 'axios'
+const GUEST_ID_KEY = 'daitech_guest_id';
 
-// Create instance
+function getOrCreateGuestId() {
+    if (typeof window === 'undefined') return null;
+    let guestId = localStorage.getItem(GUEST_ID_KEY);
+    if (!guestId) {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            guestId = crypto.randomUUID();
+        } else {
+            guestId = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+                const r = (Math.random() * 16) | 0;
+                const v = c === 'x' ? r : (r & 0x3) | 0x8;
+                return v.toString(16);
+            });
+        }
+        localStorage.setItem(GUEST_ID_KEY, guestId);
+    }
+    return guestId;
+}
+
 const axiosInstance = axios.create({
     baseURL: process.env.NEXT_PUBLIC_API_BASE_URL || '/api',
     timeout: 10000,
@@ -13,9 +30,15 @@ const axiosInstance = axios.create({
 
 axiosInstance.interceptors.request.use(
     (config) => {
-        const token = typeof window !== "undefined" ? localStorage.getItem('token') : null;
-        if (token) {
-            config.headers['Authorization'] = `Bearer ${token}`;
+        if (typeof window !== 'undefined') {
+            const token = localStorage.getItem('token');
+            if (token) {
+                config.headers['Authorization'] = `Bearer ${token}`;
+            }
+            const guestId = getOrCreateGuestId();
+            if (guestId) {
+                config.headers['X-Guest-Id'] = guestId;
+            }
         }
         return config;
     },
@@ -27,8 +50,6 @@ axiosInstance.interceptors.response.use(
     (error) => {
         if (error.response) {
             const status = error.response.status;
-
-            // Optional global error logic
             if (status === 401) {
                 console.warn('Unauthorized – maybe redirect to login');
             } else if (status === 500) {
@@ -37,7 +58,6 @@ axiosInstance.interceptors.response.use(
         } else {
             console.error('Network error:', error.message);
         }
-
         return Promise.reject(error);
     }
 );
