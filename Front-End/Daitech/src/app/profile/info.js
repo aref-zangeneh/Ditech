@@ -1,468 +1,239 @@
-import Image from "next/image";
-import React from "react";
-import arrow from "../../../public/images/icon/arrow-right-orange.svg";
+"use client";
 
-const page = () => {
+import React, { useEffect, useState } from "react";
+import { useUpdateProfile } from "@/hooks/useAuth";
+
+export default function ProfileInfo({ user }) {
+  const updateProfile = useUpdateProfile();
+
+  const [useLegalInfo, setUseLegalInfo] = useState(Boolean(user?.useLegalInfo));
+  const [firstName, setFirstName] = useState(user?.firstName || "");
+  const [lastName, setLastName] = useState(user?.lastName || "");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [email, setEmail] = useState(user?.email || "");
+  const [nationalCode, setNationalCode] = useState(user?.nationalCode || "");
+  const [ibanNumber, setIbanNumber] = useState(user?.ibanNumber || "");
+  const [gender, setGender] = useState(user?.gender || "");
+  const [company, setCompany] = useState(user?.company || "");
+  const [economicCode, setEconomicCode] = useState(user?.economicCode || "");
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    if (!user) return;
+    setUseLegalInfo(Boolean(user.useLegalInfo));
+    setFirstName(user.firstName || "");
+    setLastName(user.lastName || "");
+    setPhone(user.phone || "");
+    setEmail(user.email || "");
+    setNationalCode(user.nationalCode || "");
+    setIbanNumber(user.ibanNumber || "");
+    setGender(user.gender || "");
+    setCompany(user.company || "");
+    setEconomicCode(user.economicCode || "");
+  }, [user]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFeedback(null);
+    try {
+      const res = await updateProfile.mutateAsync({
+        firstName,
+        lastName,
+        phone,
+        email,
+        nationalCode,
+        ibanNumber,
+        gender,
+        useLegalInfo,
+        company: useLegalInfo ? company : "",
+        economicCode: useLegalInfo ? economicCode : "",
+      });
+      setFeedback({
+        ok: true,
+        msg: res?.message || "اطلاعات کاربری با موفقیت ذخیره شد.",
+      });
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        msg: err?.response?.data?.message || "خطا در ذخیره اطلاعات کاربری.",
+      });
+    }
+  };
+
   return (
-    <>
-      <div className="lg:block hidden py-10">
-        <div className="flex flex-col justify-center items-start gap-6 rounded-[20px] p-[30px] border-[1px] border-solid border-[#E6E7EF]">
-          <span className="text-[18px] font-[600] text-[#292A33] text-right">
-            اطلاعات کاربری
-          </span>
-          <div className="flex gap-[12px] justify-start items-center">
-            <div className="rounded-[10px] p-[10px] bg-[#F57313]">
-              <span className="text-[13px] text-[#FFFFFF] font-[400]">
-                خریدار حقیقی
-              </span>
-            </div>
-            <div className="rounded-[10px] p-[10px] bg-[#E6E7EF]">
-              <span className="text-[13px] text-[#6F7285] font-[400]">
-                خریدار حقوقی
-              </span>
-            </div>
-          </div>
-          <div className="grid grid-cols-4 w-full justify-center items-center gap-6">
-            <div className="col-span-2">
-              <div className="flex flex-col gap-6">
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    نام
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="کیمیا"
-                    class="w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    شماره تلفن
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="0912345678"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    ایمیل
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="Kimiaa@gmail.com"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    شماره شبا
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="0912345678"
-                    class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="col-span-2">
-              <div className="flex flex-col gap-6">
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    نام خانوادگی
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="گودرزی"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    کدملی
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="00250876543"
-                    class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    جنسیت
-                  </label>
-                  <select class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400">
-                    <option value="زن">زن</option>
-                    <option value="مرد">مرد</option>
-                  </select>
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    تاریخ تولد
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="9 مرداد 81"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="flex gap-[12px] justify-start items-center">
-            <div className="rounded-[10px] p-[10px] bg-[#E6E7EF]">
-              <span className="text-[13px] text-[#6F7285] font-[400]">
-                خریدار حقیقی
-              </span>
-            </div>
-            <div className="rounded-[10px] p-[10px] bg-[#F57313]">
-              <span className="text-[13px] text-[#FFFFFF] font-[400]">
-                خریدار حقوقی
-              </span>
-            </div>
-          </div>
-          <div className="grid grid-cols-4 w-full justify-center items-center gap-6">
-            <div className="col-span-2">
-              <div className="flex flex-col gap-6">
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    نام
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="کیمیا"
-                    class="w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    نام شرکت
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="0912345678"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    شماره تلفن
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="Kimiaa@gmail.com"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    ایمیل{" "}
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="Kimiaa@gmail.com"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    شماره شبا
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="0912345678"
-                    class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="col-span-2">
-              <div className="flex flex-col gap-6">
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    نام خانوادگی
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="گودرزی"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    کد اقتصادی
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="00250876543"
-                    class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    کدملی
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="00250876543"
-                    class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    جنسیت
-                  </label>
-                  <select class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400">
-                    <option value="زن">زن</option>
-                    <option value="مرد">مرد</option>
-                  </select>
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                    تاریخ تولد
-                  </label>
-                  <input
-                    type="text"
-                    defaultValue="9 مرداد 81"
-                    class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+    <form
+      onSubmit={handleSubmit}
+      className="bg-white flex flex-col gap-6 rounded-[20px] p-6 sm:p-[30px] border border-[#E6E7EF] yekanImp"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[18px] font-[600] text-[#292A33]">اطلاعات کاربری</h1>
+
+        <div className="flex gap-2 items-center">
+          <button
+            type="button"
+            onClick={() => setUseLegalInfo(false)}
+            className={`rounded-[10px] px-4 py-2 text-[13px] cursor-pointer transition-colors ${
+              !useLegalInfo
+                ? "bg-[#F57313] text-white font-[500]"
+                : "bg-[#F1F1FB] text-[#6F7285] hover:text-[#292A33]"
+            }`}
+          >
+            خریدار حقیقی
+          </button>
+          <button
+            type="button"
+            onClick={() => setUseLegalInfo(true)}
+            className={`rounded-[10px] px-4 py-2 text-[13px] cursor-pointer transition-colors ${
+              useLegalInfo
+                ? "bg-[#F57313] text-white font-[500]"
+                : "bg-[#F1F1FB] text-[#6F7285] hover:text-[#292A33]"
+            }`}
+          >
+            خریدار حقوقی
+          </button>
         </div>
       </div>
-      <div className="lg:hidden block ">
-        <div className="flex flex-col justify-start items-start gap-6 px-4 rounded-[20px] py-10 border-[1px] border-solid border-[#E6E7EF]">
-          <div className="flex justify-center items-center gap-3">
-            <div className="flex justify-center items-center border-[1px] border-solid border-[#E6E7EF] p-[10px] rounded-[10px] w-[44px] h-[44px]">
-              <Image src={arrow} alt="arrow" width={13} height={5} />
-            </div>
-            <span className="text-[18px] font-[600] text-[#292A33] text-right">
-              اطلاعات کاربری
-            </span>
-          </div>
-          <div className="flex gap-[12px] justify-start items-center">
-            <div className="rounded-[10px] p-[10px] bg-[#F57313]">
-              <span className="text-[13px] text-[#FFFFFF] font-[400]">
-                خریدار حقیقی
-              </span>
-            </div>
-            <div className="rounded-[10px] p-[10px] bg-[#E6E7EF]">
-              <span className="text-[13px] text-[#6F7285] font-[400]">
-                خریدار حقوقی
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-col w-full justify-start items-start gap-6">
-            <div className="flex flex-col gap-6 w-full">
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  نام
-                </label>
-                <input
-                  type="text"
-                  defaultValue={"کیمیا"}
-                  class="w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  شماره تلفن
-                </label>
-                <input
-                  type="text"
-                  defaultValue="0912345678"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  ایمیل
-                </label>
-                <input
-                  type="text"
-                  defaultValue="Kimiaa@gmail.com"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  شماره شبا
-                </label>
-                <input
-                  type="text"
-                  defaultValue="0912345678"
-                  class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
+
+      {feedback && (
+        <div
+          className={`rounded-[10px] px-4 py-2.5 text-[13px] border ${
+            feedback.ok
+              ? "bg-green-50 border-green-200 text-green-700"
+              : "bg-red-50 border-red-200 text-red-600"
+          }`}
+        >
+          {feedback.msg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="space-y-1.5">
+          <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+            نام
+          </label>
+          <input
+            type="text"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+            نام خانوادگی
+          </label>
+          <input
+            type="text"
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+            شماره موبایل
+          </label>
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313] faNum"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+            ایمیل
+          </label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+            کد ملی
+          </label>
+          <input
+            type="text"
+            value={nationalCode}
+            onChange={(e) => setNationalCode(e.target.value)}
+            placeholder="مثلاً 0012345678"
+            className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313] faNum"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+            شماره شبا
+          </label>
+          <input
+            type="text"
+            value={ibanNumber}
+            onChange={(e) => setIbanNumber(e.target.value)}
+            placeholder="IR..."
+            className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313] faNum"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+            جنسیت
+          </label>
+          <select
+            value={gender}
+            onChange={(e) => setGender(e.target.value)}
+            className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
+          >
+            <option value="">انتخاب کنید</option>
+            <option value="M">مرد</option>
+            <option value="F">زن</option>
+          </select>
+        </div>
+
+        {useLegalInfo && (
+          <>
+            <div className="space-y-1.5">
+              <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+                نام شرکت
+              </label>
+              <input
+                type="text"
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+                className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313]"
+              />
             </div>
 
-            <div className="flex flex-col gap-6 w-full">
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  نام خانوادگی
-                </label>
-                <input
-                  type="text"
-                  defaultValue="گودرزی"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  کدملی
-                </label>
-                <input
-                  type="text"
-                  defaultValue="00250876543"
-                  class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  جنسیت
-                </label>
-                <select class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400">
-                  <option value="زن">زن</option>
-                  <option value="مرد">مرد</option>
-                </select>
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  تاریخ تولد
-                </label>
-                <input
-                  type="text"
-                  defaultValue="9 مرداد 81"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <label className="block text-[#292A33] text-right font-[400] text-[13px]">
+                کد اقتصادی
+              </label>
+              <input
+                type="text"
+                value={economicCode}
+                onChange={(e) => setEconomicCode(e.target.value)}
+                className="w-full border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white rounded-[10px] px-3.5 py-2.5 text-[13px] text-[#292A33] focus:outline-none focus:border-[#F57313] faNum"
+              />
             </div>
-          </div>
-          <div className="flex gap-[12px] justify-start items-center">
-            <div className="rounded-[10px] p-[10px] bg-[#E6E7EF]">
-              <span className="text-[13px] text-[#6F7285] font-[400]">
-                خریدار حقیقی
-              </span>
-            </div>
-            <div className="rounded-[10px] p-[10px] bg-[#F57313]">
-              <span className="text-[13px] text-[#FFFFFF] font-[400]">
-                خریدار حقوقی
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-col w-full justify-start items-start gap-6">
-            <div className="flex flex-col gap-6 w-full">
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  نام
-                </label>
-                <input
-                  type="text"
-                  defaultValue="کیمیا"
-                  class="w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  نام شرکت
-                </label>
-                <input
-                  type="text"
-                  defaultValue="0912345678"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  شماره تلفن
-                </label>
-                <input
-                  type="text"
-                  defaultValue="Kimiaa@gmail.com"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  ایمیل{" "}
-                </label>
-                <input
-                  type="text"
-                  defaultValue="Kimiaa@gmail.com"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  شماره شبا
-                </label>
-                <input
-                  type="text"
-                  defaultValue="0912345678"
-                  class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-            </div>
-            <div className="flex flex-col gap-6 w-full">
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  نام خانوادگی
-                </label>
-                <input
-                  type="text"
-                  defaultValue="گودرزی"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  کد اقتصادی
-                </label>
-                <input
-                  type="text"
-                  defaultValue="00250876543"
-                  class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  کدملی
-                </label>
-                <input
-                  type="text"
-                  defaultValue="00250876543"
-                  class=" bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  جنسیت
-                </label>
-                <select class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400">
-                  <option value="زن">زن</option>
-                  <option value="مرد">مرد</option>
-                </select>
-              </div>
-              <div class="space-y-1">
-                <label class="block text-[#292A33] text-right font-[400] text-[13px]">
-                  تاریخ تولد
-                </label>
-                <input
-                  type="text"
-                  defaultValue="9 مرداد 81"
-                  class="bg-[#F1F1FB] w-full border border-[#E6E7EF] rounded-[10px] px-[11px] py-[10px] text-right text-[#6F7285] focus:outline-none focus:ring-2 focus:ring-blue-400"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+          </>
+        )}
       </div>
-    </>
+
+      <div className="flex justify-end pt-2">
+        <button
+          type="submit"
+          disabled={updateProfile.isPending}
+          className="px-6 h-[46px] bg-[#F57313] hover:bg-[#e2650c] disabled:bg-gray-300 text-white rounded-[10px] text-[13px] font-[600] cursor-pointer transition-colors"
+        >
+          {updateProfile.isPending ? "در حال ذخیره..." : "ذخیره تغییرات"}
+        </button>
+      </div>
+    </form>
   );
-};
-
-export default page;
+}

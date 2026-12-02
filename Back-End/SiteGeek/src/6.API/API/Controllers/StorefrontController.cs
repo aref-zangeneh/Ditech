@@ -1,3 +1,4 @@
+using API.Security;
 using Domain.Entities.Catalog;
 using Domain.Entities.Customers;
 using Domain.Entities.Media;
@@ -22,6 +23,7 @@ public class StorefrontController : ControllerBase
     private readonly IRepository<ProductPicture> _productPictureRepository;
     private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
+    private readonly IConfiguration _configuration;
 
     public StorefrontController(
         IRepository<Customer> customerRepository,
@@ -32,7 +34,8 @@ public class StorefrontController : ControllerBase
         IRepository<PictureBinary> pictureBinaryRepository,
         IRepository<ProductPicture> productPictureRepository,
         IRepository<ProductAttributeValue> productAttributeValueRepository,
-        IRepository<ProductAttributeCombination> productAttributeCombinationRepository)
+        IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
+        IConfiguration configuration)
     {
         _customerRepository = customerRepository;
         _productRepository = productRepository;
@@ -43,10 +46,20 @@ public class StorefrontController : ControllerBase
         _productPictureRepository = productPictureRepository;
         _productAttributeValueRepository = productAttributeValueRepository;
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
+        _configuration = configuration;
     }
 
     private async Task<Customer> GetOrCreateGuestCustomerAsync()
     {
+        // Prefer authenticated Bearer token user if present and valid
+        var authCustomerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
+        if (authCustomerId.HasValue)
+        {
+            var authCustomer = await _customerRepository.GetByIdAsync(authCustomerId.Value, includeDeleted: false);
+            if (authCustomer != null && authCustomer.Active && !authCustomer.Deleted)
+                return authCustomer;
+        }
+
         var rawGuid = Request.Headers["X-Guest-Id"].FirstOrDefault();
         if (!Guid.TryParse(rawGuid, out var guestGuid))
         {

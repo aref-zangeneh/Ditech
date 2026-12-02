@@ -1,216 +1,152 @@
 "use client";
-"use client";
-import React, { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
+
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
 import Favorite from "./favorite";
 import Info from "./info";
-import user from "../../../public/images/icon/user-profile.svg";
-import wallet from "../../../public/images/icon/wallet.svg";
-import history from "../../../public/images/icon/history.svg";
+import userIcon from "../../../public/images/icon/user-profile.svg";
 import favorite from "../../../public/images/icon/favorite.svg";
 import store from "../../../public/images/icon/store.svg";
-import gift from "../../../public/images/icon/gift.svg";
-import aiUser from "../../../public/images/icon/ai-user.svg";
 import exit from "../../../public/images/icon/exite.svg";
-import plus from "../../../public/images/icon/plus-orange.svg";
-import arrowOrange from "../../../public/images/icon/arrow-left-orange.svg";
 import arrow from "../../../public/images/icon/arrow-left-swiper.svg";
-import Image from "next/image";
+import { useCurrentUser, useLogout } from "@/hooks/useAuth";
 
-const Page = () => {
-  const pathname = usePathname();
-  const [activeSection, setActiveSection] = useState("info");
+function ProfileContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+
+  const { data: currentUser, isLoading } = useCurrentUser();
+  const logout = useLogout();
+
+  const [activeSection, setActiveSection] = useState(
+    tabParam === "favorites" ? "favorites" : "info"
+  );
 
   useEffect(() => {
-    if (pathname === "/profile") {
+    if (tabParam === "favorites") {
+      setActiveSection("favorites");
+    } else if (tabParam === "info") {
       setActiveSection("info");
     }
-  }, [pathname]);
+  }, [tabParam]);
 
-  const handleNavigation = (section) => {
-    setActiveSection(section);
+  useEffect(() => {
+    if (!isLoading && !currentUser) {
+      router.replace("/login?redirect=/profile");
+    }
+  }, [isLoading, currentUser, router]);
+
+  const handleLogout = async () => {
+    await logout.mutateAsync();
+    router.push("/login");
   };
 
-  return (
-    <>
-      <div className="hidden lg:grid grid-cols-4 justify-start items-start gap-5 mt-[30px] mb-[70px] mx-[290px]">
-        <div className="col-span-1 w-full pt-5">
-          <div className="w-full z-10 p-5 flex flex-col justify-start items-start gap-[15px]">
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("info")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] text-[#292A33] w-full rounded-[10px] ${
-                  activeSection === "info"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={user} alt="user" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">کیمیا گودرزی</span>
-                    <span className="text-[13px] font-[400] text-[#6F7285]">
-                      ۰۹۱۸۷۵۲۹۲۸۶
-                    </span>
-                  </div>
-                </div>
-                <div className="flex justify-end items-center">
-                  <Image src={arrow} alt="arrow" />
-                </div>
-              </div>
-            </div>
-            <div className="border-t border-[#E6E7EF] flex flex-col justify-end items-center w-full px-[10px] relative"></div>
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("wallet")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] w-full text-[#292A33] rounded-[10px] ${
-                  activeSection === "wallet"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={wallet} alt="wallet" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">کیف پول</span>
-                    <span className="text-[13px] font-[400] text-[#6F7285]">
-                      موجودی: ۷۸۹,۳۰۰,۰۰۰ تومان
-                    </span>
-                  </div>
-                </div>
-                <div className="flex justify-end items-center cursor-pointer">
-                  <div className="rounded-[130px] bg-[#FFF3EB] p-[6px] w-[34px] h-[34px]">
-                    <Image src={plus} alt="plus" />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("history")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] w-full text-[#292A33] rounded-[10px] ${
-                  activeSection === "history"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={history} alt="history" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">
-                      تاریخچه سفارشات
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("favorites")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] w-full rounded-[10px] ${
-                  activeSection === "favorites"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "text-[#292A33] hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={favorite} alt="favorite" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">
-                      علاقه‌مندی‌ها
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("addresses")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] w-full rounded-[10px] ${
-                  activeSection === "addresses"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "text-[#292A33] hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={store} alt="store" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">آدرس‌ها</span>
-                  </div>
-                </div>
-                <div className="flex justify-end items-center">
-                  <Image src={arrowOrange} alt="arrow" />
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("gift")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] w-full rounded-[10px] ${
-                  activeSection === "gift"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "text-[#292A33] hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={gift} alt="gift" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">کارت هدیه</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("club")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] w-full rounded-[10px] ${
-                  activeSection === "club"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "text-[#292A33] hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={aiUser} alt="aiUser" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">
-                      باشگاه مشتریان
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4 justify-between items-start w-full cursor-pointer">
-              <div
-                onClick={() => handleNavigation("logout")}
-                className={`flex gap-[10px] justify-between items-center py-2 px-[10px] w-full rounded-[10px] ${
-                  activeSection === "logout"
-                    ? "bg-[#FFF3EB] text-[#F57313]"
-                    : "text-[#6F7285] hover:text-[#F57313] hover:bg-[#FFF3EB]"
-                }`}
-              >
-                <div className="flex justify-start items-center gap-[10px]">
-                  <Image src={exit} alt="exit" width={24} height={24} />
-                  <div className="flex flex-col gap-[4px]">
-                    <span className="text-[13px] font-[400]">
-                      خروج از حساب کاربری
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="col-span-3 w-full">
-          {activeSection === "info" ? <Info /> : <Favorite />}
-        </div>
+  if (isLoading || !currentUser) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-24 text-center text-[#6F7285] yekanImp">
+        در حال بارگذاری حساب کاربری...
       </div>
-      <div className="block lg:hidden justify-start items-center gap-5 px-5 py-[60px] w-full">
-        <div className=" w-full">
-          {activeSection === "info" ? <Info /> : <Favorite />}
-        </div>
-      </div>
-    </>
-  );
-};
+    );
+  }
 
-export default Page;
+  return (
+    <div className="max-w-[1280px] mx-auto px-4 py-8 yekanImp">
+      <div className="grid grid-cols-1 lg:grid-cols-4 items-start gap-6">
+        {/* Sidebar */}
+        <aside className="lg:col-span-1 w-full bg-white border border-[#E6E7EF] rounded-[20px] p-5 space-y-3">
+          <div
+            onClick={() => setActiveSection("info")}
+            className={`flex gap-3 justify-between items-center py-2.5 px-3 rounded-[12px] cursor-pointer transition-colors ${
+              activeSection === "info"
+                ? "bg-[#FFF3EB] text-[#F57313]"
+                : "text-[#292A33] hover:text-[#F57313] hover:bg-[#FFF3EB]"
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Image src={userIcon} alt="user" width={24} height={24} />
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-[13px] font-[600] truncate">
+                  {currentUser.fullName || "کاربر دای‌تک"}
+                </span>
+                <span className="text-[12px] text-[#6F7285] faNum truncate">
+                  {currentUser.phone || currentUser.email}
+                </span>
+              </div>
+            </div>
+            <Image src={arrow} alt="arrow" />
+          </div>
+
+          <div className="border-t border-[#E6E7EF]" />
+
+          <button
+            type="button"
+            onClick={() => setActiveSection("info")}
+            className={`w-full flex items-center gap-3 py-2.5 px-3 rounded-[10px] text-[13px] cursor-pointer transition-colors ${
+              activeSection === "info"
+                ? "bg-[#FFF3EB] text-[#F57313] font-[500]"
+                : "text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
+            }`}
+          >
+            <Image src={userIcon} alt="info" width={20} height={20} />
+            <span>اطلاعات کاربری</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection("favorites")}
+            className={`w-full flex items-center gap-3 py-2.5 px-3 rounded-[10px] text-[13px] cursor-pointer transition-colors ${
+              activeSection === "favorites"
+                ? "bg-[#FFF3EB] text-[#F57313] font-[500]"
+                : "text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
+            }`}
+          >
+            <Image src={favorite} alt="favorite" width={20} height={20} />
+            <span>علاقه‌مندی‌ها</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => router.push("/cart")}
+            className="w-full flex items-center gap-3 py-2.5 px-3 rounded-[10px] text-[13px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313] cursor-pointer transition-colors"
+          >
+            <Image src={store} alt="cart" width={20} height={20} />
+            <span>سبد خرید</span>
+          </button>
+
+          <div className="border-t border-[#E6E7EF]" />
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={logout.isPending}
+            className="w-full flex items-center gap-3 py-2.5 px-3 rounded-[10px] text-[13px] text-[#6F7285] hover:bg-red-50 hover:text-red-600 cursor-pointer transition-colors"
+          >
+            <Image src={exit} alt="exit" width={20} height={20} />
+            <span>{logout.isPending ? "در حال خروج..." : "خروج از حساب کاربری"}</span>
+          </button>
+        </aside>
+
+        {/* Main Content */}
+        <section className="lg:col-span-3 w-full">
+          {activeSection === "favorites" ? <Favorite /> : <Info user={currentUser} />}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-24 text-center text-[#6F7285] yekanImp">
+          در حال بارگذاری پروفایل...
+        </div>
+      }
+    >
+      <ProfileContent />
+    </Suspense>
+  );
+}

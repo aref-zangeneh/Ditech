@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { useCurrentUser } from "@/hooks/useAuth";
 import logo from "../public/images/daitech_logo.png";
 import login from "../public/images/icon/login.svg";
 import cart from "../public/images/icon/cart.svg";
@@ -35,6 +36,7 @@ const POPULAR_SEARCHES = [
 
 const Navbar = () => {
   const router = useRouter();
+  const { data: currentUser } = useCurrentUser();
   const [isHovered, setIsHovered] = useState(false);
   const [moreHover, setMoreHover] = useState(false);
   const [cartHover, setCartHover] = useState(false);
@@ -301,22 +303,47 @@ const Navbar = () => {
               >
                 <Image src={cart} alt="cart" />
               </Link>
-              <Link href="/profile">
-                <Button
-                  variant="outlined"
-                  startIcon={<Image src={login} alt="login" className="ml-2" />}
-                  sx={{
-                    color: "#292A33",
-                    fontFamily: "Yekan Bakh",
-                    border: "1px solid #E6E7EF",
-                    padding: "10px 12px",
-                    borderRadius: "10px",
-                  }}
-                  onMouseEnter={() => setProfileHover(true)}
-                >
-                  ورود یا ثبت‌نام
-                </Button>
-              </Link>
+              {currentUser ? (
+                <Link href="/profile">
+                  <Button
+                    variant="outlined"
+                    startIcon={<Image src={user} alt="user" width={16} height={16} className="ml-2" />}
+                    sx={{
+                      color: "#F57313",
+                      fontFamily: "Yekan Bakh",
+                      border: "1px solid #F57313",
+                      backgroundColor: "#FFF3EB",
+                      padding: "10px 14px",
+                      borderRadius: "10px",
+                      whiteSpace: "nowrap",
+                      "&:hover": {
+                        border: "1px solid #F57313",
+                        backgroundColor: "#FFE6D5",
+                      },
+                    }}
+                    onMouseEnter={() => setProfileHover(true)}
+                  >
+                    {currentUser.fullName || currentUser.phone || currentUser.email || "پروفایل من"}
+                  </Button>
+                </Link>
+              ) : (
+                <Link href="/login">
+                  <Button
+                    variant="outlined"
+                    startIcon={<Image src={login} alt="login" className="ml-2" />}
+                    sx={{
+                      color: "#292A33",
+                      fontFamily: "Yekan Bakh",
+                      border: "1px solid #E6E7EF",
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    ورود یا ثبت‌نام
+                  </Button>
+                </Link>
+              )}
             </div>
           </div>
           <div className="flex justify-between items-center w-full">
@@ -400,7 +427,9 @@ const Navbar = () => {
           {cartHover && <CartMenu setCartHover={setCartHover} />}
         </div>
         <div className="absolute z-40 left-[310px]">
-          {profileHover && <ProfileMenu setProfileHover={setProfileHover} />}
+          {profileHover && currentUser && (
+            <ProfileMenu setProfileHover={setProfileHover} user={currentUser} />
+          )}
         </div>
       </div>
       <div className="lg:hidden flex flex-col p-4 w-full gap-3">
@@ -433,8 +462,9 @@ const Navbar = () => {
               <Image src={cart} alt="cart" width={24} height={24} />
             </Link>
             <Link
-              href="/profile"
+              href={currentUser ? "/profile" : "/login"}
               className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] py-[10px] px-[14px]"
+              aria-label={currentUser ? "پروفایل کاربری" : "ورود یا ثبت‌نام"}
             >
               <Image src={user} alt="user" width={14} height={14} />
             </Link>
