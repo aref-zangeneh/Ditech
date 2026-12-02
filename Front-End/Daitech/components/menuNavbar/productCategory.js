@@ -129,7 +129,7 @@ const ProductCategory = ({ setIsHovered }) => {
               categoryProducts.map((prod) => (
                 <Link
                   key={prod.id}
-                  href={`/store?category=${encodeURIComponent(activeCategory.name)}`}
+                  href={`/store/${prod.id}`}
                   onClick={() => setIsHovered(false)}
                   className="py-[8px] px-[12px] flex gap-[12px] items-center rounded-[10px] hover:bg-[#FFF3EB] text-[#292A33] hover:text-[#F57313] cursor-pointer transition-colors"
                 >

@@ -1,9 +1,11 @@
 'use client';
 
+import Link from "next/link";
 import {Card, CardMedia, CardContent, Button} from "@mui/material";
 ("./global.css");
 
-const ProductCard = ({image, title, price, badge, isOutOfStock, off, offPercent, point}) => {
+const ProductCard = ({id, image, title, price, badge, isOutOfStock, off, offPercent, point}) => {
+    const productHref = id ? `/store/${id}` : "/store";
     return (
         // Wrapper must allow overflow
         <div className="relative h-[360px] rounded-2xl shadow-none! overflow-visible min-w-[255px]  group yekanImp">
@@ -13,7 +15,7 @@ const ProductCard = ({image, title, price, badge, isOutOfStock, off, offPercent,
                 <div
                     className="absolute top-0 left-0 w-full h-[360px] border border-gray-200 group-hover:h-[420px] shadow-none! group-hover:shadow-[0_10px_0_#F1F1FB90]! transition-all duration-300 z-10 hover:z-11 bg-white rounded-2xl overflow-hidden shadow-lg">
                     <div className={'h-full w-full'}>
-                        <div className=" h-[224px] border-b-1 border-gray-200 relative">
+                        <Link href={productHref} className="block h-[224px] border-b-1 border-gray-200 relative">
                             { offPercent &&
                                 <div className={'absolute bg-orange-500 text-white right-[20px] top-[20px] rounded-lg yekanImp flex flex-col justify-center items-center w-[48px] h-[48px] z-[12]'}>
                                     <div className={'faNumImp h-[20px] '}>
@@ -30,12 +32,12 @@ const ProductCard = ({image, title, price, badge, isOutOfStock, off, offPercent,
                                 alt={title}
                                 className="h-full object-contain mx-auto relative"
                             />
-                        </div>
+                        </Link>
                         <CardContent
                             className="text-center pt-0 space-y-2 flex flex-1-1 flex-col justify-between w-full h-[196px]">
-                            <div className={'w-full h-fit flex-1 flex flex-col justify-between'}>
+                            <Link href={productHref} className={'w-full h-fit flex-1 flex flex-col justify-between'}>
                                 <div className={'flex flex-col w-full justify-between h-auto flex-1'}>
-                                    <p  className="line-clamp-2 text-sm text-gray-800 text-[16px]  yekanImp  ">
+                                    <p  className="line-clamp-2 text-sm text-gray-800 text-[16px]  yekanImp hover:text-orange-600 transition-colors ">
                                         {title}
                                     </p>
                                 </div>
@@ -50,16 +52,17 @@ const ProductCard = ({image, title, price, badge, isOutOfStock, off, offPercent,
                                         </div>
                                     }
                                 </div>
-                            </div>
+                            </Link>
                             <div className={'opacity-[0] group-hover:opacity-[100%] transition-opacity w-full h-fit'}>
-                                <Button
-                                    className={'rounded-2xl! shadow-none! w-full h-[46px] text-[13px]! yekanImp'}
-                                    variant="contained"
-                                    color="warning"
-                                    disabled={isOutOfStock}
-                                >
-                                    {isOutOfStock ? "ناموجود" : "مشاهده محصول"}
-                                </Button>
+                                <Link href={productHref} className="block w-full">
+                                    <Button
+                                        className={'rounded-2xl! shadow-none! w-full h-[46px] text-[13px]! yekanImp'}
+                                        variant="contained"
+                                        color="warning"
+                                    >
+                                        {isOutOfStock ? "ناموجود (مشاهده)" : "مشاهده محصول"}
+                                    </Button>
+                                </Link>
                             </div>
                         </CardContent>
                     </div>
