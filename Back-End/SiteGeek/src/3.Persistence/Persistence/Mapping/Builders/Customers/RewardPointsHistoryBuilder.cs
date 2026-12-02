@@ -26,6 +26,7 @@ public partial class RewardPointsHistoryBuilder : EntityBuilder<RewardPointsHist
             .WithColumn(nameof(RewardPointsHistory.UsedAmount)).AsDecimal(18, 4).NotNullable()
             .WithColumn(nameof(RewardPointsHistory.Message)).AsString(1000).Nullable()
             .WithColumn(nameof(RewardPointsHistory.EndDateUtc)).AsDateTime().Nullable()
+            .WithColumn(nameof(RewardPointsHistory.CreatedOnUtc)).AsDateTime2().NotNullable()
             .WithColumn(nameof(RewardPointsHistory.UsedWithOrder)).AsGuid().Nullable();
     }
 
