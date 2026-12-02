@@ -49,12 +49,19 @@ public class ProductsController : ControllerBase
             query => query.Where(p => p.Published && !p.Deleted),
             includeDeleted: false)).ToList();
 
-        var categories = (await _categoryRepository.GetAllAsync(q => q, includeDeleted: false))
-            .ToDictionary(c => c.Id, c => c.Name);
+        var allCategories = (await _categoryRepository.GetAllAsync(
+            q => q.Where(c => c.Published && !c.Deleted),
+            includeDeleted: false)).ToList();
+        var categories = allCategories.ToDictionary(c => c.Id, c => c.Name);
         var brands = (await _manufacturerRepository.GetAllAsync(q => q, includeDeleted: false))
             .ToDictionary(m => m.Id, m => m.Name);
 
-        var prodCats = (await _productCategoryRepository.GetAllAsync(q => q))
+        var allProdCatMappings = await _productCategoryRepository.GetAllAsync(q => q);
+        var prodCatIds = allProdCatMappings
+            .GroupBy(pc => pc.ProductId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.CategoryId).ToHashSet());
+
+        var prodCats = allProdCatMappings
             .GroupBy(pc => pc.ProductId)
             .ToDictionary(
                 g => g.Key,
@@ -73,6 +80,28 @@ public class ProductsController : ControllerBase
         var categoryFilter = ParseCsv(category);
         var brandFilter = ParseCsv(brand);
 
+        // Expand selected category names to include all descendant subcategory IDs
+        HashSet<int> expandedCategoryIds = null;
+        if (categoryFilter.Count > 0)
+        {
+            var matchedIds = allCategories
+                .Where(c => categoryFilter.Contains(c.Name, StringComparer.OrdinalIgnoreCase))
+                .Select(c => c.Id)
+                .ToList();
+
+            expandedCategoryIds = new HashSet<int>(matchedIds);
+            var queue = new Queue<int>(matchedIds);
+            while (queue.Count > 0)
+            {
+                var parentId = queue.Dequeue();
+                foreach (var child in allCategories.Where(c => c.ParentCategoryId == parentId))
+                {
+                    if (expandedCategoryIds.Add(child.Id))
+                        queue.Enqueue(child.Id);
+                }
+            }
+        }
+
         IEnumerable<ProductDto> filtered = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands));
 
         if (!string.IsNullOrWhiteSpace(q))
@@ -84,8 +113,11 @@ public class ProductsController : ControllerBase
                 p.Brand.Contains(term, StringComparison.OrdinalIgnoreCase));
         }
 
-        if (categoryFilter.Count > 0)
-            filtered = filtered.Where(p => categoryFilter.Contains(p.Category, StringComparer.OrdinalIgnoreCase));
+        if (expandedCategoryIds != null)
+        {
+            filtered = filtered.Where(p =>
+                prodCatIds.TryGetValue(p.Id, out var cIds) && cIds.Overlaps(expandedCategoryIds));
+        }
 
         if (brandFilter.Count > 0)
             filtered = filtered.Where(p => brandFilter.Contains(p.Brand, StringComparer.OrdinalIgnoreCase));
@@ -161,13 +193,68 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("categories")]
-    public async Task<IActionResult> GetCategories()
+    [HttpGet("/api/categories")]
+    public async Task<IActionResult> GetCategories([FromQuery] bool topMenuOnly = false)
     {
-        var categories = await _categoryRepository.GetAllAsync(
-            q => q.Where(c => c.Published && !c.Deleted).OrderBy(c => c.DisplayOrder),
-            includeDeleted: false);
+        var categories = (await _categoryRepository.GetAllAsync(
+            q => q.Where(c => c.Published && !c.Deleted).OrderBy(c => c.DisplayOrder).ThenBy(c => c.Id),
+            includeDeleted: false)).ToList();
 
-        return Ok(categories.Select(c => new { id = c.Id, name = c.Name }));
+        if (topMenuOnly)
+            categories = categories.Where(c => c.IncludeInTopMenu).ToList();
+
+        var publishedProductIds = (await _productRepository.GetAllAsync(
+            q => q.Where(p => p.Published && !p.Deleted),
+            includeDeleted: false)).Select(p => p.Id).ToHashSet();
+
+        var productCounts = (await _productCategoryRepository.GetAllAsync(q => q))
+            .Where(pc => publishedProductIds.Contains(pc.ProductId))
+            .GroupBy(pc => pc.CategoryId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var byParent = categories.ToLookup(c => c.ParentCategoryId);
+
+        List<CategoryTreeDto> BuildTree(int parentId)
+        {
+            return byParent[parentId]
+                .OrderBy(c => c.DisplayOrder)
+                .ThenBy(c => c.Id)
+                .Select(c => new CategoryTreeDto
+                {
+                    Id = c.Id,
+                    Name = c.Name,
+                    Description = c.Description ?? string.Empty,
+                    ParentCategoryId = c.ParentCategoryId,
+                    IncludeInTopMenu = c.IncludeInTopMenu,
+                    ShowOnHomepage = c.ShowOnHomepage,
+                    DisplayOrder = c.DisplayOrder,
+                    ProductCount = productCounts.TryGetValue(c.Id, out var count) ? count : 0,
+                    Children = BuildTree(c.Id)
+                })
+                .ToList();
+        }
+
+        var tree = BuildTree(0);
+
+        // Include any orphan categories whose parent is unpublished/missing as top-level
+        var categoryIdSet = categories.Select(c => c.Id).ToHashSet();
+        var orphans = categories
+            .Where(c => c.ParentCategoryId != 0 && !categoryIdSet.Contains(c.ParentCategoryId))
+            .Select(c => new CategoryTreeDto
+            {
+                Id = c.Id,
+                Name = c.Name,
+                Description = c.Description ?? string.Empty,
+                ParentCategoryId = c.ParentCategoryId,
+                IncludeInTopMenu = c.IncludeInTopMenu,
+                ShowOnHomepage = c.ShowOnHomepage,
+                DisplayOrder = c.DisplayOrder,
+                ProductCount = productCounts.TryGetValue(c.Id, out var count) ? count : 0,
+                Children = BuildTree(c.Id)
+            });
+
+        tree.AddRange(orphans);
+        return Ok(tree);
     }
 
     [HttpGet("brands")]
@@ -261,5 +348,27 @@ public class ProductsController : ControllerBase
         public double Point { get; set; }
         [Newtonsoft.Json.JsonProperty("createdOnUtc")]
         public DateTime CreatedOnUtc { get; set; }
+    }
+
+    public sealed class CategoryTreeDto
+    {
+        [Newtonsoft.Json.JsonProperty("id")]
+        public int Id { get; set; }
+        [Newtonsoft.Json.JsonProperty("name")]
+        public string Name { get; set; } = string.Empty;
+        [Newtonsoft.Json.JsonProperty("description")]
+        public string Description { get; set; } = string.Empty;
+        [Newtonsoft.Json.JsonProperty("parentCategoryId")]
+        public int ParentCategoryId { get; set; }
+        [Newtonsoft.Json.JsonProperty("includeInTopMenu")]
+        public bool IncludeInTopMenu { get; set; }
+        [Newtonsoft.Json.JsonProperty("showOnHomepage")]
+        public bool ShowOnHomepage { get; set; }
+        [Newtonsoft.Json.JsonProperty("displayOrder")]
+        public int DisplayOrder { get; set; }
+        [Newtonsoft.Json.JsonProperty("productCount")]
+        public int ProductCount { get; set; }
+        [Newtonsoft.Json.JsonProperty("children")]
+        public List<CategoryTreeDto> Children { get; set; } = new();
     }
 }
