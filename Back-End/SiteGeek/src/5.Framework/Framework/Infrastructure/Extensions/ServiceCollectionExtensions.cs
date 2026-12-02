@@ -347,10 +347,15 @@ public static class ServiceCollectionExtensions
         //add fluent validation
         services.AddFluentValidationAutoValidation().AddFluentValidationClientsideAdapters();
 
-        //register all available validators from SiteGeek assemblies
+        //register all available validators from application assemblies
         var assemblies = mvcBuilder.PartManager.ApplicationParts
             .OfType<AssemblyPart>()
-            .Where(part => part.Name.StartsWith("SiteGeek", StringComparison.InvariantCultureIgnoreCase))
+            .Where(part =>
+                part.Name.StartsWith("SiteGeek", StringComparison.InvariantCultureIgnoreCase) ||
+                part.Name.Equals("Presentation", StringComparison.InvariantCultureIgnoreCase) ||
+                part.Name.Equals("Framework", StringComparison.InvariantCultureIgnoreCase) ||
+                part.Name.Equals("Application", StringComparison.InvariantCultureIgnoreCase) ||
+                part.Name.Equals("API", StringComparison.InvariantCultureIgnoreCase))
             .Select(part => part.Assembly);
         services.AddValidatorsFromAssemblies(assemblies);
 
