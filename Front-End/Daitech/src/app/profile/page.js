@@ -5,7 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Favorite from "./favorite";
 import Info from "./info";
+import Orders from "./orders";
+import Addresses from "./addresses";
 import userIcon from "../../../public/images/icon/user-profile.svg";
+import historyIcon from "../../../public/images/icon/history.svg";
 import favorite from "../../../public/images/icon/favorite.svg";
 import store from "../../../public/images/icon/store.svg";
 import exit from "../../../public/images/icon/exite.svg";
@@ -21,14 +24,12 @@ function ProfileContent() {
   const logout = useLogout();
 
   const [activeSection, setActiveSection] = useState(
-    tabParam === "favorites" ? "favorites" : "info"
+    ["favorites", "orders", "addresses"].includes(tabParam) ? tabParam : "info"
   );
 
   useEffect(() => {
-    if (tabParam === "favorites") {
-      setActiveSection("favorites");
-    } else if (tabParam === "info") {
-      setActiveSection("info");
+    if (["favorites", "orders", "addresses", "info"].includes(tabParam)) {
+      setActiveSection(tabParam);
     }
   }, [tabParam]);
 
@@ -95,6 +96,32 @@ function ProfileContent() {
 
           <button
             type="button"
+            onClick={() => setActiveSection("orders")}
+            className={`w-full flex items-center gap-3 py-2.5 px-3 rounded-[10px] text-[13px] cursor-pointer transition-colors ${
+              activeSection === "orders"
+                ? "bg-[#FFF3EB] text-[#F57313] font-[500]"
+                : "text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
+            }`}
+          >
+            <Image src={historyIcon} alt="orders" width={20} height={20} />
+            <span>تاریخچه سفارشات</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection("addresses")}
+            className={`w-full flex items-center gap-3 py-2.5 px-3 rounded-[10px] text-[13px] cursor-pointer transition-colors ${
+              activeSection === "addresses"
+                ? "bg-[#FFF3EB] text-[#F57313] font-[500]"
+                : "text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
+            }`}
+          >
+            <Image src={store} alt="addresses" width={20} height={20} />
+            <span>آدرس‌ها</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveSection("favorites")}
             className={`w-full flex items-center gap-3 py-2.5 px-3 rounded-[10px] text-[13px] cursor-pointer transition-colors ${
               activeSection === "favorites"
@@ -130,7 +157,15 @@ function ProfileContent() {
 
         {/* Main Content */}
         <section className="lg:col-span-3 w-full">
-          {activeSection === "favorites" ? <Favorite /> : <Info user={currentUser} />}
+          {activeSection === "favorites" ? (
+            <Favorite />
+          ) : activeSection === "orders" ? (
+            <Orders />
+          ) : activeSection === "addresses" ? (
+            <Addresses user={currentUser} />
+          ) : (
+            <Info user={currentUser} />
+          )}
         </section>
       </div>
     </div>

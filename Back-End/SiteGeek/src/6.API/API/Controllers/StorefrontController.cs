@@ -252,8 +252,24 @@ public class StorefrontController : ControllerBase
                 includeDeleted: false)).ToDictionary(p => p.Id)
             : new Dictionary<int, Product>();
 
+        var allCombos = productIds.Count > 0
+            ? (await _productAttributeCombinationRepository.GetAllAsync(
+                q => q.Where(c => productIds.Contains(c.ProductId)))).ToList()
+            : new List<ProductAttributeCombination>();
+
+        var allAttrValueIds = cartItems
+            .SelectMany(i => ExtractAttributeValueIds(i.AttributesXml))
+            .Distinct()
+            .ToList();
+
+        var attrValuesMap = allAttrValueIds.Count > 0
+            ? (await _productAttributeValueRepository.GetAllAsync(
+                q => q.Where(v => allAttrValueIds.Contains(v.Id)))).ToDictionary(v => v.Id)
+            : new Dictionary<int, ProductAttributeValue>();
+
         var items = new List<object>();
         decimal totalPrice = 0;
+        decimal totalOriginalPrice = 0;
         decimal totalDiscount = 0;
         int totalItems = 0;
 
@@ -262,9 +278,34 @@ public class StorefrontController : ControllerBase
             if (!products.TryGetValue(item.ProductId, out var p))
                 continue;
 
-            var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0 ? item.CurrentPrice.Value : p.Price;
-            var oldPrice = p.OldPrice > unitPrice ? p.OldPrice : unitPrice;
+            var valueIds = ExtractAttributeValueIds(item.AttributesXml);
+            var matchedCombo = valueIds.Count > 0
+                ? allCombos.FirstOrDefault(c => c.ProductId == p.Id && ExtractAttributeValueIds(c.AttributesXml).SequenceEqual(valueIds))
+                : null;
+
+            var variantNames = valueIds
+                .Where(id => attrValuesMap.ContainsKey(id))
+                .Select(id => attrValuesMap[id].Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToList();
+            var variantLabel = string.Join(" / ", variantNames);
+
+            var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
+                ? item.CurrentPrice.Value
+                : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
+                    ? matchedCombo.OverriddenPrice.Value
+                    : p.Price);
+
+            var baseOldPrice = matchedCombo?.OldPrice.HasValue == true && matchedCombo.OldPrice.Value > 0
+                ? matchedCombo.OldPrice.Value
+                : p.OldPrice;
+            var oldPrice = baseOldPrice > unitPrice ? baseOldPrice : unitPrice;
+
+            var stockQty = matchedCombo != null ? matchedCombo.StockQuantity : p.StockQuantity;
+            var sku = !string.IsNullOrWhiteSpace(matchedCombo?.Sku) ? matchedCombo.Sku : p.Sku;
+
             totalPrice += unitPrice * item.Quantity;
+            totalOriginalPrice += oldPrice * item.Quantity;
             totalDiscount += (oldPrice - unitPrice) * item.Quantity;
             totalItems += item.Quantity;
 
@@ -273,13 +314,17 @@ public class StorefrontController : ControllerBase
                 id = item.Id,
                 productId = p.Id,
                 title = p.Name,
-                sku = p.Sku,
+                sku,
+                variantLabel,
                 attributesXml = item.AttributesXml ?? string.Empty,
                 image = await ResolveProductImageAsync(p),
                 price = oldPrice,
                 effectivePrice = unitPrice,
                 quantity = item.Quantity,
-                stockQuantity = p.StockQuantity,
+                stockQuantity = stockQty,
+                warrantyTitle = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
+                    ? "گارانتی خدمات ۲۴ ماهه دای‌تک"
+                    : "تضمین سلامت فیزیکی کالا",
                 lineTotal = unitPrice * item.Quantity
             });
         }
@@ -288,9 +333,44 @@ public class StorefrontController : ControllerBase
         {
             items,
             totalItems,
+            totalOriginalPrice,
             totalPrice,
             totalDiscount
         });
+    }
+
+    [HttpDelete("/api/cart")]
+    public async Task<IActionResult> ClearCart()
+    {
+        var customer = await GetOrCreateGuestCustomerAsync();
+        var cartItems = (await _cartRepository.GetAllAsync(
+            q => q.Where(i => i.CustomerId == customer.Id && i.ShoppingCartTypeId == (int)ShoppingCartType.ShoppingCart)))
+            .ToList();
+
+        foreach (var item in cartItems)
+        {
+            await _cartRepository.DeleteAsync(item, publishEvent: false);
+        }
+
+        return Ok(new { ok = true, removed = cartItems.Count });
+    }
+
+    private static List<int> ExtractAttributeValueIds(string xml)
+    {
+        var ids = new List<int>();
+        if (string.IsNullOrWhiteSpace(xml)) return ids;
+        try
+        {
+            var doc = XDocument.Parse(xml);
+            foreach (var el in doc.Descendants("Value"))
+            {
+                if (int.TryParse(el.Value?.Trim(), out var id))
+                    ids.Add(id);
+            }
+        }
+        catch { }
+        ids.Sort();
+        return ids;
     }
 
     public sealed class AddCartItemRequest

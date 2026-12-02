@@ -52,13 +52,24 @@ const ProfileMenu = ({ setProfileHover, user }) => {
       <div className="border-t border-[#E6E7EF] w-full" />
 
       <Link
-        href="/profile"
+        href="/profile?tab=orders"
         onClick={() => setProfileHover(false)}
         className="flex gap-[10px] justify-between items-center py-2 px-[10px] w-full text-[#292A33] hover:text-[#F57313] hover:bg-[#FFF3EB] rounded-[10px]"
       >
         <div className="flex justify-start items-center gap-[10px]">
-          <Image src={history} alt="info" width={22} height={22} />
-          <span className="text-[13px] font-[400]">اطلاعات حساب کاربری</span>
+          <Image src={history} alt="orders" width={22} height={22} />
+          <span className="text-[13px] font-[400]">تاریخچه سفارشات</span>
+        </div>
+      </Link>
+
+      <Link
+        href="/profile?tab=addresses"
+        onClick={() => setProfileHover(false)}
+        className="flex gap-[10px] justify-between items-center py-2 px-[10px] w-full text-[#292A33] hover:text-[#F57313] hover:bg-[#FFF3EB] rounded-[10px]"
+      >
+        <div className="flex justify-start items-center gap-[10px]">
+          <Image src={store} alt="addresses" width={22} height={22} />
+          <span className="text-[13px] font-[400]">آدرس‌ها</span>
         </div>
       </Link>
 

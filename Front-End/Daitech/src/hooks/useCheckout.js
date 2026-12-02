@@ -1,0 +1,102 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import axiosInstance from "@/lib/axios";
+
+export function useAddresses() {
+  return useQuery({
+    queryKey: ["addresses"],
+    queryFn: async () => {
+      const res = await axiosInstance.get("/addresses");
+      return res.data?.addresses || [];
+    },
+    staleTime: 1000 * 60 * 2,
+  });
+}
+
+export function useCreateAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => {
+      const res = await axiosInstance.post("/addresses", payload);
+      return res.data?.address;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["addresses"] });
+    },
+  });
+}
+
+export function useDeleteAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id) => {
+      const res = await axiosInstance.delete(`/addresses/${id}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["addresses"] });
+    },
+  });
+}
+
+export function useShippingMethods() {
+  return useQuery({
+    queryKey: ["shipping-methods"],
+    queryFn: async () => {
+      const res = await axiosInstance.get("/checkout/shipping-methods");
+      return res.data?.methods || [];
+    },
+    staleTime: 1000 * 60 * 10,
+  });
+}
+
+export function useValidateCoupon() {
+  return useMutation({
+    mutationFn: async ({ code, subtotal }) => {
+      const res = await axiosInstance.post("/checkout/validate-coupon", {
+        code,
+        subtotal,
+      });
+      return res.data;
+    },
+  });
+}
+
+export function usePlaceOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload) => {
+      const res = await axiosInstance.post("/checkout/orders", payload);
+      return res.data?.order;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cart"] });
+      qc.invalidateQueries({ queryKey: ["orders"] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["product"] });
+    },
+  });
+}
+
+export function useOrders() {
+  return useQuery({
+    queryKey: ["orders"],
+    queryFn: async () => {
+      const res = await axiosInstance.get("/orders");
+      return res.data?.orders || [];
+    },
+    staleTime: 1000 * 60,
+  });
+}
+
+export function useClearCart() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const res = await axiosInstance.delete("/cart");
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cart"] });
+    },
+  });
+}

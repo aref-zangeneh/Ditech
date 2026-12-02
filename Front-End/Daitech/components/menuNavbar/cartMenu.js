@@ -1,71 +1,142 @@
+"use client";
+
 import React from "react";
-import speaker from "../../public/images/speker_product.png";
+import Link from "next/link";
+import Image from "next/image";
 import Trash from "../../public/images/icon/trash.svg";
 import Plus from "../../public/images/icon/plus-counter.svg";
-
-import Image from "next/image";
+import {
+  useCart,
+  useUpdateCartItem,
+  useRemoveCartItem,
+} from "@/hooks/useStorefront";
 
 const CartMenu = ({ setCartHover }) => {
+  const { data: cartData, isLoading } = useCart();
+  const updateItem = useUpdateCartItem();
+  const removeItem = useRemoveCartItem();
+
+  const items = cartData?.items || [];
+  const totalItems = cartData?.totalItems || 0;
+  const totalPrice = Number(cartData?.totalPrice || 0);
+
   return (
     <div
-      onMouseLeave={() => {
-        setCartHover(false);
-      }}
-      className="w-[395px] z-10 bg-white p-2 rounded-br-[20px] rounded-bl-[20px] flex flex-col justify-start items-start gap-[20px] border border-[#E6E7EF] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+      onMouseLeave={() => setCartHover(false)}
+      className="w-[395px] z-50 bg-white p-3 rounded-br-[20px] rounded-bl-[20px] flex flex-col border border-[#E6E7EF] shadow-[0_6px_18px_rgba(0,0,0,0.08)] yekanImp"
     >
-      <div className="rounded-[8px] p-4 flex flex-col gap-[15px] w-full">
-        <div className="flex justify-between items-start">
-          <span className="text-[18px] font-[600] text-[#292A33]">
-            سبد خرید
+      <div className="rounded-[8px] p-3 flex flex-col gap-[14px] w-full">
+        <div className="flex justify-between items-center border-b border-[#E6E7EF] pb-3">
+          <span className="text-[16px] font-[600] text-[#292A33]">سبد خرید</span>
+          <span className="text-[12px] font-[400] text-[#6F7285] faNum">
+            {totalItems} کالا
           </span>
-          <span className="text-[13px] font-[400] text-[#6F7285]"> ۲ کالا</span>
         </div>
-        <div className="flex flex-col gap-2 cursor-pointer">
-          <div className="flex justify-start items-center gap-2">
-            <div className="flex justify-start items-center gap-[11px]">
-              <Image src={speaker} alt="speaker" width={45} height={45} />
-              <span className="text-[13px] font-[400] text-[#292A33]">
-                لورم ایپسوم متن ساخت...
+
+        {isLoading ? (
+          <p className="text-[12px] text-[#6F7285] text-center py-4">
+            در حال بارگذاری...
+          </p>
+        ) : items.length === 0 ? (
+          <div className="py-6 text-center space-y-2">
+            <p className="text-[13px] text-[#6F7285]">سبد خرید شما خالی است.</p>
+            <Link
+              href="/store"
+              onClick={() => setCartHover(false)}
+              className="inline-block text-[12px] text-[#F57313] hover:underline"
+            >
+              مشاهده محصولات فروشگاه
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col divide-y divide-[#F1F1FB] max-h-[270px] overflow-y-auto">
+              {items.map((item) => (
+                <div key={item.id} className="py-2.5 flex flex-col gap-2">
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href={`/store/${item.productId}`}
+                      onClick={() => setCartHover(false)}
+                      className="shrink-0"
+                    >
+                      <img
+                        src={item.image || "/images/blog1.png"}
+                        alt={item.title}
+                        className="w-12 h-12 rounded-[8px] object-contain bg-[#F9F9FD] p-1 border border-[#E6E7EF]/60"
+                      />
+                    </Link>
+                    <div className="min-w-0 flex-1 text-right">
+                      <Link
+                        href={`/store/${item.productId}`}
+                        onClick={() => setCartHover(false)}
+                        className="text-[12px] text-[#292A33] hover:text-[#F57313] font-[500] line-clamp-1"
+                      >
+                        {item.title}
+                      </Link>
+                      {item.variantLabel && (
+                        <p className="text-[11px] text-[#6F7285]">{item.variantLabel}</p>
+                      )}
+                      <p className="text-[12px] text-[#F57313] font-[600] faNum mt-0.5">
+                        {Number(item.effectivePrice || 0).toLocaleString()} تومان
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={updateItem.isPending || removeItem.isPending}
+                      onClick={() =>
+                        item.quantity <= 1
+                          ? removeItem.mutate(item.id)
+                          : updateItem.mutate({ itemId: item.id, quantity: item.quantity - 1 })
+                      }
+                      className="border border-[#E6E7EF] hover:border-red-300 p-1.5 bg-[#F1F1FB] rounded-[8px] cursor-pointer"
+                      title={item.quantity <= 1 ? "حذف" : "کاهش تعداد"}
+                    >
+                      {item.quantity <= 1 ? (
+                        <Image src={Trash} alt="حذف" width={16} height={16} />
+                      ) : (
+                        <span className="w-4 h-4 flex items-center justify-center text-[#292A33] font-bold text-xs">
+                          −
+                        </span>
+                      )}
+                    </button>
+                    <span className="border border-[#E6E7EF] px-3 py-1 rounded-[8px] text-[#292A33] text-[12px] font-[600] faNum">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={updateItem.isPending}
+                      onClick={() =>
+                        updateItem.mutate({ itemId: item.id, quantity: item.quantity + 1 })
+                      }
+                      className="border border-[#E6E7EF] hover:border-[#F57313] p-1.5 bg-[#F1F1FB] rounded-[8px] cursor-pointer"
+                      title="افزایش تعداد"
+                    >
+                      <Image src={Plus} alt="افزایش" width={16} height={16} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-[#E6E7EF] pt-3 flex items-center justify-between text-[13px]">
+              <span className="text-[#6F7285]">مبلغ قابل پرداخت:</span>
+              <span className="font-[700] text-[#F57313] faNum">
+                {totalPrice.toLocaleString()} تومان
               </span>
             </div>
-          </div>
-          <div className="flex justify-end items-center gap-2">
-            <div className="border-[1px] border-solid border-[#E6E7EF] p-[10px] bg-[#F1F1FB] rounded-[10px]">
-              <Image src={Trash} alt="Trash" width={24} height={24} />
-            </div>
-            <div className="border-[1px] border-solid border-[#E6E7EF] px-[20px] py-[12px]  rounded-[10px]">
-              <span className="text-[#6F7285] text-[13px] font-[600]">۱</span>
-            </div>
-            <div className="border-[1px] border-solid border-[#E6E7EF] p-[10px] bg-[#F1F1FB] rounded-[10px]">
-              <Image src={Plus} alt="Plus" width={24} height={24} />
-            </div>
-          </div>
-        </div>
-        <div className="border-t border-[#E6E7EF] flex flex-col justify-end items-center w-full px-[10px] relative"></div>
-        <div className="flex flex-col gap-2 cursor-pointer">
-          <div className="flex justify-start items-center gap-2">
-            <div className="flex justify-start items-center gap-[11px]">
-              <Image src={speaker} alt="speaker" width={45} height={45} />
-              <span className="text-[13px] font-[400] text-[#292A33]">
-                لورم ایپسوم متن ساخت...
-              </span>
-            </div>
-          </div>
-          <div className="flex justify-end items-center gap-2">
-            <div className="border-[1px] border-solid border-[#E6E7EF] p-[10px] bg-[#F1F1FB] rounded-[10px]">
-              <Image src={Trash} alt="Trash" width={24} height={24} />
-            </div>
-            <div className="border-[1px] border-solid border-[#E6E7EF] px-[20px] py-[12px]  rounded-[10px]">
-              <span className="text-[#6F7285] text-[13px] font-[600]">۱</span>
-            </div>
-            <div className="border-[1px] border-solid border-[#E6E7EF] p-[10px] bg-[#F1F1FB] rounded-[10px]">
-              <Image src={Plus} alt="Plus" width={24} height={24} />
-            </div>
-          </div>
-        </div>
-        <div className="py-[10px] px-[14px] bg-[#F57313] rounded-[10px] text-center">
-          <span className="text-[13px] font-[400] text-white">مشاهده سبد </span>
-        </div>
+
+            <Link
+              href="/cart"
+              onClick={() => setCartHover(false)}
+              className="py-[10px] px-[14px] bg-[#F57313] hover:bg-[#e2650c] rounded-[10px] text-center text-[13px] font-[500] text-white transition-colors"
+            >
+              مشاهده سبد و تکمیل خرید
+            </Link>
+          </>
+        )}
       </div>
     </div>
   );

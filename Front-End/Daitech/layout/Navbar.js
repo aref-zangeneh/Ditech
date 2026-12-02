@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useCurrentUser } from "@/hooks/useAuth";
+import { useCart } from "@/hooks/useStorefront";
 import logo from "../public/images/daitech_logo.png";
 import login from "../public/images/icon/login.svg";
 import cart from "../public/images/icon/cart.svg";
@@ -38,6 +39,8 @@ const POPULAR_SEARCHES = [
 const Navbar = () => {
   const router = useRouter();
   const { data: currentUser } = useCurrentUser();
+  const { data: cartData } = useCart();
+  const cartCount = cartData?.totalItems || 0;
   const [isHovered, setIsHovered] = useState(false);
   const [brandHover, setBrandHover] = useState(false);
   const [moreHover, setMoreHover] = useState(false);
@@ -300,10 +303,15 @@ const Navbar = () => {
             <div className="flex gap-4 items-end justify-end w-full">
               <Link
                 href="/cart"
-                className="text-[#292A33] border-[1px] border-solid hover:bg-[#F1F1FB] border-[#E6E7EF] py-[10px] px-[12px] rounded-[10px] cursor-pointer"
+                className="relative text-[#292A33] border-[1px] border-solid hover:bg-[#F1F1FB] border-[#E6E7EF] py-[10px] px-[12px] rounded-[10px] cursor-pointer"
                 onMouseEnter={() => setCartHover(true)}
               >
                 <Image src={cart} alt="cart" />
+                {cartCount > 0 && (
+                  <span className="absolute -top-2 -right-2 min-w-[20px] h-[20px] px-1 rounded-full bg-[#F57313] text-white text-[11px] font-[700] flex items-center justify-center faNum">
+                    {cartCount}
+                  </span>
+                )}
               </Link>
               {currentUser ? (
                 <Link href="/profile">

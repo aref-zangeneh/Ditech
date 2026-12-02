@@ -1,0 +1,789 @@
+using API.Security;
+using Domain.Entities.Catalog;
+using Domain.Entities.Common;
+using Domain.Entities.Customers;
+using Domain.Entities.Discounts;
+using Domain.Entities.Orders;
+using Domain.Entities.Orders.Enums;
+using Domain.Interfaces.Persistence;
+using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json;
+using System.Text;
+using System.Xml.Linq;
+
+namespace API.Controllers;
+
+[ApiController]
+public class CheckoutController : ControllerBase
+{
+    private readonly IRepository<Customer> _customerRepository;
+    private readonly IRepository<Address> _addressRepository;
+    private readonly IRepository<CustomerAddressMapping> _customerAddressRepository;
+    private readonly IRepository<ShoppingCartItem> _cartRepository;
+    private readonly IRepository<Product> _productRepository;
+    private readonly IRepository<ProductPicture> _productPictureRepository;
+    private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
+    private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
+    private readonly IRepository<Order> _orderRepository;
+    private readonly IRepository<OrderItem> _orderItemRepository;
+    private readonly IRepository<Discount> _discountRepository;
+    private readonly IConfiguration _configuration;
+
+    private static readonly List<ShippingMethodOption> ShippingMethods = new()
+    {
+        new ShippingMethodOption("post", "ارسال با پست پیشتاز", "تحویل ۲ تا ۴ روز کاری در سراسر کشور", 100000m),
+        new ShippingMethodOption("tipax", "ارسال با تیپاکس", "پرداخت هزینه ارسال هنگام تحویل (پس‌کرایه)", 0m),
+        new ShippingMethodOption("express", "اکسپرس ویژه تهران", "تحویل فوری همان‌روز با پیک اختصاصی دای‌تک", 200000m),
+        new ShippingMethodOption("pickup", "تحویل حضوری از فروشگاه دای‌تک", "رایگان — مراجعه حضوری با کد سفارش", 0m),
+    };
+
+    public CheckoutController(
+        IRepository<Customer> customerRepository,
+        IRepository<Address> addressRepository,
+        IRepository<CustomerAddressMapping> customerAddressRepository,
+        IRepository<ShoppingCartItem> cartRepository,
+        IRepository<Product> productRepository,
+        IRepository<ProductPicture> productPictureRepository,
+        IRepository<ProductAttributeValue> productAttributeValueRepository,
+        IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
+        IRepository<Order> orderRepository,
+        IRepository<OrderItem> orderItemRepository,
+        IRepository<Discount> discountRepository,
+        IConfiguration configuration)
+    {
+        _customerRepository = customerRepository;
+        _addressRepository = addressRepository;
+        _customerAddressRepository = customerAddressRepository;
+        _cartRepository = cartRepository;
+        _productRepository = productRepository;
+        _productPictureRepository = productPictureRepository;
+        _productAttributeValueRepository = productAttributeValueRepository;
+        _productAttributeCombinationRepository = productAttributeCombinationRepository;
+        _orderRepository = orderRepository;
+        _orderItemRepository = orderItemRepository;
+        _discountRepository = discountRepository;
+        _configuration = configuration;
+    }
+
+    private async Task<Customer> ResolveCustomerAsync()
+    {
+        var authCustomerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
+        if (authCustomerId.HasValue)
+        {
+            var authCustomer = await _customerRepository.GetByIdAsync(authCustomerId.Value, includeDeleted: false);
+            if (authCustomer != null && authCustomer.Active && !authCustomer.Deleted)
+                return authCustomer;
+        }
+
+        var rawGuid = Request.Headers["X-Guest-Id"].FirstOrDefault();
+        if (!Guid.TryParse(rawGuid, out var guestGuid))
+            guestGuid = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+        var existing = (await _customerRepository.GetAllAsync(
+            q => q.Where(c => c.CustomerGuid == guestGuid && !c.Deleted),
+            includeDeleted: false)).FirstOrDefault();
+
+        if (existing != null)
+            return existing;
+
+        var now = DateTime.UtcNow;
+        var guest = new Customer
+        {
+            CustomerGuid = guestGuid,
+            Active = true,
+            CreatedOnUtc = now,
+            LastActivityDateUtc = now,
+            Email = string.Empty,
+            Username = string.Empty,
+            SystemName = string.Empty
+        };
+        await _customerRepository.InsertAsync(guest, publishEvent: false);
+        return guest;
+    }
+
+    #region Addresses
+
+    [HttpGet("/api/addresses")]
+    public async Task<IActionResult> GetAddresses()
+    {
+        var customer = await ResolveCustomerAsync();
+        var mappings = (await _customerAddressRepository.GetAllAsync(
+            q => q.Where(m => m.CustomerId == customer.Id))).ToList();
+
+        var addressIds = mappings.Select(m => m.AddressId).Distinct().ToList();
+        if (addressIds.Count == 0)
+            return Ok(new { addresses = Array.Empty<object>() });
+
+        var addresses = (await _addressRepository.GetAllAsync(
+            q => q.Where(a => addressIds.Contains(a.Id)))).OrderByDescending(a => a.Id).ToList();
+
+        return Ok(new
+        {
+            addresses = addresses.Select(MapAddressDto)
+        });
+    }
+
+    [HttpPost("/api/addresses")]
+    public async Task<IActionResult> CreateAddress([FromBody] CreateAddressRequest request)
+    {
+        if (request == null)
+            return BadRequest(new { message = "اطلاعات آدرس ارسال نشده است." });
+
+        var firstName = (request.FirstName ?? string.Empty).Trim();
+        var lastName = (request.LastName ?? string.Empty).Trim();
+        var phone = ToAsciiDigits(request.PhoneNumber ?? string.Empty).Trim();
+        var city = (request.City ?? string.Empty).Trim();
+        var address1 = (request.Address1 ?? string.Empty).Trim();
+        var zip = ToAsciiDigits(request.ZipPostalCode ?? string.Empty).Trim();
+
+        if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(address1))
+            return BadRequest(new { message = "نام گیرنده، شماره تماس و نشانی پستی الزامی است." });
+
+        var customer = await ResolveCustomerAsync();
+        var addr = new Address
+        {
+            FirstName = firstName,
+            LastName = lastName,
+            Email = (request.Email ?? customer.Email ?? string.Empty).Trim(),
+            PhoneNumber = phone,
+            City = string.IsNullOrWhiteSpace(city) ? "تهران" : city,
+            County = (request.Province ?? string.Empty).Trim(),
+            Address1 = address1,
+            Address2 = (request.Address2 ?? string.Empty).Trim(),
+            ZipPostalCode = zip,
+            Company = (request.Company ?? customer.Company ?? string.Empty).Trim(),
+            NationalCode = ToAsciiDigits(request.NationalCode ?? customer.NationalCode ?? string.Empty).Trim(),
+            CreatedOnUtc = DateTime.UtcNow
+        };
+
+        await _addressRepository.InsertAsync(addr, publishEvent: false);
+        await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
+        {
+            CustomerId = customer.Id,
+            AddressId = addr.Id
+        }, publishEvent: false);
+
+        if (!customer.ShippingAddressId.HasValue)
+        {
+            customer.ShippingAddressId = addr.Id;
+            customer.BillingAddressId = addr.Id;
+            await _customerRepository.UpdateAsync(customer, publishEvent: false);
+        }
+
+        return Ok(new { address = MapAddressDto(addr) });
+    }
+
+    [HttpDelete("/api/addresses/{id:int}")]
+    public async Task<IActionResult> DeleteAddress(int id)
+    {
+        var customer = await ResolveCustomerAsync();
+        var mapping = (await _customerAddressRepository.GetAllAsync(
+            q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == id))).FirstOrDefault();
+
+        if (mapping == null)
+            return NotFound(new { message = "آدرس مورد نظر یافت نشد." });
+
+        await _customerAddressRepository.DeleteAsync(mapping, publishEvent: false);
+
+        if (customer.ShippingAddressId == id) customer.ShippingAddressId = null;
+        if (customer.BillingAddressId == id) customer.BillingAddressId = null;
+        await _customerRepository.UpdateAsync(customer, publishEvent: false);
+
+        return Ok(new { ok = true });
+    }
+
+    #endregion
+
+    #region Shipping & Coupon
+
+    [HttpGet("/api/checkout/shipping-methods")]
+    public IActionResult GetShippingMethods()
+    {
+        return Ok(new { methods = ShippingMethods });
+    }
+
+    [HttpPost("/api/checkout/validate-coupon")]
+    public async Task<IActionResult> ValidateCoupon([FromBody] ValidateCouponRequest request)
+    {
+        var code = (request?.Code ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(new { message = "لطفاً کد تخفیف را وارد کنید." });
+
+        var subtotal = request?.Subtotal ?? 0m;
+        var (discount, amount, error) = await EvaluateCouponAsync(code, subtotal);
+        if (discount == null)
+            return BadRequest(new { message = error });
+
+        return Ok(new
+        {
+            valid = true,
+            code = discount.CouponCode,
+            name = discount.Name,
+            discountAmount = amount,
+            message = $"کد تخفیف «{discount.Name}» با موفقیت اعمال شد."
+        });
+    }
+
+    private async Task<(Discount? Discount, decimal Amount, string Error)> EvaluateCouponAsync(string code, decimal subtotal)
+    {
+        var now = DateTime.UtcNow;
+        var discount = (await _discountRepository.GetAllAsync(
+            q => q.Where(d => d.RequiresCouponCode && d.CouponCode != null)))
+            .FirstOrDefault(d => string.Equals(d.CouponCode?.Trim(), code.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (discount == null)
+            return (null, 0m, "کد تخفیف واردشده معتبر نیست.");
+
+        if (discount.StartDateUtc.HasValue && discount.StartDateUtc.Value > now)
+            return (null, 0m, "زمان استفاده از این کد تخفیف هنوز فرا نرسیده است.");
+
+        if (discount.EndDateUtc.HasValue && discount.EndDateUtc.Value < now)
+            return (null, 0m, "مهلت استفاده از این کد تخفیف به پایان رسیده است.");
+
+        decimal amount;
+        if (discount.UsePercentage)
+        {
+            amount = Math.Round(subtotal * discount.DiscountPercentage / 100m, 0);
+            if (discount.MaximumDiscountAmount.HasValue && discount.MaximumDiscountAmount.Value > 0 && amount > discount.MaximumDiscountAmount.Value)
+                amount = discount.MaximumDiscountAmount.Value;
+        }
+        else
+        {
+            amount = discount.DiscountAmount;
+        }
+
+        if (amount > subtotal)
+            amount = subtotal;
+
+        return (discount, Math.Max(0m, amount), string.Empty);
+    }
+
+    #endregion
+
+    #region Orders (Place Order & History)
+
+    [HttpPost("/api/checkout/orders")]
+    public async Task<IActionResult> PlaceOrder([FromBody] PlaceOrderRequest request)
+    {
+        if (request == null)
+            return BadRequest(new { message = "اطلاعات سفارش ارسال نشده است." });
+
+        var customer = await ResolveCustomerAsync();
+        var cartItems = (await _cartRepository.GetAllAsync(
+            q => q.Where(i => i.CustomerId == customer.Id && i.ShoppingCartTypeId == (int)ShoppingCartType.ShoppingCart)))
+            .ToList();
+
+        if (cartItems.Count == 0)
+            return BadRequest(new { message = "سبد خرید شما خالی است." });
+
+        // Resolve or create shipping/billing address
+        Address? shippingAddress = null;
+        if (request.AddressId.HasValue && request.AddressId.Value > 0)
+        {
+            var mapping = (await _customerAddressRepository.GetAllAsync(
+                q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == request.AddressId.Value))).FirstOrDefault();
+            if (mapping != null)
+                shippingAddress = await _addressRepository.GetByIdAsync(mapping.AddressId);
+        }
+
+        if (shippingAddress == null && request.NewAddress != null)
+        {
+            var na = request.NewAddress;
+            if (string.IsNullOrWhiteSpace(na.FirstName) || string.IsNullOrWhiteSpace(na.PhoneNumber) || string.IsNullOrWhiteSpace(na.Address1))
+                return BadRequest(new { message = "لطفاً نام گیرنده، شماره تماس و نشانی پستی را کامل وارد کنید." });
+
+            shippingAddress = new Address
+            {
+                FirstName = na.FirstName.Trim(),
+                LastName = (na.LastName ?? string.Empty).Trim(),
+                Email = (na.Email ?? customer.Email ?? string.Empty).Trim(),
+                PhoneNumber = ToAsciiDigits(na.PhoneNumber).Trim(),
+                City = string.IsNullOrWhiteSpace(na.City) ? "تهران" : na.City.Trim(),
+                County = (na.Province ?? string.Empty).Trim(),
+                Address1 = na.Address1.Trim(),
+                Address2 = (na.Address2 ?? string.Empty).Trim(),
+                ZipPostalCode = ToAsciiDigits(na.ZipPostalCode ?? string.Empty).Trim(),
+                Company = (na.Company ?? customer.Company ?? string.Empty).Trim(),
+                NationalCode = ToAsciiDigits(na.NationalCode ?? customer.NationalCode ?? string.Empty).Trim(),
+                CreatedOnUtc = DateTime.UtcNow
+            };
+            await _addressRepository.InsertAsync(shippingAddress, publishEvent: false);
+            await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
+            {
+                CustomerId = customer.Id,
+                AddressId = shippingAddress.Id
+            }, publishEvent: false);
+        }
+
+        if (shippingAddress == null)
+            return BadRequest(new { message = "لطفاً آدرس دریافت سفارش را انتخاب یا ثبت کنید." });
+
+        // Load products, combinations, and attribute value names for authoritative validation & pricing
+        var productIds = cartItems.Select(i => i.ProductId).Distinct().ToList();
+        var products = (await _productRepository.GetAllAsync(
+            q => q.Where(p => productIds.Contains(p.Id) && !p.Deleted),
+            includeDeleted: false)).ToDictionary(p => p.Id);
+
+        var allCombos = (await _productAttributeCombinationRepository.GetAllAsync(
+            q => q.Where(c => productIds.Contains(c.ProductId)))).ToList();
+
+        var allAttrValueIds = cartItems
+            .SelectMany(i => ExtractAttributeValueIds(i.AttributesXml))
+            .Distinct()
+            .ToList();
+        var attrValuesMap = allAttrValueIds.Count > 0
+            ? (await _productAttributeValueRepository.GetAllAsync(
+                q => q.Where(v => allAttrValueIds.Contains(v.Id)))).ToDictionary(v => v.Id)
+            : new Dictionary<int, ProductAttributeValue>();
+
+        decimal subtotal = 0m;
+        decimal productDiscountTotal = 0m;
+        var preparedItems = new List<(ShoppingCartItem Cart, Product Product, ProductAttributeCombination? Combo, decimal UnitPrice, decimal OldPrice, string AttrDesc)>();
+
+        foreach (var item in cartItems)
+        {
+            if (!products.TryGetValue(item.ProductId, out var p) || !p.Published)
+                return BadRequest(new { message = "یکی از محصولات سبد خرید دیگر موجود نیست." });
+
+            var valueIds = ExtractAttributeValueIds(item.AttributesXml);
+            var matchedCombo = valueIds.Count > 0
+                ? allCombos.FirstOrDefault(c => c.ProductId == p.Id && ExtractAttributeValueIds(c.AttributesXml).SequenceEqual(valueIds))
+                : null;
+
+            // Authoritative stock check
+            if (p.ManageInventoryMethodId == 2 && matchedCombo != null)
+            {
+                if (!matchedCombo.AllowOutOfStockOrders && matchedCombo.StockQuantity < item.Quantity)
+                    return BadRequest(new { message = $"موجودی «{p.Name}» برای رنگ/تنوع انتخابی کافی نیست (موجودی: {matchedCombo.StockQuantity} عدد)." });
+            }
+            else if (p.ManageInventoryMethodId == 1)
+            {
+                if (p.StockQuantity < item.Quantity)
+                    return BadRequest(new { message = $"موجودی «{p.Name}» کافی نیست (موجودی: {p.StockQuantity} عدد)." });
+            }
+
+            var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
+                ? item.CurrentPrice.Value
+                : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
+                    ? matchedCombo.OverriddenPrice.Value
+                    : p.Price);
+
+            var baseOldPrice = matchedCombo?.OldPrice.HasValue == true && matchedCombo.OldPrice.Value > 0
+                ? matchedCombo.OldPrice.Value
+                : p.OldPrice;
+            var oldPrice = baseOldPrice > unitPrice ? baseOldPrice : unitPrice;
+
+            var attrDesc = string.Join(" / ", valueIds
+                .Where(id => attrValuesMap.ContainsKey(id))
+                .Select(id => attrValuesMap[id].Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n)));
+
+            subtotal += unitPrice * item.Quantity;
+            productDiscountTotal += (oldPrice - unitPrice) * item.Quantity;
+            preparedItems.Add((item, p, matchedCombo, unitPrice, oldPrice, attrDesc));
+        }
+
+        // Shipping fee
+        var shipOption = ShippingMethods.FirstOrDefault(s =>
+            string.Equals(s.Id, request.ShippingMethodId, StringComparison.OrdinalIgnoreCase)) ?? ShippingMethods[0];
+        var shippingCost = shipOption.Cost;
+        var pickupInStore = shipOption.Id == "pickup";
+
+        // Optional coupon discount
+        decimal couponDiscount = 0m;
+        if (!string.IsNullOrWhiteSpace(request.CouponCode))
+        {
+            var (discount, amount, error) = await EvaluateCouponAsync(request.CouponCode, subtotal);
+            if (discount == null)
+                return BadRequest(new { message = error });
+            couponDiscount = amount;
+        }
+
+        var orderTotal = Math.Max(0m, subtotal + shippingCost - couponDiscount);
+
+        // Payment method
+        var paymentMethod = (request.PaymentMethod ?? "online").Trim().ToLowerInvariant();
+        var (paymentSystemName, paymentStatusId, orderStatusId) = paymentMethod switch
+        {
+            "cod" => ("Payments.CashOnDelivery", 10, 10),         // Pending payment, Pending order
+            "bank_transfer" => ("Payments.BankTransfer", 10, 10), // Pending payment, Pending order
+            _ => ("Payments.OnlineGateway", 30, 20)               // Paid (sandbox), Processing
+        };
+
+        var now = DateTime.UtcNow;
+        var customOrderNumber = $"DT-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+
+        var notesParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(request.BuyerType))
+            notesParts.Add($"نوع خریدار: {(request.BuyerType == "legal" ? "حقوقی" : "حقیقی")}");
+        if (!string.IsNullOrWhiteSpace(request.DeliveryDate))
+            notesParts.Add($"بازه تحویل: {request.DeliveryDate.Trim()}");
+        if (!string.IsNullOrWhiteSpace(request.ShippingNotes))
+            notesParts.Add($"توضیحات ارسال: {request.ShippingNotes.Trim()}");
+
+        var order = new Order
+        {
+            OrderGuid = Guid.NewGuid(),
+            CustomOrderNumber = customOrderNumber,
+            StoreId = 1,
+            CustomerId = customer.Id,
+            BillingAddressId = shippingAddress.Id,
+            ShippingAddressId = pickupInStore ? null : shippingAddress.Id,
+            PickupAddressId = pickupInStore ? shippingAddress.Id : null,
+            PickupInStore = pickupInStore,
+            OrderStatusId = orderStatusId,
+            ShippingStatusId = pickupInStore ? 10 : 20, // ShippingNotRequired or NotYetShipped
+            PaymentStatusId = paymentStatusId,
+            PaymentMethodSystemName = paymentSystemName,
+            CustomerCurrencyCode = "IRR",
+            CurrencyRate = 1m,
+            CustomerTaxDisplayTypeId = 0,
+            VatNumber = string.Empty,
+            OrderSubtotalInclTax = subtotal,
+            OrderSubtotalExclTax = subtotal,
+            OrderSubTotalDiscountInclTax = productDiscountTotal,
+            OrderSubTotalDiscountExclTax = productDiscountTotal,
+            OrderShippingInclTax = shippingCost,
+            OrderShippingExclTax = shippingCost,
+            PaymentMethodAdditionalFeeInclTax = 0m,
+            PaymentMethodAdditionalFeeExclTax = 0m,
+            TaxRates = string.Empty,
+            OrderTax = 0m,
+            OrderDiscount = couponDiscount,
+            CustomerClubDiscount = 0m,
+            OrderTotal = orderTotal,
+            RefundedAmount = 0m,
+            CheckoutAttributeDescription = string.Join(" | ", notesParts),
+            CheckoutAttributesXml = string.Empty,
+            CustomerLanguageId = 3,
+            AffiliateId = 0,
+            CustomerIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            AllowStoringCreditCardNumber = false,
+            ShippingMethod = shipOption.Title,
+            ShippingRateComputationMethodSystemName = $"Shipping.{shipOption.Id}",
+            Deleted = false,
+            CreatedOnUtc = now,
+            PaidDateUtc = paymentStatusId == 30 ? now : null,
+            NPSSmsSent = false
+        };
+
+        await _orderRepository.InsertAsync(order, publishEvent: false);
+
+        // Insert OrderItems & deduct inventory
+        var responseItems = new List<object>();
+        foreach (var entry in preparedItems)
+        {
+            var oi = new OrderItem
+            {
+                OrderItemGuid = Guid.NewGuid(),
+                OrderId = order.Id,
+                ProductId = entry.Product.Id,
+                Quantity = entry.Cart.Quantity,
+                UnitPriceInclTax = entry.UnitPrice,
+                UnitPriceExclTax = entry.UnitPrice,
+                PriceInclTax = entry.UnitPrice * entry.Cart.Quantity,
+                PriceExclTax = entry.UnitPrice * entry.Cart.Quantity,
+                DiscountAmountInclTax = (entry.OldPrice - entry.UnitPrice) * entry.Cart.Quantity,
+                DiscountAmountExclTax = (entry.OldPrice - entry.UnitPrice) * entry.Cart.Quantity,
+                OriginalProductCost = entry.Product.ProductCost,
+                AttributeDescription = entry.AttrDesc,
+                AttributesXml = entry.Cart.AttributesXml ?? string.Empty,
+                DownloadCount = 0,
+                IsDownloadActivated = false
+            };
+            await _orderItemRepository.InsertAsync(oi, publishEvent: false);
+
+            // Deduct stock quantity
+            if (entry.Product.ManageInventoryMethodId == 2 && entry.Combo != null)
+            {
+                entry.Combo.StockQuantity = Math.Max(0, entry.Combo.StockQuantity - entry.Cart.Quantity);
+                await _productAttributeCombinationRepository.UpdateAsync(entry.Combo, publishEvent: false);
+
+                entry.Product.StockQuantity = Math.Max(0, entry.Product.StockQuantity - entry.Cart.Quantity);
+                await _productRepository.UpdateAsync(entry.Product, publishEvent: false);
+            }
+            else if (entry.Product.ManageInventoryMethodId == 1)
+            {
+                entry.Product.StockQuantity = Math.Max(0, entry.Product.StockQuantity - entry.Cart.Quantity);
+                await _productRepository.UpdateAsync(entry.Product, publishEvent: false);
+            }
+
+            // Delete from shopping cart
+            await _cartRepository.DeleteAsync(entry.Cart, publishEvent: false);
+
+            responseItems.Add(new
+            {
+                productId = entry.Product.Id,
+                title = entry.Product.Name,
+                sku = !string.IsNullOrWhiteSpace(entry.Combo?.Sku) ? entry.Combo.Sku : entry.Product.Sku,
+                variantLabel = entry.AttrDesc,
+                quantity = entry.Cart.Quantity,
+                unitPrice = entry.UnitPrice,
+                lineTotal = entry.UnitPrice * entry.Cart.Quantity,
+                image = await ResolveProductImageAsync(entry.Product)
+            });
+        }
+
+        customer.HasShoppingCartItems = false;
+        customer.LastActivityDateUtc = now;
+        await _customerRepository.UpdateAsync(customer, publishEvent: false);
+
+        return Ok(new
+        {
+            order = new
+            {
+                id = order.Id,
+                orderNumber = order.CustomOrderNumber,
+                createdOnUtc = order.CreatedOnUtc,
+                orderStatusId = order.OrderStatusId,
+                orderStatus = TranslateOrderStatus(order.OrderStatusId),
+                paymentStatusId = order.PaymentStatusId,
+                paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
+                shippingStatusId = order.ShippingStatusId,
+                shippingStatus = TranslateShippingStatus(order.ShippingStatusId),
+                shippingMethod = order.ShippingMethod,
+                paymentMethod = TranslatePaymentMethod(order.PaymentMethodSystemName),
+                subtotal = order.OrderSubtotalInclTax,
+                productDiscount = order.OrderSubTotalDiscountInclTax,
+                shippingCost = order.OrderShippingInclTax,
+                couponDiscount = order.OrderDiscount,
+                total = order.OrderTotal,
+                notes = order.CheckoutAttributeDescription,
+                address = MapAddressDto(shippingAddress),
+                items = responseItems
+            }
+        });
+    }
+
+    [HttpGet("/api/orders")]
+    public async Task<IActionResult> GetOrders()
+    {
+        var customer = await ResolveCustomerAsync();
+        var orders = (await _orderRepository.GetAllAsync(
+            q => q.Where(o => o.CustomerId == customer.Id && !o.Deleted).OrderByDescending(o => o.Id),
+            includeDeleted: false)).ToList();
+
+        if (orders.Count == 0)
+            return Ok(new { orders = Array.Empty<object>() });
+
+        var orderIds = orders.Select(o => o.Id).ToList();
+        var allOrderItems = (await _orderItemRepository.GetAllAsync(
+            q => q.Where(oi => orderIds.Contains(oi.OrderId)))).ToList();
+
+        var productIds = allOrderItems.Select(oi => oi.ProductId).Distinct().ToList();
+        var products = productIds.Count > 0
+            ? (await _productRepository.GetAllAsync(
+                q => q.Where(p => productIds.Contains(p.Id)),
+                includeDeleted: true)).ToDictionary(p => p.Id)
+            : new Dictionary<int, Product>();
+
+        var itemsByOrder = allOrderItems.GroupBy(oi => oi.OrderId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var result = new List<object>();
+        foreach (var o in orders)
+        {
+            itemsByOrder.TryGetValue(o.Id, out var oItems);
+            var mappedItems = new List<object>();
+            if (oItems != null)
+            {
+                foreach (var oi in oItems)
+                {
+                    products.TryGetValue(oi.ProductId, out var p);
+                    mappedItems.Add(new
+                    {
+                        id = oi.Id,
+                        productId = oi.ProductId,
+                        title = p?.Name ?? $"محصول #{oi.ProductId}",
+                        variantLabel = oi.AttributeDescription ?? string.Empty,
+                        quantity = oi.Quantity,
+                        unitPrice = oi.UnitPriceInclTax,
+                        lineTotal = oi.PriceInclTax,
+                        image = p != null ? await ResolveProductImageAsync(p) : "/images/blog1.png"
+                    });
+                }
+            }
+
+            result.Add(new
+            {
+                id = o.Id,
+                orderNumber = o.CustomOrderNumber,
+                createdOnUtc = o.CreatedOnUtc,
+                orderStatusId = o.OrderStatusId,
+                orderStatus = TranslateOrderStatus(o.OrderStatusId),
+                paymentStatusId = o.PaymentStatusId,
+                paymentStatus = TranslatePaymentStatus(o.PaymentStatusId),
+                shippingStatus = TranslateShippingStatus(o.ShippingStatusId),
+                shippingMethod = o.ShippingMethod ?? string.Empty,
+                paymentMethod = TranslatePaymentMethod(o.PaymentMethodSystemName),
+                subtotal = o.OrderSubtotalInclTax,
+                shippingCost = o.OrderShippingInclTax,
+                couponDiscount = o.OrderDiscount,
+                total = o.OrderTotal,
+                itemsCount = mappedItems.Count,
+                items = mappedItems
+            });
+        }
+
+        return Ok(new { orders = result });
+    }
+
+    #endregion
+
+    private async Task<string> ResolveProductImageAsync(Product product)
+    {
+        var pic = (await _productPictureRepository.GetAllAsync(
+            q => q.Where(pp => pp.ProductId == product.Id).OrderBy(pp => pp.DisplayOrder)))
+            .FirstOrDefault();
+
+        if (pic != null)
+            return $"/api/pictures/{pic.PictureId}";
+
+        return !string.IsNullOrWhiteSpace(product.AdminComment) && product.AdminComment.StartsWith("/")
+            ? product.AdminComment
+            : "/images/blog1.png";
+    }
+
+    private static List<int> ExtractAttributeValueIds(string? xml)
+    {
+        var ids = new List<int>();
+        if (string.IsNullOrWhiteSpace(xml)) return ids;
+        try
+        {
+            var doc = XDocument.Parse(xml);
+            foreach (var el in doc.Descendants("Value"))
+            {
+                if (int.TryParse(el.Value?.Trim(), out var id))
+                    ids.Add(id);
+            }
+        }
+        catch { }
+        ids.Sort();
+        return ids;
+    }
+
+    private static string ToAsciiDigits(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return string.Empty;
+        var sb = new StringBuilder(input.Length);
+        foreach (var ch in input)
+        {
+            if (ch >= '\u06F0' && ch <= '\u06F9') sb.Append((char)('0' + (ch - '\u06F0')));
+            else if (ch >= '\u0660' && ch <= '\u0669') sb.Append((char)('0' + (ch - '\u0660')));
+            else sb.Append(ch);
+        }
+        return sb.ToString();
+    }
+
+    private static object MapAddressDto(Address a) => new
+    {
+        id = a.Id,
+        firstName = a.FirstName ?? string.Empty,
+        lastName = a.LastName ?? string.Empty,
+        receiver = $"{a.FirstName} {a.LastName}".Trim(),
+        phoneNumber = a.PhoneNumber ?? string.Empty,
+        email = a.Email ?? string.Empty,
+        province = a.County ?? string.Empty,
+        city = a.City ?? string.Empty,
+        address1 = a.Address1 ?? string.Empty,
+        address2 = a.Address2 ?? string.Empty,
+        zipPostalCode = a.ZipPostalCode ?? string.Empty,
+        company = a.Company ?? string.Empty,
+        nationalCode = a.NationalCode ?? string.Empty
+    };
+
+    private static string TranslateOrderStatus(int id) => id switch
+    {
+        10 => "در انتظار بررسی",
+        20 => "در حال پردازش",
+        30 => "تکمیل‌شده",
+        40 => "لغوشده",
+        _ => "ثبت‌شده"
+    };
+
+    private static string TranslatePaymentStatus(int id) => id switch
+    {
+        10 => "در انتظار پرداخت",
+        20 => "تأیید شده",
+        30 => "پرداخت‌شده",
+        40 => "مستردشده",
+        50 => "باطل‌شده",
+        _ => "نامشخص"
+    };
+
+    private static string TranslateShippingStatus(int id) => id switch
+    {
+        10 => "تحویل حضوری",
+        20 => "آماده‌سازی جهت ارسال",
+        25 => "ارسال جزئی",
+        30 => "ارسال‌شده",
+        40 => "تحویل‌داده‌شده",
+        _ => "در انتظار ارسال"
+    };
+
+    private static string TranslatePaymentMethod(string? sysName) => sysName switch
+    {
+        "Payments.CashOnDelivery" => "پرداخت در محل",
+        "Payments.BankTransfer" => "کارت به کارت / حواله بانکی",
+        _ => "پرداخت آنلاین اینترنتی"
+    };
+
+    public sealed record ShippingMethodOption(
+        [property: JsonProperty("id")] string Id,
+        [property: JsonProperty("title")] string Title,
+        [property: JsonProperty("description")] string Description,
+        [property: JsonProperty("cost")] decimal Cost);
+
+    public sealed class CreateAddressRequest
+    {
+        [JsonProperty("firstName")]
+        public string FirstName { get; set; } = string.Empty;
+        [JsonProperty("lastName")]
+        public string LastName { get; set; } = string.Empty;
+        [JsonProperty("phoneNumber")]
+        public string PhoneNumber { get; set; } = string.Empty;
+        [JsonProperty("email")]
+        public string Email { get; set; } = string.Empty;
+        [JsonProperty("province")]
+        public string Province { get; set; } = string.Empty;
+        [JsonProperty("city")]
+        public string City { get; set; } = string.Empty;
+        [JsonProperty("address1")]
+        public string Address1 { get; set; } = string.Empty;
+        [JsonProperty("address2")]
+        public string Address2 { get; set; } = string.Empty;
+        [JsonProperty("zipPostalCode")]
+        public string ZipPostalCode { get; set; } = string.Empty;
+        [JsonProperty("company")]
+        public string Company { get; set; } = string.Empty;
+        [JsonProperty("nationalCode")]
+        public string NationalCode { get; set; } = string.Empty;
+    }
+
+    public sealed class ValidateCouponRequest
+    {
+        [JsonProperty("code")]
+        public string Code { get; set; } = string.Empty;
+        [JsonProperty("subtotal")]
+        public decimal Subtotal { get; set; }
+    }
+
+    public sealed class PlaceOrderRequest
+    {
+        [JsonProperty("addressId")]
+        public int? AddressId { get; set; }
+        [JsonProperty("newAddress")]
+        public CreateAddressRequest? NewAddress { get; set; }
+        [JsonProperty("shippingMethodId")]
+        public string ShippingMethodId { get; set; } = "post";
+        [JsonProperty("paymentMethod")]
+        public string PaymentMethod { get; set; } = "online";
+        [JsonProperty("couponCode")]
+        public string CouponCode { get; set; } = string.Empty;
+        [JsonProperty("buyerType")]
+        public string BuyerType { get; set; } = "individual";
+        [JsonProperty("deliveryDate")]
+        public string DeliveryDate { get; set; } = string.Empty;
+        [JsonProperty("shippingNotes")]
+        public string ShippingNotes { get; set; } = string.Empty;
+    }
+}
