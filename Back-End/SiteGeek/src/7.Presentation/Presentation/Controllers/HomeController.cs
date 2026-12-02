@@ -6,7 +6,7 @@ namespace Presentation.Controllers
     {
         public virtual IActionResult Index()
         {
-            return View();
+            return Redirect("/Admin");
         }
     }
 }
