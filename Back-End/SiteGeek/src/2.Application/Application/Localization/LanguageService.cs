@@ -69,6 +69,7 @@ public partial class LanguageService : ILanguageService
             }
 
         await _languageRepository.DeleteAsync(language);
+        await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<Language>.Prefix);
     }
 
     /// <summary>
@@ -165,6 +166,7 @@ public partial class LanguageService : ILanguageService
     public virtual async Task InsertLanguageAsync(Language language)
     {
         await _languageRepository.InsertAsync(language);
+        await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<Language>.Prefix);
     }
 
     /// <summary>
@@ -176,6 +178,7 @@ public partial class LanguageService : ILanguageService
     {
         //update language
         await _languageRepository.UpdateAsync(language);
+        await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<Language>.Prefix);
     }
 
     /// <summary>
