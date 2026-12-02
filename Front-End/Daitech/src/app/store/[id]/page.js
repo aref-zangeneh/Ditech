@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProduct } from "@/hooks/useProduct";
@@ -42,6 +42,7 @@ export default function ProductDetailPage() {
 
   const [activeSection, setActiveSection] = useState("description");
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [selectedAttrs, setSelectedAttrs] = useState({});
   const [copied, setCopied] = useState(false);
   const [cartFeedback, setCartFeedback] = useState(null);
   const [wishlistFeedback, setWishlistFeedback] = useState(null);
@@ -51,6 +52,21 @@ export default function ProductDetailPage() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState("");
   const [reviewFeedback, setReviewFeedback] = useState(null);
+
+  useEffect(() => {
+    if (!product?.attributes || product.attributes.length === 0) {
+      setSelectedAttrs({});
+      return;
+    }
+    const defaults = {};
+    for (const attr of product.attributes) {
+      const vals = attr.values || [];
+      if (vals.length === 0) continue;
+      const pre = vals.find((v) => v.isPreSelected) || vals[0];
+      defaults[attr.mappingId] = pre.id;
+    }
+    setSelectedAttrs(defaults);
+  }, [product?.id, product?.attributes]);
 
   const { data: relatedData } = useProducts({
     page: 1,
@@ -86,15 +102,71 @@ export default function ProductDetailPage() {
     );
   }
 
-  const effectivePrice = Number(product.effectivePrice || product.off || product.price || 0);
-  const originalPrice = Number(product.price || 0);
-  const hasDiscount = Boolean(product.off && originalPrice > effectivePrice);
+  const productAttributes = product.attributes || [];
+  const productCombinations = product.combinations || [];
+
+  const selectedValueIds = Object.values(selectedAttrs)
+    .filter((v) => v !== undefined && v !== null && Number.isFinite(Number(v)))
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  const matchedCombo =
+    selectedValueIds.length > 0
+      ? productCombinations.find((c) => {
+          const cIds = [...(c.valueIds || [])].map(Number).sort((a, b) => a - b);
+          return (
+            cIds.length === selectedValueIds.length &&
+            cIds.every((v, idx) => v === selectedValueIds[idx])
+          );
+        }) || null
+      : null;
+
+  const baseEffectivePrice = Number(product.effectivePrice || product.off || product.price || 0);
+  let attrPriceAdjustment = 0;
+  const selectedVariantParts = [];
+  for (const attr of productAttributes) {
+    const valId = selectedAttrs[attr.mappingId];
+    const val = (attr.values || []).find((v) => v.id === valId);
+    if (val) {
+      selectedVariantParts.push({ name: attr.name, value: val.name, colorRgb: val.colorRgb });
+      if (val.priceAdjustment) {
+        attrPriceAdjustment += val.priceAdjustmentUsePercentage
+          ? (baseEffectivePrice * Number(val.priceAdjustment)) / 100
+          : Number(val.priceAdjustment);
+      }
+    }
+  }
+
+  const effectivePrice =
+    matchedCombo?.overriddenPrice != null && Number(matchedCombo.overriddenPrice) > 0
+      ? Number(matchedCombo.overriddenPrice)
+      : Math.max(0, baseEffectivePrice + attrPriceAdjustment);
+
+  const originalPrice =
+    matchedCombo?.oldPrice != null && Number(matchedCombo.oldPrice) > 0
+      ? Number(matchedCombo.oldPrice)
+      : Number(product.price || 0);
+
+  const hasDiscount = Boolean(originalPrice > effectivePrice && effectivePrice > 0);
+  const activeOffPercent = hasDiscount
+    ? Math.round(((originalPrice - effectivePrice) / originalPrice) * 100)
+    : product.offPercent;
+
+  const activeStock = matchedCombo
+    ? Number(matchedCombo.stockQuantity ?? 0)
+    : Number(product.stockQuantity ?? 0);
+
+  const activeOutOfStock = matchedCombo
+    ? activeStock <= 0 && !matchedCombo.allowOutOfStockOrders
+    : Boolean(product.isOutOfStock);
+
+  const activeSku = matchedCombo?.sku || product.sku || `DT-${product.id}`;
 
   const images =
     Array.isArray(product.images) && product.images.length > 0
       ? product.images
       : [product.image || "/images/blog1.png"];
-  const activeImage = images[selectedImageIdx] || images[0];
+  const activeImage = matchedCombo?.pictureUrl || images[selectedImageIdx] || images[0];
 
   const isFavorite = (wishlistData?.productIds || []).includes(Number(product.id));
   const reviews = reviewsData?.reviews || [];
@@ -131,11 +203,11 @@ export default function ProductDetailPage() {
   const defaultHeroCards = [
     { icon: "/images/icon/hugeicons_colors.svg", label: "برند", value: product.brand || "دای‌تک" },
     { icon: "/images/icon/maximize.svg", label: "دسته‌بندی", value: product.category || "پروژکتور" },
-    { icon: "/images/icon/lamp.svg", label: "کد محصول", value: product.sku || `DT-${product.id}` },
+    { icon: "/images/icon/lamp.svg", label: "کد محصول", value: activeSku },
     {
       icon: "/images/icon/resize.svg",
       label: "موجودی انبار",
-      value: product.isOutOfStock ? "ناموجود" : `${product.stockQuantity} عدد`,
+      value: activeOutOfStock ? "ناموجود" : `${activeStock} عدد`,
     },
   ];
   for (const card of defaultHeroCards) {
@@ -150,11 +222,11 @@ export default function ProductDetailPage() {
     { label: "نام محصول", value: product.title },
     { label: "برند سازنده", value: product.brand || "دای‌تک" },
     { label: "دسته‌بندی", value: product.category || "ویدئو پروژکتور" },
-    { label: "شناسه کالا (SKU)", value: product.sku || `DT-${product.id}` },
+    { label: "شناسه کالا (SKU)", value: activeSku },
     { label: "گارانتی", value: product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک" },
     {
       label: "وضعیت موجودی",
-      value: product.isOutOfStock ? "ناموجود" : `موجود (${product.stockQuantity} عدد در انبار)`,
+      value: activeOutOfStock ? "ناموجود" : `موجود (${activeStock} عدد در انبار)`,
     },
     ...adminSpecs.map((s) => ({ label: s.name, value: s.value })),
   ];
@@ -196,9 +268,13 @@ export default function ProductDetailPage() {
   };
 
   const handleAddToCart = async () => {
-    if (product.isOutOfStock || product.disableBuyButton || product.callForPrice) return;
+    if (activeOutOfStock || product.disableBuyButton || product.callForPrice) return;
     try {
-      await addToCart.mutateAsync({ productId: product.id, quantity: 1 });
+      await addToCart.mutateAsync({
+        productId: product.id,
+        quantity: 1,
+        selectedAttributeValueIds: selectedValueIds,
+      });
       setCartFeedback({ ok: true, msg: "به سبد خرید اضافه شد" });
       setTimeout(() => setCartFeedback(null), 3500);
     } catch (err) {
@@ -239,12 +315,12 @@ export default function ProductDetailPage() {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const buyDisabled = product.isOutOfStock || product.disableBuyButton || product.callForPrice;
+  const buyDisabled = activeOutOfStock || product.disableBuyButton || product.callForPrice;
   const buyButtonLabel = product.callForPrice
     ? "تماس برای قیمت: ۰۲۱-۹۱۳۱۴۰۱۴"
     : product.disableBuyButton
     ? "فروش غیرفعال"
-    : product.isOutOfStock
+    : activeOutOfStock
     ? "ناموجود"
     : addToCart.isPending
     ? "در حال افزودن..."
@@ -336,9 +412,9 @@ export default function ProductDetailPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Right Column: Gallery Card */}
             <div className="lg:col-span-3 bg-white border border-[#E6E7EF] rounded-[20px] p-5 relative flex flex-col items-center justify-between min-h-[380px] gap-4">
-              {product.offPercent && (
+              {activeOffPercent > 0 && (
                 <div className="absolute top-5 right-5 bg-[#F57313] text-white rounded-[10px] w-[48px] h-[48px] flex flex-col items-center justify-center faNumImp">
-                  <span className="text-[14px] font-bold leading-none">{product.offPercent}%</span>
+                  <span className="text-[14px] font-bold leading-none">{activeOffPercent}%</span>
                   <span className="text-[11px] font-light mt-0.5">تخفیف</span>
                 </div>
               )}
@@ -429,6 +505,56 @@ export default function ProductDetailPage() {
 
               <div className="border-t border-[#E6E7EF]" />
 
+              {/* Product Attributes / Variant Selector (e.g. Color, Capacity) */}
+              {productAttributes.length > 0 && (
+                <div className="space-y-3">
+                  {productAttributes.map((attr) => {
+                    const currentValId = selectedAttrs[attr.mappingId];
+                    const currentVal = (attr.values || []).find((v) => v.id === currentValId);
+                    return (
+                      <div key={attr.mappingId} className="space-y-2">
+                        <div className="flex items-center gap-2 text-[13px]">
+                          <span className="text-[#6F7285]">{attr.name}:</span>
+                          {currentVal && (
+                            <span className="font-[600] text-[#292A33]">{currentVal.name}</span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(attr.values || []).map((val) => {
+                            const isSelected = val.id === currentValId;
+                            return (
+                              <button
+                                key={val.id}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedAttrs((prev) => ({
+                                    ...prev,
+                                    [attr.mappingId]: val.id,
+                                  }))
+                                }
+                                className={`flex items-center gap-2 px-3 py-2 rounded-[10px] border text-[12px] cursor-pointer transition-all ${
+                                  isSelected
+                                    ? "border-[#F57313] bg-[#FFF3EB] text-[#F57313] font-[600] ring-1 ring-[#F57313]/30"
+                                    : "border-[#E6E7EF] bg-[#F9F9FD] text-[#292A33] hover:border-[#F57313]/60"
+                                }`}
+                              >
+                                {val.colorRgb && (
+                                  <span
+                                    className="w-4 h-4 rounded-full border border-black/15 shrink-0"
+                                    style={{ backgroundColor: val.colorRgb }}
+                                  />
+                                )}
+                                <span>{val.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* 4 Key Spec Mini-Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {heroSpecCards.map((card, i) => (
@@ -486,14 +612,37 @@ export default function ProductDetailPage() {
                   </div>
                   <span
                     className={`text-[13px] faNum ${
-                      product.isOutOfStock ? "text-red-500 font-medium" : "text-[#292A33]"
+                      activeOutOfStock ? "text-red-500 font-medium" : "text-[#292A33]"
                     }`}
                   >
-                    {product.isOutOfStock
+                    {activeOutOfStock
                       ? "ناموجود در انبار"
-                      : `موجود در انبار فروشگاه (${product.stockQuantity} عدد)`}
+                      : `موجود در انبار فروشگاه (${activeStock} عدد)`}
                   </span>
                 </div>
+
+                {selectedVariantParts.length > 0 && (
+                  <>
+                    <div className="border-t border-[#E6E7EF]" />
+                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#292A33]">
+                      {selectedVariantParts.map((vp, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-1.5 bg-[#F9F9FD] border border-[#E6E7EF] rounded-[8px] px-2.5 py-1"
+                        >
+                          {vp.colorRgb && (
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/15"
+                              style={{ backgroundColor: vp.colorRgb }}
+                            />
+                          )}
+                          <span className="text-[#6F7285]">{vp.name}:</span>
+                          <span className="font-[600]">{vp.value}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="space-y-4 pt-2">
@@ -623,7 +772,9 @@ export default function ProductDetailPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <img src="/images/icon/warehouse.svg" alt="" className="w-4 h-4" />
-                  <span>{product.isOutOfStock ? "ناموجود" : "موجود در انبار فروشگاه"}</span>
+                  <span className="faNum">
+                    {activeOutOfStock ? "ناموجود" : `موجود در انبار (${activeStock} عدد)`}
+                  </span>
                 </div>
               </div>
 

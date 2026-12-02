@@ -6,6 +6,7 @@ using Domain.Entities.Orders.Enums;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using System.Xml.Linq;
 
 namespace API.Controllers;
 
@@ -19,6 +20,8 @@ public class StorefrontController : ControllerBase
     private readonly IRepository<Picture> _pictureRepository;
     private readonly IRepository<PictureBinary> _pictureBinaryRepository;
     private readonly IRepository<ProductPicture> _productPictureRepository;
+    private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
+    private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
 
     public StorefrontController(
         IRepository<Customer> customerRepository,
@@ -27,7 +30,9 @@ public class StorefrontController : ControllerBase
         IRepository<ProductReview> reviewRepository,
         IRepository<Picture> pictureRepository,
         IRepository<PictureBinary> pictureBinaryRepository,
-        IRepository<ProductPicture> productPictureRepository)
+        IRepository<ProductPicture> productPictureRepository,
+        IRepository<ProductAttributeValue> productAttributeValueRepository,
+        IRepository<ProductAttributeCombination> productAttributeCombinationRepository)
     {
         _customerRepository = customerRepository;
         _productRepository = productRepository;
@@ -36,6 +41,8 @@ public class StorefrontController : ControllerBase
         _pictureRepository = pictureRepository;
         _pictureBinaryRepository = pictureBinaryRepository;
         _productPictureRepository = productPictureRepository;
+        _productAttributeValueRepository = productAttributeValueRepository;
+        _productAttributeCombinationRepository = productAttributeCombinationRepository;
     }
 
     private async Task<Customer> GetOrCreateGuestCustomerAsync()
@@ -242,8 +249,8 @@ public class StorefrontController : ControllerBase
             if (!products.TryGetValue(item.ProductId, out var p))
                 continue;
 
-            var unitPrice = p.Price;
-            var oldPrice = p.OldPrice > p.Price ? p.OldPrice : p.Price;
+            var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0 ? item.CurrentPrice.Value : p.Price;
+            var oldPrice = p.OldPrice > unitPrice ? p.OldPrice : unitPrice;
             totalPrice += unitPrice * item.Quantity;
             totalDiscount += (oldPrice - unitPrice) * item.Quantity;
             totalItems += item.Quantity;
@@ -254,6 +261,7 @@ public class StorefrontController : ControllerBase
                 productId = p.Id,
                 title = p.Name,
                 sku = p.Sku,
+                attributesXml = item.AttributesXml ?? string.Empty,
                 image = await ResolveProductImageAsync(p),
                 price = oldPrice,
                 effectivePrice = unitPrice,
@@ -278,6 +286,8 @@ public class StorefrontController : ControllerBase
         public int ProductId { get; set; }
         [JsonProperty("quantity")]
         public int Quantity { get; set; } = 1;
+        [JsonProperty("selectedAttributeValueIds")]
+        public List<int> SelectedAttributeValueIds { get; set; } = new();
     }
 
     [HttpPost("/api/cart/items")]
@@ -293,8 +303,62 @@ public class StorefrontController : ControllerBase
         if (product.DisableBuyButton || product.CallForPrice)
             return BadRequest(new { message = "امکان خرید آنلاین این محصول توسط مدیر غیرفعال شده است" });
 
-        if (product.StockQuantity <= 0)
-            return BadRequest(new { message = "این محصول در حال حاضر ناموجود است" });
+        var selectedIds = (request.SelectedAttributeValueIds ?? new List<int>()).Distinct().OrderBy(x => x).ToList();
+        var attributesXml = string.Empty;
+        decimal effectivePrice = product.Price;
+        int availableStock = product.StockQuantity;
+
+        if (selectedIds.Count > 0)
+        {
+            var selectedValues = (await _productAttributeValueRepository.GetAllAsync(
+                q => q.Where(v => selectedIds.Contains(v.Id)))).ToList();
+
+            var doc = new XElement("Attributes",
+                selectedValues
+                    .GroupBy(v => v.ProductAttributeMappingId)
+                    .OrderBy(g => g.Key)
+                    .Select(g => new XElement("ProductAttribute",
+                        new XAttribute("ID", g.Key),
+                        g.Select(v => new XElement("ProductAttributeValue", new XElement("Value", v.Id))))));
+            attributesXml = doc.ToString(SaveOptions.DisableFormatting);
+
+            // Calculate price adjustment from attribute values
+            foreach (var v in selectedValues)
+            {
+                effectivePrice += v.PriceAdjustmentUsePercentage
+                    ? product.Price * v.PriceAdjustment / 100m
+                    : v.PriceAdjustment;
+            }
+
+            // Check if a ProductAttributeCombination overrides price & stock
+            var combos = await _productAttributeCombinationRepository.GetAllAsync(
+                q => q.Where(c => c.ProductId == product.Id));
+            var matchedCombo = combos.FirstOrDefault(c =>
+            {
+                if (string.IsNullOrWhiteSpace(c.AttributesXml)) return false;
+                try
+                {
+                    var comboIds = XDocument.Parse(c.AttributesXml)
+                        .Descendants("Value")
+                        .Select(e => int.TryParse(e.Value?.Trim(), out var v) ? v : -1)
+                        .Where(v => v > 0)
+                        .OrderBy(v => v)
+                        .ToList();
+                    return comboIds.SequenceEqual(selectedIds);
+                }
+                catch { return false; }
+            });
+
+            if (matchedCombo != null)
+            {
+                if (matchedCombo.OverriddenPrice.HasValue && matchedCombo.OverriddenPrice.Value > 0)
+                    effectivePrice = matchedCombo.OverriddenPrice.Value;
+                availableStock = matchedCombo.StockQuantity;
+            }
+        }
+
+        if (availableStock <= 0)
+            return BadRequest(new { message = "این تنوع محصول در حال حاضر ناموجود است" });
 
         var qty = Math.Max(1, request.Quantity);
         var customer = await GetOrCreateGuestCustomerAsync();
@@ -303,12 +367,14 @@ public class StorefrontController : ControllerBase
             q => q.Where(i =>
                 i.CustomerId == customer.Id &&
                 i.ProductId == request.ProductId &&
-                i.ShoppingCartTypeId == (int)ShoppingCartType.ShoppingCart))).FirstOrDefault();
+                i.ShoppingCartTypeId == (int)ShoppingCartType.ShoppingCart &&
+                (i.AttributesXml ?? string.Empty) == attributesXml))).FirstOrDefault();
 
         var now = DateTime.UtcNow;
         if (existing != null)
         {
-            existing.Quantity = Math.Min(product.StockQuantity, existing.Quantity + qty);
+            existing.Quantity = Math.Min(availableStock, existing.Quantity + qty);
+            existing.CurrentPrice = effectivePrice;
             existing.UpdatedOnUtc = now;
             await _cartRepository.UpdateAsync(existing, publishEvent: false);
         }
@@ -320,8 +386,9 @@ public class StorefrontController : ControllerBase
                 ShoppingCartTypeId = (int)ShoppingCartType.ShoppingCart,
                 CustomerId = customer.Id,
                 ProductId = request.ProductId,
-                Quantity = Math.Min(product.StockQuantity, qty),
-                CurrentPrice = product.Price,
+                AttributesXml = attributesXml,
+                Quantity = Math.Min(availableStock, qty),
+                CurrentPrice = effectivePrice,
                 CreatedOnUtc = now,
                 UpdatedOnUtc = now
             }, publishEvent: false);

@@ -3,6 +3,7 @@ using Domain.Entities.Guaranties;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using System.Xml.Linq;
 
 namespace API.Controllers;
 
@@ -21,6 +22,10 @@ public class ProductsController : ControllerBase
     private readonly IRepository<SpecificationAttribute> _specAttributeRepository;
     private readonly IRepository<RelatedProduct> _relatedProductRepository;
     private readonly IRepository<Guaranty> _guarantyRepository;
+    private readonly IRepository<ProductAttribute> _productAttributeRepository;
+    private readonly IRepository<ProductAttributeMapping> _productAttributeMappingRepository;
+    private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
+    private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
 
     public ProductsController(
         IRepository<Product> productRepository,
@@ -33,7 +38,11 @@ public class ProductsController : ControllerBase
         IRepository<SpecificationAttributeOption> specOptionRepository,
         IRepository<SpecificationAttribute> specAttributeRepository,
         IRepository<RelatedProduct> relatedProductRepository,
-        IRepository<Guaranty> guarantyRepository)
+        IRepository<Guaranty> guarantyRepository,
+        IRepository<ProductAttribute> productAttributeRepository,
+        IRepository<ProductAttributeMapping> productAttributeMappingRepository,
+        IRepository<ProductAttributeValue> productAttributeValueRepository,
+        IRepository<ProductAttributeCombination> productAttributeCombinationRepository)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -46,6 +55,10 @@ public class ProductsController : ControllerBase
         _specAttributeRepository = specAttributeRepository;
         _relatedProductRepository = relatedProductRepository;
         _guarantyRepository = guarantyRepository;
+        _productAttributeRepository = productAttributeRepository;
+        _productAttributeMappingRepository = productAttributeMappingRepository;
+        _productAttributeValueRepository = productAttributeValueRepository;
+        _productAttributeCombinationRepository = productAttributeCombinationRepository;
     }
 
     [HttpGet]
@@ -281,6 +294,68 @@ public class ProductsController : ControllerBase
 
         dto.RelatedProductIds = relatedMappings;
 
+        // Load Product Attributes (variants like Color, Capacity) & Combinations (per-variant price/stock)
+        var mappings = (await _productAttributeMappingRepository.GetAllAsync(
+            q => q.Where(m => m.ProductId == id).OrderBy(m => m.DisplayOrder)))
+            .ToList();
+
+        if (mappings.Count > 0)
+        {
+            var attrIds = mappings.Select(m => m.ProductAttributeId).Distinct().ToList();
+            var attrs = (await _productAttributeRepository.GetAllAsync(
+                q => q.Where(a => attrIds.Contains(a.Id)))).ToDictionary(a => a.Id);
+
+            var mappingIds = mappings.Select(m => m.Id).ToList();
+            var values = (await _productAttributeValueRepository.GetAllAsync(
+                q => q.Where(v => mappingIds.Contains(v.ProductAttributeMappingId)).OrderBy(v => v.DisplayOrder)))
+                .GroupBy(v => v.ProductAttributeMappingId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            foreach (var m in mappings)
+            {
+                attrs.TryGetValue(m.ProductAttributeId, out var attr);
+                values.TryGetValue(m.Id, out var valList);
+
+                dto.Attributes.Add(new ProductAttributeDto
+                {
+                    MappingId = m.Id,
+                    AttributeId = m.ProductAttributeId,
+                    Name = !string.IsNullOrWhiteSpace(m.TextPrompt) ? m.TextPrompt : (attr?.Name ?? "ویژگی"),
+                    ControlTypeId = m.AttributeControlTypeId,
+                    IsRequired = m.IsRequired,
+                    Values = (valList ?? new List<ProductAttributeValue>()).Select(v => new ProductAttributeValueDto
+                    {
+                        Id = v.Id,
+                        Name = v.Name,
+                        ColorRgb = v.ColorSquaresRgb ?? string.Empty,
+                        PriceAdjustment = v.PriceAdjustment,
+                        PriceAdjustmentUsePercentage = v.PriceAdjustmentUsePercentage,
+                        IsPreSelected = v.IsPreSelected,
+                        PictureUrl = v.PictureId > 0 ? $"/api/pictures/{v.PictureId}" : string.Empty
+                    }).ToList()
+                });
+            }
+
+            var combos = (await _productAttributeCombinationRepository.GetAllAsync(
+                q => q.Where(c => c.ProductId == id).OrderBy(c => c.DisplayOrder)))
+                .ToList();
+
+            foreach (var combo in combos)
+            {
+                dto.Combinations.Add(new ProductAttributeCombinationDto
+                {
+                    Id = combo.Id,
+                    ValueIds = ParseCombinationValueIds(combo.AttributesXml),
+                    Sku = combo.Sku ?? string.Empty,
+                    StockQuantity = combo.StockQuantity,
+                    AllowOutOfStockOrders = combo.AllowOutOfStockOrders,
+                    OverriddenPrice = combo.OverriddenPrice,
+                    OldPrice = combo.OldPrice,
+                    PictureUrl = combo.PictureId > 0 ? $"/api/pictures/{combo.PictureId}" : string.Empty
+                });
+            }
+        }
+
         return Ok(dto);
     }
 
@@ -402,6 +477,7 @@ public class ProductsController : ControllerBase
             Badge = p.ShortDescription ?? string.Empty,
             IsOutOfStock = p.StockQuantity <= 0,
             StockQuantity = p.StockQuantity,
+            ManageInventoryMethodId = p.ManageInventoryMethodId,
             HasWarranty = p.GuarantyId.HasValue && p.GuarantyId.Value > 0,
             WarrantyTitle = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
                 ? "گارانتی خدمات ۲۴ ماهه دای‌تک"
@@ -416,6 +492,29 @@ public class ProductsController : ControllerBase
             ReviewsCount = p.ApprovedTotalReviews,
             CreatedOnUtc = p.CreatedOnUtc
         };
+    }
+
+    private static List<int> ParseCombinationValueIds(string attributesXml)
+    {
+        var ids = new List<int>();
+        if (string.IsNullOrWhiteSpace(attributesXml))
+            return ids;
+
+        try
+        {
+            var doc = XDocument.Parse(attributesXml);
+            foreach (var valEl in doc.Descendants("Value"))
+            {
+                if (int.TryParse(valEl.Value?.Trim(), out var id))
+                    ids.Add(id);
+            }
+        }
+        catch
+        {
+            // ignore malformed xml
+        }
+
+        return ids;
     }
 
     public sealed class ProductSpecDto
@@ -458,6 +557,8 @@ public class ProductsController : ControllerBase
         public bool IsOutOfStock { get; set; }
         [JsonProperty("stockQuantity")]
         public int StockQuantity { get; set; }
+        [JsonProperty("manageInventoryMethodId")]
+        public int ManageInventoryMethodId { get; set; }
         [JsonProperty("hasWarranty")]
         public bool HasWarranty { get; set; }
         [JsonProperty("warrantyTitle")]
@@ -482,8 +583,66 @@ public class ProductsController : ControllerBase
         public List<ProductSpecDto> Specifications { get; set; } = new();
         [JsonProperty("relatedProductIds")]
         public List<int> RelatedProductIds { get; set; } = new();
+        [JsonProperty("attributes")]
+        public List<ProductAttributeDto> Attributes { get; set; } = new();
+        [JsonProperty("combinations")]
+        public List<ProductAttributeCombinationDto> Combinations { get; set; } = new();
         [JsonProperty("createdOnUtc")]
         public DateTime CreatedOnUtc { get; set; }
+    }
+
+    public sealed class ProductAttributeDto
+    {
+        [JsonProperty("mappingId")]
+        public int MappingId { get; set; }
+        [JsonProperty("attributeId")]
+        public int AttributeId { get; set; }
+        [JsonProperty("name")]
+        public string Name { get; set; } = string.Empty;
+        [JsonProperty("controlTypeId")]
+        public int ControlTypeId { get; set; }
+        [JsonProperty("isRequired")]
+        public bool IsRequired { get; set; }
+        [JsonProperty("values")]
+        public List<ProductAttributeValueDto> Values { get; set; } = new();
+    }
+
+    public sealed class ProductAttributeValueDto
+    {
+        [JsonProperty("id")]
+        public int Id { get; set; }
+        [JsonProperty("name")]
+        public string Name { get; set; } = string.Empty;
+        [JsonProperty("colorRgb")]
+        public string ColorRgb { get; set; } = string.Empty;
+        [JsonProperty("priceAdjustment")]
+        public decimal PriceAdjustment { get; set; }
+        [JsonProperty("priceAdjustmentUsePercentage")]
+        public bool PriceAdjustmentUsePercentage { get; set; }
+        [JsonProperty("isPreSelected")]
+        public bool IsPreSelected { get; set; }
+        [JsonProperty("pictureUrl")]
+        public string PictureUrl { get; set; } = string.Empty;
+    }
+
+    public sealed class ProductAttributeCombinationDto
+    {
+        [JsonProperty("id")]
+        public int Id { get; set; }
+        [JsonProperty("valueIds")]
+        public List<int> ValueIds { get; set; } = new();
+        [JsonProperty("sku")]
+        public string Sku { get; set; } = string.Empty;
+        [JsonProperty("stockQuantity")]
+        public int StockQuantity { get; set; }
+        [JsonProperty("allowOutOfStockOrders")]
+        public bool AllowOutOfStockOrders { get; set; }
+        [JsonProperty("overriddenPrice")]
+        public decimal? OverriddenPrice { get; set; }
+        [JsonProperty("oldPrice")]
+        public decimal? OldPrice { get; set; }
+        [JsonProperty("pictureUrl")]
+        public string PictureUrl { get; set; } = string.Empty;
     }
 
     public sealed class CategoryTreeDto

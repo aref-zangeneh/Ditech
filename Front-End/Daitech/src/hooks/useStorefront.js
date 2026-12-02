@@ -37,8 +37,12 @@ export const useCart = () =>
 export const useAddToCart = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ productId, quantity = 1 }) => {
-      const res = await axios.post("/cart/items", { productId, quantity });
+    mutationFn: async ({ productId, quantity = 1, selectedAttributeValueIds = [] }) => {
+      const res = await axios.post("/cart/items", {
+        productId,
+        quantity,
+        selectedAttributeValueIds,
+      });
       return res.data;
     },
     onSuccess: (data) => {
