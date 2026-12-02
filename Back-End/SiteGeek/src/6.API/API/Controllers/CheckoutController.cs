@@ -27,6 +27,10 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<Order> _orderRepository;
     private readonly IRepository<OrderItem> _orderItemRepository;
     private readonly IRepository<Discount> _discountRepository;
+    private readonly IRepository<GiftCard> _giftCardRepository;
+    private readonly IRepository<GiftCardUsageHistory> _giftCardUsageRepository;
+    private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
+    private readonly IRepository<CrossSellProduct> _crossSellRepository;
     private readonly IConfiguration _configuration;
 
     private static readonly List<ShippingMethodOption> ShippingMethods = new()
@@ -49,6 +53,10 @@ public class CheckoutController : ControllerBase
         IRepository<Order> orderRepository,
         IRepository<OrderItem> orderItemRepository,
         IRepository<Discount> discountRepository,
+        IRepository<GiftCard> giftCardRepository,
+        IRepository<GiftCardUsageHistory> giftCardUsageRepository,
+        IRepository<RewardPointsHistory> rewardPointsRepository,
+        IRepository<CrossSellProduct> crossSellRepository,
         IConfiguration configuration)
     {
         _customerRepository = customerRepository;
@@ -62,6 +70,10 @@ public class CheckoutController : ControllerBase
         _orderRepository = orderRepository;
         _orderItemRepository = orderItemRepository;
         _discountRepository = discountRepository;
+        _giftCardRepository = giftCardRepository;
+        _giftCardUsageRepository = giftCardUsageRepository;
+        _rewardPointsRepository = rewardPointsRepository;
+        _crossSellRepository = crossSellRepository;
         _configuration = configuration;
     }
 
@@ -258,6 +270,165 @@ public class CheckoutController : ControllerBase
         return (discount, Math.Max(0m, amount), string.Empty);
     }
 
+    [HttpPost("/api/checkout/validate-giftcard")]
+    public async Task<IActionResult> ValidateGiftCard([FromBody] ValidateCouponRequest request)
+    {
+        var code = (request?.Code ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code))
+            return BadRequest(new { message = "لطفاً کد کارت هدیه را وارد کنید." });
+
+        var subtotal = request?.Subtotal ?? 0m;
+        var (giftCard, remaining, applied, error) = await EvaluateGiftCardAsync(code, subtotal);
+        if (giftCard == null)
+            return BadRequest(new { message = error });
+
+        return Ok(new
+        {
+            valid = true,
+            code = giftCard.GiftCardCouponCode,
+            name = giftCard.Name,
+            remainingBalance = remaining,
+            appliedAmount = applied,
+            message = $"کارت هدیه «{giftCard.Name}» به مبلغ {applied:N0} تومان اعمال شد."
+        });
+    }
+
+    private async Task<(GiftCard? Card, decimal Remaining, decimal Applied, string Error)> EvaluateGiftCardAsync(string code, decimal maxAmount)
+    {
+        var card = (await _giftCardRepository.GetAllAsync(
+            q => q.Where(g => g.GiftCardCouponCode != null)))
+            .FirstOrDefault(g => string.Equals(g.GiftCardCouponCode?.Trim(), code.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        if (card == null)
+            return (null, 0m, 0m, "کد کارت هدیه واردشده معتبر نیست.");
+
+        if (!card.IsGiftCardActivated)
+            return (null, 0m, 0m, "این کارت هدیه هنوز فعال نشده است.");
+
+        var usages = await _giftCardUsageRepository.GetAllAsync(
+            q => q.Where(u => u.GiftCardId == card.Id));
+        var usedTotal = usages.Sum(u => u.UsedValue);
+        var remaining = Math.Max(0m, card.Amount - usedTotal);
+
+        if (remaining <= 0m)
+            return (null, 0m, 0m, "اعتبار این کارت هدیه به پایان رسیده است.");
+
+        var applied = maxAmount > 0m ? Math.Min(remaining, maxAmount) : remaining;
+        return (card, remaining, applied, string.Empty);
+    }
+
+    [HttpGet("/api/checkout/extras")]
+    public async Task<IActionResult> GetCheckoutExtras()
+    {
+        var customer = await ResolveCustomerAsync();
+
+        // 1. Customer Club / Loyalty from RewardPointsHistory
+        var cartItems = (await _cartRepository.GetAllAsync(
+            q => q.Where(i => i.CustomerId == customer.Id && i.ShoppingCartTypeId == (int)ShoppingCartType.ShoppingCart)))
+            .ToList();
+        var cartProductIds = cartItems.Select(i => i.ProductId).Distinct().ToHashSet();
+
+        var cartSubtotal = cartItems.Sum(i => (i.CurrentPrice ?? 0m) * i.Quantity);
+        var (tierName, pointsBalance, tierDiscount, estimatedPoints) = await ComputeLoyaltyAsync(customer.Id, cartSubtotal);
+
+        // 2. Cross-Sell Upsells (from Admin CrossSellProduct, fallback to published products not in cart)
+        var allPublished = (await _productRepository.GetAllAsync(
+            q => q.Where(p => p.Published && !p.Deleted && p.StockQuantity > 0).OrderByDescending(p => p.Id),
+            includeDeleted: false)).ToList();
+
+        var crossSellIds = cartProductIds.Count > 0
+            ? (await _crossSellRepository.GetAllAsync(
+                q => q.Where(c => cartProductIds.Contains(c.ProductId1))))
+                .Select(c => c.ProductId2)
+                .Where(pid => !cartProductIds.Contains(pid))
+                .Distinct()
+                .ToList()
+            : new List<int>();
+
+        var upsellProducts = allPublished.Where(p => crossSellIds.Contains(p.Id)).Take(3).ToList();
+        if (upsellProducts.Count < 3)
+        {
+            foreach (var p in allPublished)
+            {
+                if (upsellProducts.Count >= 3) break;
+                if (!cartProductIds.Contains(p.Id) && !upsellProducts.Any(u => u.Id == p.Id))
+                    upsellProducts.Add(p);
+            }
+        }
+
+        var upsells = new List<object>();
+        foreach (var p in upsellProducts)
+        {
+            upsells.Add(new
+            {
+                id = p.Id,
+                title = p.Name,
+                price = p.Price,
+                image = await ResolveProductImageAsync(p)
+            });
+        }
+
+        // 3. Recommended products carousel
+        var recProducts = allPublished.Where(p => !cartProductIds.Contains(p.Id)).Take(5).ToList();
+        var recommended = new List<object>();
+        foreach (var p in recProducts)
+        {
+            recommended.Add(new
+            {
+                id = p.Id,
+                title = p.Name,
+                price = p.Price,
+                oldPrice = p.OldPrice > p.Price ? p.OldPrice : (decimal?)null,
+                image = await ResolveProductImageAsync(p)
+            });
+        }
+
+        return Ok(new
+        {
+            loyalty = new
+            {
+                tierName,
+                pointsBalance,
+                estimatedPoints,
+                tierDiscount
+            },
+            upsells,
+            recommended
+        });
+    }
+
+    private async Task<(string TierName, int PointsBalance, decimal TierDiscount, int EstimatedPoints)> ComputeLoyaltyAsync(int customerId, decimal subtotal)
+    {
+        var history = (await _rewardPointsRepository.GetAllAsync(
+            q => q.Where(r => r.CustomerId == customerId).OrderByDescending(r => r.Id)))
+            .ToList();
+
+        var latest = history.FirstOrDefault();
+        var pointsBalance = latest?.PointsBalance ?? history.Sum(h => h.Points);
+        if (pointsBalance < 0) pointsBalance = 0;
+
+        string tierName;
+        decimal tierDiscount;
+        if (pointsBalance >= 2000)
+        {
+            tierName = "سطح طلایی";
+            tierDiscount = subtotal >= 1_000_000m ? 300_000m : 0m;
+        }
+        else if (pointsBalance >= 500)
+        {
+            tierName = "سطح نقره‌ای";
+            tierDiscount = subtotal >= 1_000_000m ? 150_000m : 0m;
+        }
+        else
+        {
+            tierName = "سطح برنزی";
+            tierDiscount = subtotal >= 1_000_000m ? 50_000m : 0m;
+        }
+
+        var estimatedPoints = subtotal > 0 ? Math.Max(1, (int)(subtotal / 1_000_000m)) : 0;
+        return (tierName, pointsBalance, tierDiscount, estimatedPoints);
+    }
+
     #endregion
 
     #region Orders (Place Order & History)
@@ -389,6 +560,28 @@ public class CheckoutController : ControllerBase
         var shippingCost = shipOption.Cost;
         var pickupInStore = shipOption.Id == "pickup";
 
+        // Update customer buyer info if provided in Step 2 (persisted to Customer table -> Admin Panel)
+        if (request.BuyerInfo != null)
+        {
+            if (!string.IsNullOrWhiteSpace(request.BuyerInfo.FirstName))
+                customer.Firstname = request.BuyerInfo.FirstName.Trim();
+            if (!string.IsNullOrWhiteSpace(request.BuyerInfo.LastName))
+                customer.Lastname = request.BuyerInfo.LastName.Trim();
+            if (!string.IsNullOrWhiteSpace(request.BuyerInfo.NationalCode))
+                customer.NationalCode = ToAsciiDigits(request.BuyerInfo.NationalCode).Trim();
+            customer.UseLegalInfo = request.BuyerType == "legal";
+            if (request.BuyerType == "legal")
+            {
+                if (!string.IsNullOrWhiteSpace(request.BuyerInfo.Company))
+                    customer.Company = request.BuyerInfo.Company.Trim();
+                if (!string.IsNullOrWhiteSpace(request.BuyerInfo.EconomicCode))
+                    customer.EconomicCode = ToAsciiDigits(request.BuyerInfo.EconomicCode).Trim();
+            }
+        }
+
+        // Loyalty / Customer Club tier discount & points
+        var (tierName, prevPointsBalance, clubDiscount, earnedPoints) = await ComputeLoyaltyAsync(customer.Id, subtotal);
+
         // Optional coupon discount
         decimal couponDiscount = 0m;
         if (!string.IsNullOrWhiteSpace(request.CouponCode))
@@ -399,15 +592,33 @@ public class CheckoutController : ControllerBase
             couponDiscount = amount;
         }
 
-        var orderTotal = Math.Max(0m, subtotal + shippingCost - couponDiscount);
+        // Optional Gift Card deduction
+        GiftCard? appliedGiftCard = null;
+        decimal giftCardApplied = 0m;
+        var amountBeforeGiftCard = Math.Max(0m, subtotal + shippingCost - couponDiscount - clubDiscount);
+        if (!string.IsNullOrWhiteSpace(request.GiftCardCode))
+        {
+            var (card, _, applied, error) = await EvaluateGiftCardAsync(request.GiftCardCode, amountBeforeGiftCard);
+            if (card == null)
+                return BadRequest(new { message = error });
+            appliedGiftCard = card;
+            giftCardApplied = applied;
+        }
 
-        // Payment method
+        var orderTotal = Math.Max(0m, amountBeforeGiftCard - giftCardApplied);
+
+        // Payment method & gateway
         var paymentMethod = (request.PaymentMethod ?? "online").Trim().ToLowerInvariant();
+        var gateway = (request.PaymentGateway ?? "behpardakht").Trim().ToLowerInvariant();
         var (paymentSystemName, paymentStatusId, orderStatusId) = paymentMethod switch
         {
-            "cod" => ("Payments.CashOnDelivery", 10, 10),         // Pending payment, Pending order
-            "bank_transfer" => ("Payments.BankTransfer", 10, 10), // Pending payment, Pending order
-            _ => ("Payments.OnlineGateway", 30, 20)               // Paid (sandbox), Processing
+            "cod" => ("Payments.CashOnDelivery", 10, 10),
+            "bank_transfer" => ("Payments.BankTransfer", 10, 10),
+            "wallet" => ("Payments.Wallet", 30, 20),
+            "snapppay" => ("Payments.SnappPay", 30, 20),
+            _ => gateway == "saman"
+                ? ("Payments.SamanKish", 30, 20)
+                : ("Payments.BehpardakhtMellat", 30, 20)
         };
 
         var now = DateTime.UtcNow;
@@ -420,6 +631,8 @@ public class CheckoutController : ControllerBase
             notesParts.Add($"بازه تحویل: {request.DeliveryDate.Trim()}");
         if (!string.IsNullOrWhiteSpace(request.ShippingNotes))
             notesParts.Add($"توضیحات ارسال: {request.ShippingNotes.Trim()}");
+        if (appliedGiftCard != null && giftCardApplied > 0)
+            notesParts.Add($"کارت هدیه {appliedGiftCard.GiftCardCouponCode}: {giftCardApplied:N0} تومان");
 
         var order = new Order
         {
@@ -432,7 +645,7 @@ public class CheckoutController : ControllerBase
             PickupAddressId = pickupInStore ? shippingAddress.Id : null,
             PickupInStore = pickupInStore,
             OrderStatusId = orderStatusId,
-            ShippingStatusId = pickupInStore ? 10 : 20, // ShippingNotRequired or NotYetShipped
+            ShippingStatusId = pickupInStore ? 10 : 20,
             PaymentStatusId = paymentStatusId,
             PaymentMethodSystemName = paymentSystemName,
             CustomerCurrencyCode = "IRR",
@@ -450,7 +663,7 @@ public class CheckoutController : ControllerBase
             TaxRates = string.Empty,
             OrderTax = 0m,
             OrderDiscount = couponDiscount,
-            CustomerClubDiscount = 0m,
+            CustomerClubDiscount = clubDiscount,
             OrderTotal = orderTotal,
             RefundedAmount = 0m,
             CheckoutAttributeDescription = string.Join(" | ", notesParts),
@@ -468,6 +681,37 @@ public class CheckoutController : ControllerBase
         };
 
         await _orderRepository.InsertAsync(order, publishEvent: false);
+
+        // Record GiftCardUsageHistory if a gift card was used (visible in Admin -> Gift Cards)
+        if (appliedGiftCard != null && giftCardApplied > 0m)
+        {
+            await _giftCardUsageRepository.InsertAsync(new GiftCardUsageHistory
+            {
+                GiftCardId = appliedGiftCard.Id,
+                UsedWithOrderId = order.Id,
+                UsedValue = giftCardApplied
+            }, publishEvent: false);
+        }
+
+        // Credit earned RewardPointsHistory (visible in Admin -> Customers -> Edit -> Reward Points)
+        if (earnedPoints > 0)
+        {
+            var rph = new RewardPointsHistory
+            {
+                CustomerId = customer.Id,
+                StoreId = 1,
+                Points = earnedPoints,
+                PointsBalance = prevPointsBalance + earnedPoints,
+                ValidPoints = earnedPoints,
+                UsedAmount = 0m,
+                Message = $"امتیاز خرید سفارش {customOrderNumber}",
+                UsedWithOrder = order.OrderGuid,
+                CreatedOnUtc = now
+            };
+            await _rewardPointsRepository.InsertAsync(rph, publishEvent: false);
+            order.RewardPointsHistoryEntryId = rph.Id;
+            await _orderRepository.UpdateAsync(order, publishEvent: false);
+        }
 
         // Insert OrderItems & deduct inventory
         var responseItems = new List<object>();
@@ -547,6 +791,9 @@ public class CheckoutController : ControllerBase
                 productDiscount = order.OrderSubTotalDiscountInclTax,
                 shippingCost = order.OrderShippingInclTax,
                 couponDiscount = order.OrderDiscount,
+                clubDiscount = order.CustomerClubDiscount,
+                giftCardDiscount = giftCardApplied,
+                earnedPoints,
                 total = order.OrderTotal,
                 notes = order.CheckoutAttributeDescription,
                 address = MapAddressDto(shippingAddress),
@@ -722,6 +969,10 @@ public class CheckoutController : ControllerBase
 
     private static string TranslatePaymentMethod(string? sysName) => sysName switch
     {
+        "Payments.BehpardakhtMellat" => "درگاه آنلاین به‌پرداخت ملت",
+        "Payments.SamanKish" => "درگاه آنلاین سامان کیش",
+        "Payments.Wallet" => "کیف پول دای‌تک",
+        "Payments.SnappPay" => "پرداخت اقساطی اسنپ‌پی",
         "Payments.CashOnDelivery" => "پرداخت در محل",
         "Payments.BankTransfer" => "کارت به کارت / حواله بانکی",
         _ => "پرداخت آنلاین اینترنتی"
@@ -767,6 +1018,20 @@ public class CheckoutController : ControllerBase
         public decimal Subtotal { get; set; }
     }
 
+    public sealed class BuyerInfoRequest
+    {
+        [JsonProperty("firstName")]
+        public string FirstName { get; set; } = string.Empty;
+        [JsonProperty("lastName")]
+        public string LastName { get; set; } = string.Empty;
+        [JsonProperty("nationalCode")]
+        public string NationalCode { get; set; } = string.Empty;
+        [JsonProperty("company")]
+        public string Company { get; set; } = string.Empty;
+        [JsonProperty("economicCode")]
+        public string EconomicCode { get; set; } = string.Empty;
+    }
+
     public sealed class PlaceOrderRequest
     {
         [JsonProperty("addressId")]
@@ -777,10 +1042,16 @@ public class CheckoutController : ControllerBase
         public string ShippingMethodId { get; set; } = "post";
         [JsonProperty("paymentMethod")]
         public string PaymentMethod { get; set; } = "online";
+        [JsonProperty("paymentGateway")]
+        public string PaymentGateway { get; set; } = "behpardakht";
         [JsonProperty("couponCode")]
         public string CouponCode { get; set; } = string.Empty;
+        [JsonProperty("giftCardCode")]
+        public string GiftCardCode { get; set; } = string.Empty;
         [JsonProperty("buyerType")]
         public string BuyerType { get; set; } = "individual";
+        [JsonProperty("buyerInfo")]
+        public BuyerInfoRequest? BuyerInfo { get; set; }
         [JsonProperty("deliveryDate")]
         public string DeliveryDate { get; set; } = string.Empty;
         [JsonProperty("shippingNotes")]

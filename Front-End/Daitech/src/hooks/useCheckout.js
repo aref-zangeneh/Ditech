@@ -61,6 +61,29 @@ export function useValidateCoupon() {
   });
 }
 
+export function useValidateGiftCard() {
+  return useMutation({
+    mutationFn: async ({ code, subtotal }) => {
+      const res = await axiosInstance.post("/checkout/validate-giftcard", {
+        code,
+        subtotal,
+      });
+      return res.data;
+    },
+  });
+}
+
+export function useCheckoutExtras() {
+  return useQuery({
+    queryKey: ["checkout-extras"],
+    queryFn: async () => {
+      const res = await axiosInstance.get("/checkout/extras");
+      return res.data || { loyalty: null, upsells: [], recommended: [] };
+    },
+    staleTime: 1000 * 60,
+  });
+}
+
 export function usePlaceOrder() {
   const qc = useQueryClient();
   return useMutation({
@@ -73,6 +96,8 @@ export function usePlaceOrder() {
       qc.invalidateQueries({ queryKey: ["orders"] });
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["product"] });
+      qc.invalidateQueries({ queryKey: ["checkout-extras"] });
+      qc.invalidateQueries({ queryKey: ["auth", "me"] });
     },
   });
 }
