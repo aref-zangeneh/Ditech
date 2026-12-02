@@ -94,8 +94,8 @@ public partial class PostgreSqlDataProvider : BaseDataProvider, ISiteGeekDataPro
     /// <returns>A task that represents the asynchronous operation</returns>
     public override async Task BulkInsertEntitiesAsync<TEntity>(IEnumerable<TEntity> entities)
     {
-        using var dataContext = CreateDataConnection(LinqToDbDataProvider);
-        await dataContext.BulkCopyAsync(new BulkCopyOptions() { KeepIdentity = true }, entities.RetrieveIdentity(dataContext, useSequenceName: true));
+        foreach (var entity in entities)
+            await InsertEntityAsync(entity);
     }
 
     /// <summary>
@@ -105,8 +105,8 @@ public partial class PostgreSqlDataProvider : BaseDataProvider, ISiteGeekDataPro
     /// <typeparam name="TEntity">Entity type</typeparam>
     public override void BulkInsertEntities<TEntity>(IEnumerable<TEntity> entities)
     {
-        using var dataContext = CreateDataConnection(LinqToDbDataProvider);
-        dataContext.BulkCopy(new BulkCopyOptions() { KeepIdentity = true }, entities.RetrieveIdentity(dataContext, useSequenceName: true));
+        foreach (var entity in entities)
+            InsertEntity(entity);
     }
 
     /// <summary>

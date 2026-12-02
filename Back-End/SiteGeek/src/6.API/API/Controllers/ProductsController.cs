@@ -45,13 +45,9 @@ public class ProductsController : ControllerBase
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 50);
 
-        var allProducts = await _productRepository.GetAllAsync(
+        var workingProducts = (await _productRepository.GetAllAsync(
             query => query.Where(p => p.Published && !p.Deleted),
-            includeDeleted: false);
-
-        // Prefer DaiTech seeded products if present so storefront catalog stays clean
-        var daitechProducts = allProducts.Where(p => p.Sku.StartsWith(DaitechCatalogSeeder.SkuPrefix)).ToList();
-        var workingProducts = daitechProducts.Count > 0 ? daitechProducts : allProducts.ToList();
+            includeDeleted: false)).ToList();
 
         var categories = (await _categoryRepository.GetAllAsync(q => q, includeDeleted: false))
             .ToDictionary(c => c.Id, c => c.Name);

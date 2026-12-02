@@ -62,10 +62,6 @@ public static class ApplicationBuilderExtensions
             //log application start
             await engine.Resolve<ILogger>().InformationAsync("Application started");
 
-            //insert new ACL permission if exists
-            var permissionService = engine.Resolve<IPermissionService>();
-            await permissionService.InsertPermissionsAsync();
-
             //update sitegeek core and db
             var migrationManager = engine.Resolve<IMigrationManager>();
             var assembly = Assembly.GetAssembly(typeof(ApplicationBuilderExtensions));
@@ -73,10 +69,54 @@ public static class ApplicationBuilderExtensions
             assembly = Assembly.GetAssembly(typeof(IMigrationManager));
             migrationManager.ApplyUpMigrations(assembly, MigrationProcessType.Update);
 
+            //run programmatic installer first so default store, roles & admin user exist
             using (var scope = _.ApplicationServices.CreateScope())
             {
                 var services = scope.ServiceProvider;
                 await ProgrammaticInstaller.RunAsync(services);
+            }
+
+            //insert new ACL permission if exists
+            var permissionService = engine.Resolve<IPermissionService>();
+            await permissionService.InsertPermissionsAsync();
+
+            //ensure standard permissions and default role mappings exist (idempotent)
+            var customerService = engine.Resolve<Application.Customers.Interfaces.ICustomerService>();
+            var existingPermissions = (await permissionService.GetAllPermissionRecordsAsync())
+                .ToDictionary(p => p.SystemName, StringComparer.OrdinalIgnoreCase);
+
+            var standardProvider = new StandardPermissionProvider();
+            foreach (var perm in standardProvider.GetPermissions())
+            {
+                if (!existingPermissions.ContainsKey(perm.SystemName))
+                {
+                    await permissionService.InsertPermissionRecordAsync(perm);
+                    existingPermissions[perm.SystemName] = perm;
+                }
+            }
+
+            foreach (var (roleSystemName, rolePerms) in standardProvider.GetDefaultPermissions())
+            {
+                var role = await customerService.GetCustomerRoleBySystemNameAsync(roleSystemName);
+                if (role == null)
+                    continue;
+
+                foreach (var perm in rolePerms)
+                {
+                    if (!existingPermissions.TryGetValue(perm.SystemName, out var permRecord))
+                        continue;
+
+                    var existingMappings = await permissionService.GetMappingByPermissionRecordIdAsync(permRecord.Id);
+                    if (!existingMappings.Any(m => m.CustomerRoleId == role.Id))
+                    {
+                        await permissionService.InsertPermissionRecordCustomerRoleMappingAsync(
+                            new Domain.Entities.Security.PermissionRecordCustomerRoleMapping
+                            {
+                                PermissionRecordId = permRecord.Id,
+                                CustomerRoleId = role.Id
+                            });
+                    }
+                }
             }
 
             //var taskScheduler = engine.Resolve<ITaskScheduler>();

@@ -5,6 +5,8 @@ using SharedKernel.Configuration;
 using SharedKernel.Infrastructure;
 using SharedKernel.Settings;
 
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);

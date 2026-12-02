@@ -1,17 +1,19 @@
 ﻿using Application.Stores;
 using Domain.Interfaces.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using SharedKernel.Configuration;
 using SharedKernel.Defaults;
 using SharedKernel.Infrastructure;
+using SharedKernel.Settings;
 using System.Globalization;
 
 namespace Persistence;
+
 public class ProgrammaticInstaller
 {
     public static async Task RunAsync(IServiceProvider services)
     {
         var installationService = services.GetRequiredService<IInstallationService>();
-        var fileProvider = services.GetRequiredService<ISiteGeekFileProvider>();
         var storeService = services.GetRequiredService<IStoreService>();
 
         bool storesInstalled = storeService.GetAllStores().Any();
@@ -28,17 +30,30 @@ public class ProgrammaticInstaller
         var cultureInfo = new CultureInfo(SiteGeekCommonDefaults.DefaultLanguageCulture);
         var regionInfo = new RegionInfo(SiteGeekCommonDefaults.DefaultLanguageCulture);
 
-        // 4. Call the core seeding logic
+        // 4. Read admin credentials from environment variables
+        var adminEmail = Environment.GetEnvironmentVariable("ADMIN_EMAIL");
+        if (string.IsNullOrWhiteSpace(adminEmail))
+            adminEmail = "admin@daitech.ir";
+
+        var adminPassword = Environment.GetEnvironmentVariable("ADMIN_PASSWORD");
+        if (string.IsNullOrWhiteSpace(adminPassword))
+            adminPassword = "Daitech@Admin2026!";
+
+        // 5. Call the core seeding logic
         var languagePackInfo = (DownloadUrl: string.Empty, Progress: 0);
         await installationService.InstallRequiredDataAsync(
-            "mehdipourparsa@gmail.com",
-            "Arsenal19866",
+            adminEmail,
+            adminPassword,
             languagePackInfo,
             regionInfo,
             cultureInfo
         );
 
-        // 5. Install sample data
-        await installationService.InstallSampleDataAsync("mehdipourparsa@gmail.com");
+        // 6. Optionally install sample data unless disabled
+        var installConfig = Singleton<AppSettings>.Instance?.Get<InstallationConfig>();
+        if (installConfig == null || !installConfig.DisableSampleData)
+        {
+            await installationService.InstallSampleDataAsync(adminEmail);
+        }
     }
 }
