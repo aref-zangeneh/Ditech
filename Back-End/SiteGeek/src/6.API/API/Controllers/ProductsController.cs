@@ -3,6 +3,8 @@ using Domain.Entities.Guaranties;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace API.Controllers;
@@ -26,6 +28,8 @@ public class ProductsController : ControllerBase
     private readonly IRepository<ProductAttributeMapping> _productAttributeMappingRepository;
     private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
+    private readonly IRepository<ProductTag> _productTagRepository;
+    private readonly IRepository<ProductProductTagMapping> _productTagMappingRepository;
 
     public ProductsController(
         IRepository<Product> productRepository,
@@ -42,7 +46,9 @@ public class ProductsController : ControllerBase
         IRepository<ProductAttribute> productAttributeRepository,
         IRepository<ProductAttributeMapping> productAttributeMappingRepository,
         IRepository<ProductAttributeValue> productAttributeValueRepository,
-        IRepository<ProductAttributeCombination> productAttributeCombinationRepository)
+        IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
+        IRepository<ProductTag> productTagRepository,
+        IRepository<ProductProductTagMapping> productTagMappingRepository)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -59,6 +65,8 @@ public class ProductsController : ControllerBase
         _productAttributeMappingRepository = productAttributeMappingRepository;
         _productAttributeValueRepository = productAttributeValueRepository;
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
+        _productTagRepository = productTagRepository;
+        _productTagMappingRepository = productTagMappingRepository;
     }
 
     [HttpGet]
@@ -140,15 +148,185 @@ public class ProductsController : ControllerBase
             }
         }
 
+        var productById = workingProducts.ToDictionary(p => p.Id);
         IEnumerable<ProductDto> filtered = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures));
 
+        Dictionary<int, int> searchScores = null;
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var term = q.Trim();
-            filtered = filtered.Where(p =>
-                p.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                p.Category.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                p.Brand.Contains(term, StringComparison.OrdinalIgnoreCase));
+            var normalizedQuery = NormalizeSearchText(q);
+            var tokens = normalizedQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            if (tokens.Length > 0)
+            {
+                var productIds = workingProducts.Select(p => p.Id).ToHashSet();
+
+                // Load all searchable metadata for published products
+                var allSpecs = (await _productSpecRepository.GetAllAsync(
+                    s => s.Where(x => productIds.Contains(x.ProductId)))).ToList();
+                var specOptions = (await _specOptionRepository.GetAllAsync(x => x))
+                    .ToDictionary(o => o.Id);
+                var specAttrs = (await _specAttributeRepository.GetAllAsync(x => x))
+                    .ToDictionary(a => a.Id);
+
+                var allAttrMappings = (await _productAttributeMappingRepository.GetAllAsync(
+                    m => m.Where(x => productIds.Contains(x.ProductId)))).ToList();
+                var prodAttrs = (await _productAttributeRepository.GetAllAsync(x => x))
+                    .ToDictionary(a => a.Id);
+                var attrMappingIds = allAttrMappings.Select(m => m.Id).ToHashSet();
+                var allAttrValues = attrMappingIds.Count > 0
+                    ? (await _productAttributeValueRepository.GetAllAsync(
+                        v => v.Where(x => attrMappingIds.Contains(x.ProductAttributeMappingId)))).ToList()
+                    : new List<ProductAttributeValue>();
+
+                var allCombos = (await _productAttributeCombinationRepository.GetAllAsync(
+                    c => c.Where(x => productIds.Contains(x.ProductId)))).ToList();
+
+                var allGuaranties = (await _guarantyRepository.GetAllAsync(x => x))
+                    .Where(g => !g.IsDeleted)
+                    .ToDictionary(g => g.Id, g => g.Name);
+
+                var allTagMappings = (await _productTagMappingRepository.GetAllAsync(
+                    tm => tm.Where(x => productIds.Contains(x.ProductId)))).ToList();
+                var allTags = allTagMappings.Count > 0
+                    ? (await _productTagRepository.GetAllAsync(x => x)).ToDictionary(t => t.Id, t => t.Name)
+                    : new Dictionary<int, string>();
+
+                var specsByProd = allSpecs.GroupBy(s => s.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+                var attrMappingsByProd = allAttrMappings.GroupBy(m => m.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+                var attrValuesByMapping = allAttrValues.GroupBy(v => v.ProductAttributeMappingId).ToDictionary(g => g.Key, g => g.ToList());
+                var combosByProd = allCombos.GroupBy(c => c.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+                var tagsByProd = allTagMappings.GroupBy(tm => tm.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+                var categoriesById = allCategories.ToDictionary(c => c.Id);
+
+                searchScores = new Dictionary<int, int>();
+                var matchedProductIds = new HashSet<int>();
+
+                foreach (var p in workingProducts)
+                {
+                    var sb = new StringBuilder();
+                    void AppendPart(string text)
+                    {
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            sb.Append(' ');
+                            sb.Append(text);
+                        }
+                    }
+
+                    // 1. Core product fields
+                    AppendPart(p.Name);
+                    AppendPart(p.ShortDescription);
+                    AppendPart(p.FullDescription);
+                    AppendPart(p.Sku);
+                    AppendPart(p.ManufacturerPartNumber);
+                    AppendPart(p.Gtin);
+                    AppendPart(p.MetaTitle);
+                    AppendPart(p.MetaKeywords);
+                    AppendPart(p.MetaDescription);
+
+                    // Compact alphanumeric form of Name & SKU so "ehtw7100" matches "EH-TW7100"
+                    if (!string.IsNullOrWhiteSpace(p.Sku))
+                        AppendPart(Regex.Replace(p.Sku, @"[^a-zA-Z0-9\u0600-\u06FF]+", ""));
+                    if (!string.IsNullOrWhiteSpace(p.Name))
+                        AppendPart(Regex.Replace(p.Name, @"[-_/]+", ""));
+
+                    // 2. All Categories + Parent Categories
+                    if (prodCatIds.TryGetValue(p.Id, out var cIds))
+                    {
+                        foreach (var cid in cIds)
+                        {
+                            var curId = cid;
+                            var guard = 0;
+                            while (curId > 0 && guard++ < 6 && categoriesById.TryGetValue(curId, out var cat))
+                            {
+                                AppendPart(cat.Name);
+                                curId = cat.ParentCategoryId;
+                            }
+                        }
+                    }
+
+                    // 3. All Brands / Manufacturers
+                    if (prodBrands.TryGetValue(p.Id, out var bNames))
+                    {
+                        foreach (var b in bNames) AppendPart(b);
+                    }
+
+                    // 4. Guaranty
+                    if (p.GuarantyId.HasValue && allGuaranties.TryGetValue(p.GuarantyId.Value, out var gName))
+                        AppendPart(gName);
+
+                    // 5. Specification Attributes & Options & Custom Values
+                    if (specsByProd.TryGetValue(p.Id, out var pSpecs))
+                    {
+                        foreach (var s in pSpecs)
+                        {
+                            AppendPart(s.CustomValue);
+                            if (specOptions.TryGetValue(s.SpecificationAttributeOptionId, out var opt))
+                            {
+                                AppendPart(opt.Name);
+                                if (specAttrs.TryGetValue(opt.SpecificationAttributeId, out var sa))
+                                    AppendPart(sa.Name);
+                            }
+                        }
+                    }
+
+                    // 6. Product Attributes & Values (e.g., رنگ: آبی، قرمز)
+                    if (attrMappingsByProd.TryGetValue(p.Id, out var pAttrMaps))
+                    {
+                        foreach (var m in pAttrMaps)
+                        {
+                            AppendPart(m.TextPrompt);
+                            if (prodAttrs.TryGetValue(m.ProductAttributeId, out var pa))
+                                AppendPart(pa.Name);
+                            if (attrValuesByMapping.TryGetValue(m.Id, out var vals))
+                            {
+                                foreach (var v in vals) AppendPart(v.Name);
+                            }
+                        }
+                    }
+
+                    // 7. Attribute Combinations (variant SKUs, MPN, GTIN)
+                    if (combosByProd.TryGetValue(p.Id, out var pCombos))
+                    {
+                        foreach (var combo in pCombos)
+                        {
+                            AppendPart(combo.Sku);
+                            AppendPart(combo.ManufacturerPartNumber);
+                            AppendPart(combo.Gtin);
+                            if (!string.IsNullOrWhiteSpace(combo.Sku))
+                                AppendPart(Regex.Replace(combo.Sku, @"[^a-zA-Z0-9\u0600-\u06FF]+", ""));
+                        }
+                    }
+
+                    // 8. Product Tags
+                    if (tagsByProd.TryGetValue(p.Id, out var pTags))
+                    {
+                        foreach (var tm in pTags)
+                        {
+                            if (allTags.TryGetValue(tm.ProductTagId, out var tName))
+                                AppendPart(tName);
+                        }
+                    }
+
+                    var corpus = NormalizeSearchText(sb.ToString());
+                    if (tokens.All(tok => corpus.Contains(tok, StringComparison.Ordinal)))
+                    {
+                        matchedProductIds.Add(p.Id);
+
+                        // Relevance score: prioritize Title & SKU matches over description/specs
+                        var normTitle = NormalizeSearchText(p.Name);
+                        var normSku = NormalizeSearchText(p.Sku);
+                        var score = 1;
+                        if (normTitle.Contains(normalizedQuery, StringComparison.Ordinal)) score += 100;
+                        if (normSku.Contains(normalizedQuery, StringComparison.Ordinal)) score += 80;
+                        score += tokens.Count(tok => normTitle.Contains(tok, StringComparison.Ordinal)) * 20;
+                        searchScores[p.Id] = score;
+                    }
+                }
+
+                filtered = filtered.Where(p => matchedProductIds.Contains(p.Id));
+            }
         }
 
         if (expandedCategoryIds != null)
@@ -178,7 +356,9 @@ public class ProductsController : ControllerBase
             "expensive" => filtered.OrderByDescending(p => p.EffectivePrice),
             "bestseller" => filtered.OrderByDescending(p => p.Badge == "پرفروش").ThenByDescending(p => p.Point),
             "recommended" => filtered.OrderByDescending(p => p.Badge == "پیشنهاد دایتک").ThenByDescending(p => p.Point),
-            _ => filtered.OrderByDescending(p => p.CreatedOnUtc)
+            _ => searchScores != null
+                ? filtered.OrderByDescending(p => searchScores.TryGetValue(p.Id, out var sc) ? sc : 0).ThenByDescending(p => p.CreatedOnUtc)
+                : filtered.OrderByDescending(p => p.CreatedOnUtc)
         };
 
         var list = filtered.ToList();
@@ -492,6 +672,44 @@ public class ProductsController : ControllerBase
             ReviewsCount = p.ApprovedTotalReviews,
             CreatedOnUtc = p.CreatedOnUtc
         };
+    }
+
+    private static string NormalizeSearchText(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return string.Empty;
+
+        // Strip HTML tags
+        var text = Regex.Replace(input, "<.*?>", " ");
+
+        var sb = new StringBuilder(text.Length);
+        foreach (var ch in text)
+        {
+            switch (ch)
+            {
+                case '\u064A': // Arabic Yeh ي
+                case '\u0649': // Alef Maksura ى
+                    sb.Append('\u06CC'); // Persian Yeh ی
+                    break;
+                case '\u0643': // Arabic Kaf ك
+                    sb.Append('\u06A9'); // Persian Kaf ک
+                    break;
+                case '\u200C': // ZWNJ
+                case '\u200D':
+                    sb.Append(' ');
+                    break;
+                default:
+                    if (ch >= '\u06F0' && ch <= '\u06F9') // Persian digits ۰-۹
+                        sb.Append((char)('0' + (ch - '\u06F0')));
+                    else if (ch >= '\u0660' && ch <= '\u0669') // Arabic-Indic digits ٠-٩
+                        sb.Append((char)('0' + (ch - '\u0660')));
+                    else
+                        sb.Append(char.ToLowerInvariant(ch));
+                    break;
+            }
+        }
+
+        return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
     }
 
     private static List<int> ParseCombinationValueIds(string attributesXml)

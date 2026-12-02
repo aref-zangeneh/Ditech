@@ -1,9 +1,10 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import React, { useEffect, useRef, useState } from "react";
+import axios from "axios";
 import logo from "../public/images/daitech_logo.png";
-import speaker from "../public/images/speker_product.png";
 import login from "../public/images/icon/login.svg";
 import cart from "../public/images/icon/cart.svg";
 import projector from "../public/images/icon/solar_projector.svg";
@@ -23,13 +24,107 @@ import search from "../public/images/icon/search.svg";
 import user from "../public/images/icon/user-icon.svg";
 import daitech from "../public/images/daitech-naav.png";
 
+const POPULAR_SEARCHES = [
+  "پروژکتور خانگی",
+  "پروژکتور اداری",
+  "پروژکتور سینمایی",
+  "اپسون",
+  "4K",
+  "لیزری",
+];
+
 const Navbar = () => {
+  const router = useRouter();
   const [isHovered, setIsHovered] = useState(false);
   const [moreHover, setMoreHover] = useState(false);
   const [cartHover, setCartHover] = useState(false);
   const [profileHover, setProfileHover] = useState(false);
   const [focused, setFocused] = useState(false);
   const [sideBarMenu, setSideBarMenu] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchTotal, setSearchTotal] = useState(0);
+  const [isSearching, setIsSearching] = useState(false);
+
+  const searchBoxRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  // Close desktop search dropdown when clicking outside
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setFocused(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  // Auto-focus expanded input when opening dropdown
+  useEffect(() => {
+    if (focused && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+  }, [focused]);
+
+  // Debounced live search against /api/products
+  useEffect(() => {
+    if (!focused && !mobileSearchOpen) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const res = await axios.get("/api/products", {
+          params: {
+            q: searchQuery.trim() || undefined,
+            page: 1,
+            pageSize: 6,
+          },
+        });
+        if (!cancelled) {
+          setSearchResults(res.data?.products || []);
+          setSearchTotal(res.data?.pagination?.totalItems || 0);
+        }
+      } catch {
+        if (!cancelled) {
+          setSearchResults([]);
+          setSearchTotal(0);
+        }
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, focused, mobileSearchOpen]);
+
+  const navigateToSearch = (term) => {
+    const q = (term ?? searchQuery).trim();
+    setFocused(false);
+    setMobileSearchOpen(false);
+    if (q) {
+      setSearchQuery(q);
+      router.push(`/store?q=${encodeURIComponent(q)}`);
+    } else {
+      router.push("/store");
+    }
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      navigateToSearch(searchQuery);
+    } else if (e.key === "Escape") {
+      setFocused(false);
+      setMobileSearchOpen(false);
+    }
+  };
 
   return (
     <>
@@ -40,128 +135,158 @@ const Navbar = () => {
               <Link href="/">
                 <Image src={logo} alt="logo" width={200} height={44} />
               </Link>
-              <div className="relative w-[626px]">
+              <div ref={searchBoxRef} className="relative w-[626px]">
                 {!focused && (
                   <OutlinedInput
-                    placeholder="جستجو..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
                     onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder="جستجو در نام، برند، کد کالا، رنگ یا مشخصات فنی..."
                     sx={{
                       fontFamily: "Yekan Bakh",
+                      fontSize: "13px",
                       borderRadius: "10px",
-                      backgroundColor: focused ? "#FFFFFF" : "#F1F1FB",
-                      color: "#6F7285",
+                      backgroundColor: "#F1F1FB",
+                      color: "#292A33",
                       width: "100%",
                       height: "44px",
                       "& .MuiOutlinedInput-notchedOutline": {
                         borderColor: "#F1F1FB",
                       },
                       "&:hover .MuiOutlinedInput-notchedOutline": {
-                        borderColor: "#F1F1FB",
+                        borderColor: "#E6E7EF",
                       },
                       "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-                        borderColor: "#F1F1FB",
+                        borderColor: "#F57313",
                       },
                     }}
                   />
                 )}
 
                 {focused && (
-                  <div onMouseLeave={() => setFocused(false)}>
-                    <div className="flex flex-col gap-[10px] absolute top-[-20px] left-0 right-0 bg-white border border-[#E6E7EF] rounded-[16px] shadow-md px-6 py-4 z-50">
-                      <TextField
-                        variant="standard"
-                        placeholder="جستجو..."
-                        onFocus={() => setFocused(true)}
-                        onBlur={() => setFocused(false)}
-                        InputProps={{
-                          disableUnderline: true,
-                          sx: {
-                            fontFamily: "Yekan Bakh",
-                            fontSize: "13px",
-                            backgroundColor: focused ? "#FFFFFF" : "#F1F1FB",
-                            borderRadius: "10px",
-                            color: "#6F7285",
-                            height: "30px",
-                            transition: "background-color 0.2s ease",
-                            "&:hover": {},
-                            "&.Mui-focused": {
+                  <div>
+                    <div className="flex flex-col gap-[10px] absolute top-[-20px] left-0 right-0 bg-white border border-[#E6E7EF] rounded-[16px] shadow-lg px-6 py-4 z-50">
+                      <div className="flex items-center gap-2">
+                        <TextField
+                          inputRef={searchInputRef}
+                          variant="standard"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          onKeyDown={handleSearchKeyDown}
+                          placeholder="جستجو در نام، برند، کد کالا، رنگ یا مشخصات فنی..."
+                          InputProps={{
+                            disableUnderline: true,
+                            sx: {
+                              fontFamily: "Yekan Bakh",
+                              fontSize: "13px",
                               backgroundColor: "#FFFFFF",
+                              borderRadius: "10px",
+                              color: "#292A33",
+                              height: "32px",
                             },
-                          },
-                        }}
-                        sx={{
-                          width: "100%",
-                        }}
-                      />
-                      <div className="border-t border-[#E6E7EF] flex flex-col justify-end items-center w-full px-[10px]  relative"></div>
+                          }}
+                          sx={{
+                            width: "100%",
+                          }}
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery("");
+                              searchInputRef.current?.focus();
+                            }}
+                            className="text-xs text-[#6F7285] hover:text-[#F57313] px-2 py-1 cursor-pointer"
+                            title="پاک کردن"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="border-t border-[#E6E7EF] w-full" />
+
                       <div className="flex justify-between items-center">
-                        <p className="text-[13px] text-[#6F7285] mb-3 font-[400] text-center flex justify-start items-start">
+                        <p className="text-[13px] text-[#6F7285] font-[400]">
                           جستجوهای پرطرفدار
                         </p>
-                        <div className="flex gap-[7px] justify-end items-center cursor-pointer">
-                          <span className="text-[13px] text-[#F57313] font-[400]">
-                            مشاهده نتایج
+                        <button
+                          type="button"
+                          onClick={() => navigateToSearch(searchQuery)}
+                          className="flex gap-[7px] justify-end items-center cursor-pointer hover:opacity-80"
+                        >
+                          <span className="text-[13px] text-[#F57313] font-[500]">
+                            {searchQuery.trim()
+                              ? `مشاهده همه نتایج (${searchTotal})`
+                              : "مشاهده فروشگاه"}
                           </span>
                           <Image src={arrowOrange} alt="arrowOrange" />
-                        </div>
+                        </button>
                       </div>
 
-                      <div className="border-t border-[#E6E7EF] flex flex-col justify-end items-center w-full px-[10px]  relative"></div>
-
-                      <div className="flex flex-wrap gap-2 cursor-pointer py-[10px]">
-                        {[
-                          "پروژکتور اداری",
-                          "پروژکتور خانگی",
-                          "پروژکتور سینمایی",
-                        ].map((item, index) => (
-                          <span
+                      <div className="flex flex-wrap gap-2 py-[6px]">
+                        {POPULAR_SEARCHES.map((item, index) => (
+                          <button
                             key={index}
-                            className="px-3 py-1 bg-[#F1F1FB] rounded-full text-[13px] font-[400] text-[#6F7285]"
+                            type="button"
+                            onClick={() => navigateToSearch(item)}
+                            className="px-3 py-1 bg-[#F1F1FB] hover:bg-[#FFF3EB] hover:text-[#F57313] rounded-full text-[12px] font-[400] text-[#6F7285] cursor-pointer transition-colors"
                           >
                             {item}
-                          </span>
+                          </button>
                         ))}
                       </div>
-                      <div className="border-t border-[#E6E7EF] flex flex-col justify-end items-center w-full px-[10px] relative"></div>
 
-                      <div className="flex flex-col gap-2 justify-start items-start cursor-pointer">
-                        <span className="text-[13px] text-[#6F7285] mb-3 font-[400] text-right">
-                          محصولات
+                      <div className="border-t border-[#E6E7EF] w-full" />
+
+                      <div className="flex flex-col gap-2 w-full">
+                        <span className="text-[13px] text-[#6F7285] font-[400] text-right">
+                          {searchQuery.trim() ? "محصولات مرتبط" : "محصولات پیشنهادی"}
                         </span>
-                        <div className="flex gap-[11px] justify-start items-center">
-                          <Image
-                            src={speaker}
-                            alt="speaker"
-                            width={45}
-                            height={45}
-                          />
-                          <span className="text-[13px] text-[#292A33] font-[400]">
-                            لورم ایپسوم متن ساخت...
-                          </span>
-                        </div>
-                        <div className="flex gap-[11px] justify-start items-center">
-                          <Image
-                            src={speaker}
-                            alt="speaker"
-                            width={45}
-                            height={45}
-                          />
-                          <span className="text-[13px] text-[#292A33] font-[400]">
-                            لورم ایپسوم متن ساخت...
-                          </span>
-                        </div>
-                        <div className="flex gap-[11px] justify-start items-center">
-                          <Image
-                            src={speaker}
-                            alt="speaker"
-                            width={45}
-                            height={45}
-                          />
-                          <span className="text-[13px] text-[#292A33] font-[400]">
-                            لورم ایپسوم متن ساخت...
-                          </span>
-                        </div>
+
+                        {isSearching ? (
+                          <div className="py-4 text-center text-[12px] text-[#6F7285]">
+                            در حال جستجو...
+                          </div>
+                        ) : searchResults.length === 0 ? (
+                          <div className="py-4 text-center text-[12px] text-[#6F7285]">
+                            محصولی با عبارت «{searchQuery}» یافت نشد.
+                          </div>
+                        ) : (
+                          <div className="flex flex-col divide-y divide-[#F1F1FB] max-h-[280px] overflow-y-auto">
+                            {searchResults.map((p) => {
+                              const price = Number(p.effectivePrice || p.off || p.price || 0);
+                              return (
+                                <Link
+                                  key={p.id}
+                                  href={`/store/${p.id}`}
+                                  onClick={() => setFocused(false)}
+                                  className="flex items-center justify-between gap-3 py-2 px-2 rounded-[10px] hover:bg-[#F9F9FD] transition-colors"
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <img
+                                      src={p.image || "/images/blog1.png"}
+                                      alt={p.title}
+                                      className="w-11 h-11 rounded-[8px] object-contain bg-[#F1F1FB] p-1 shrink-0"
+                                    />
+                                    <div className="min-w-0 text-right">
+                                      <p className="text-[13px] text-[#292A33] font-[500] truncate">
+                                        {p.title}
+                                      </p>
+                                      <p className="text-[11px] text-[#6F7285] truncate">
+                                        {p.brand} • {p.category}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <span className="text-[12px] font-[600] text-[#F57313] whitespace-nowrap faNum shrink-0">
+                                    {price > 0 ? `${price.toLocaleString()} تومان` : "تماس بگیرید"}
+                                  </span>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -278,29 +403,89 @@ const Navbar = () => {
           {profileHover && <ProfileMenu setProfileHover={setProfileHover} />}
         </div>
       </div>
-      <div className="lg:hidden flex p-4 w-full">
-        <div className="flex justify-between items-center gap-4">
+      <div className="lg:hidden flex flex-col p-4 w-full gap-3">
+        <div className="flex justify-between items-center gap-4 w-full">
           <div className="flex gap-[10px]">
-            <div
-              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px]"
-              onClick={() => setSideBarMenu()}
+            <button
+              type="button"
+              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px] cursor-pointer"
+              onClick={() => setSideBarMenu((v) => !v)}
             >
               <Image src={sideBar} alt="sideBar" width={24} height={24} />
-            </div>
-            <div className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px]">
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileSearchOpen((v) => !v)}
+              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px] cursor-pointer"
+              aria-label="جستجو"
+            >
               <Image src={search} alt="search" width={24} height={24} />
-            </div>
+            </button>
           </div>
-          <Image src={daitech} alt="daitech" width={140} height={35} />
+          <Link href="/">
+            <Image src={daitech} alt="daitech" width={140} height={35} />
+          </Link>
           <div className="flex gap-[10px]">
-            <div className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px]">
+            <Link
+              href="/cart"
+              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px]"
+            >
               <Image src={cart} alt="cart" width={24} height={24} />
-            </div>
-            <div className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] py-[10px] px-[14px]">
+            </Link>
+            <Link
+              href="/profile"
+              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] py-[10px] px-[14px]"
+            >
               <Image src={user} alt="user" width={14} height={14} />
-            </div>
+            </Link>
           </div>
         </div>
+
+        {mobileSearchOpen && (
+          <div className="bg-white border border-[#E6E7EF] rounded-[14px] p-3 space-y-3 shadow-sm">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                placeholder="جستجو در محصولات..."
+                className="flex-1 bg-[#F1F1FB] rounded-[10px] px-3 py-2 text-[13px] text-[#292A33] focus:outline-none"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={() => navigateToSearch(searchQuery)}
+                className="bg-[#F57313] text-white rounded-[10px] px-3 py-2 text-[12px] font-[500] cursor-pointer"
+              >
+                جستجو
+              </button>
+            </div>
+            {searchQuery.trim() && (
+              <div className="flex flex-col divide-y divide-[#F1F1FB]">
+                {isSearching ? (
+                  <p className="text-[12px] text-[#6F7285] text-center py-2">در حال جستجو...</p>
+                ) : searchResults.length === 0 ? (
+                  <p className="text-[12px] text-[#6F7285] text-center py-2">محصولی یافت نشد.</p>
+                ) : (
+                  searchResults.slice(0, 4).map((p) => (
+                    <Link
+                      key={p.id}
+                      href={`/store/${p.id}`}
+                      onClick={() => setMobileSearchOpen(false)}
+                      className="flex items-center justify-between py-2 text-[12px]"
+                    >
+                      <span className="text-[#292A33] truncate">{p.title}</span>
+                      <span className="text-[#F57313] font-[600] faNum shrink-0 mr-2">
+                        {Number(p.effectivePrice || p.price || 0).toLocaleString()} تومان
+                      </span>
+                    </Link>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </>
   );

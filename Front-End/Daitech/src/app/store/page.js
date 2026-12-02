@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useProducts } from "@/hooks/useProducts";
 import ProductGrid from "@/../components/store/ProductGrid.js";
 import PaginationPills from "@/../components/store/PaginationPills";
@@ -10,14 +10,16 @@ import ResultHeader from "../../../components/store/ResultHeader";
 import FilterSidebar from "@/../components/store/FilterSidebar";
 
 function StoreContent() {
+    const router = useRouter();
     const searchParams = useSearchParams();
     const categoryParam = searchParams.get("category");
+    const qParam = searchParams.get("q") || searchParams.get("search") || "";
 
     const [page, setPage] = useState(1);
     const [sort, setSort] = useState("latest");
 
     const [filters, setFilters] = useState({
-        search: "",
+        search: qParam,
         category: categoryParam ? [categoryParam] : [],
         price: { min: 0, max: 200000000 },
         inStock: false,
@@ -27,10 +29,11 @@ function StoreContent() {
     useEffect(() => {
         setFilters((prev) => ({
             ...prev,
+            search: qParam,
             category: categoryParam ? [categoryParam] : [],
         }));
         setPage(1);
-    }, [categoryParam]);
+    }, [categoryParam, qParam]);
 
     const { data, isLoading, isError } = useProducts({ page, sort, filters });
 
@@ -53,6 +56,30 @@ function StoreContent() {
 
                 {/* Product Area */}
                 <main className="w-full lg:w-3/4 space-y-6">
+                    {filters.search?.trim() && (
+                        <div className="flex items-center justify-between bg-[#FFF3EB] border border-[#F57313]/30 rounded-[12px] px-4 py-2.5 text-[13px]">
+                            <span className="text-[#292A33]">
+                                نتایج جستجو برای:{" "}
+                                <strong className="text-[#F57313]">«{filters.search.trim()}»</strong>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setFilters((prev) => ({ ...prev, search: "" }));
+                                    setPage(1);
+                                    if (categoryParam) {
+                                        router.replace(`/store?category=${encodeURIComponent(categoryParam)}`);
+                                    } else {
+                                        router.replace("/store");
+                                    }
+                                }}
+                                className="text-xs text-[#F57313] hover:underline cursor-pointer"
+                            >
+                                پاک کردن جستجو ✕
+                            </button>
+                        </div>
+                    )}
+
                     {/* Sort & Result Count */}
                     <div className="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-3">
                         <SortTabs
