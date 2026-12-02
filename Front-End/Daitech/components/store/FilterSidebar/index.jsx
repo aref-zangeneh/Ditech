@@ -1,6 +1,7 @@
 'use client'
 
 import CategoryFilterAccordion from "./CategoryFilterAccordion";
+import BrandFilterAccordion from "./BrandFilterAccordion";
 import PriceRangeSlider from "./PriceRangeSlider";
 import AvailabilityToggle from "./AvailabilityToggle";
 import WarrantyToggle from "./WarrantyToggle";
@@ -23,6 +24,13 @@ const FilterSidebar = ({ filters, onFiltersChange }) => {
                 selected={filters.category}
                 onChange={(cat) =>
                     onFiltersChange({ ...filters, category: cat })
+                }
+            />
+
+            <BrandFilterAccordion
+                selected={filters.brand || []}
+                onChange={(brands) =>
+                    onFiltersChange({ ...filters, brand: brands })
                 }
             />
 

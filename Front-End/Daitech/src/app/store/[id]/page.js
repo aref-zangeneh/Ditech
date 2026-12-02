@@ -457,9 +457,12 @@ export default function ProductDetailPage() {
                 <div className="space-y-3 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {product.brand && (
-                      <span className="bg-[#F1F1FB] text-[#292A33] rounded-[8px] px-3 py-1 text-[12px] font-medium">
+                      <Link
+                        href={`/store?brand=${encodeURIComponent(product.brand)}`}
+                        className="bg-[#F1F1FB] text-[#292A33] hover:text-[#F57313] rounded-[8px] px-3 py-1 text-[12px] font-medium transition-colors"
+                      >
                         {product.brand}
-                      </span>
+                      </Link>
                     )}
                     {product.category && (
                       <Link

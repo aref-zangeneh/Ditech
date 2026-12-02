@@ -13,6 +13,7 @@ function StoreContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const categoryParam = searchParams.get("category");
+    const brandParam = searchParams.get("brand");
     const qParam = searchParams.get("q") || searchParams.get("search") || "";
 
     const [page, setPage] = useState(1);
@@ -21,6 +22,7 @@ function StoreContent() {
     const [filters, setFilters] = useState({
         search: qParam,
         category: categoryParam ? [categoryParam] : [],
+        brand: brandParam ? [brandParam] : [],
         price: { min: 0, max: 200000000 },
         inStock: false,
         hasWarranty: false,
@@ -31,9 +33,10 @@ function StoreContent() {
             ...prev,
             search: qParam,
             category: categoryParam ? [categoryParam] : [],
+            brand: brandParam ? [brandParam] : [],
         }));
         setPage(1);
-    }, [categoryParam, qParam]);
+    }, [categoryParam, brandParam, qParam]);
 
     const { data, isLoading, isError } = useProducts({ page, sort, filters });
 
@@ -56,6 +59,30 @@ function StoreContent() {
 
                 {/* Product Area */}
                 <main className="w-full lg:w-3/4 space-y-6">
+                    {filters.brand?.length > 0 && (
+                        <div className="flex items-center justify-between bg-[#F1F1FB] border border-[#E6E7EF] rounded-[12px] px-4 py-2.5 text-[13px] yekanImp">
+                            <span className="text-[#292A33]">
+                                محصولات برند:{" "}
+                                <strong className="text-[#F57313]">«{filters.brand.join("، ")}»</strong>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setFilters((prev) => ({ ...prev, brand: [] }));
+                                    setPage(1);
+                                    if (categoryParam) {
+                                        router.replace(`/store?category=${encodeURIComponent(categoryParam)}`);
+                                    } else {
+                                        router.replace("/store");
+                                    }
+                                }}
+                                className="text-xs text-[#F57313] hover:underline cursor-pointer"
+                            >
+                                حذف فیلتر برند ✕
+                            </button>
+                        </div>
+                    )}
+
                     {filters.search?.trim() && (
                         <div className="flex items-center justify-between bg-[#FFF3EB] border border-[#F57313]/30 rounded-[12px] px-4 py-2.5 text-[13px]">
                             <span className="text-[#292A33]">

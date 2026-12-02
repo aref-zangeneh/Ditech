@@ -336,7 +336,11 @@ public class ProductsController : ControllerBase
         }
 
         if (brandFilter.Count > 0)
-            filtered = filtered.Where(p => brandFilter.Contains(p.Brand, StringComparer.OrdinalIgnoreCase));
+        {
+            filtered = filtered.Where(p =>
+                (prodBrands.TryGetValue(p.Id, out var bList) && bList.Any(b => brandFilter.Contains(b, StringComparer.OrdinalIgnoreCase))) ||
+                brandFilter.Contains(p.Brand, StringComparer.OrdinalIgnoreCase));
+        }
 
         if (minPrice.HasValue && minPrice.Value > 0)
             filtered = filtered.Where(p => p.EffectivePrice >= minPrice.Value);
@@ -604,13 +608,47 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet("brands")]
+    [HttpGet("/api/brands")]
     public async Task<IActionResult> GetBrands()
     {
-        var brands = await _manufacturerRepository.GetAllAsync(
-            q => q.Where(m => m.Published && !m.Deleted).OrderBy(m => m.DisplayOrder),
-            includeDeleted: false);
+        var brands = (await _manufacturerRepository.GetAllAsync(
+            q => q.Where(m => m.Published && !m.Deleted).OrderBy(m => m.DisplayOrder).ThenBy(m => m.Id),
+            includeDeleted: false)).ToList();
 
-        return Ok(brands.Select(m => new { id = m.Id, name = m.Name }));
+        var publishedProductIds = (await _productRepository.GetAllAsync(
+            q => q.Where(p => p.Published && !p.Deleted),
+            includeDeleted: false)).Select(p => p.Id).ToHashSet();
+
+        var productCounts = (await _productManufacturerRepository.GetAllAsync(q => q))
+            .Where(pm => publishedProductIds.Contains(pm.ProductId))
+            .GroupBy(pm => pm.ManufacturerId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var result = brands.Select(m => new
+        {
+            id = m.Id,
+            name = m.Name,
+            description = m.Description ?? string.Empty,
+            image = ResolveBrandImage(m),
+            displayOrder = m.DisplayOrder,
+            productCount = productCounts.TryGetValue(m.Id, out var count) ? count : 0
+        });
+
+        return Ok(result);
+    }
+
+    private static string ResolveBrandImage(Manufacturer m)
+    {
+        if (m.PictureId > 0)
+            return $"/api/pictures/{m.PictureId}";
+
+        var n = NormalizeSearchText(m.Name);
+        if (n.Contains("پاناسونیک") || n.Contains("panasonic")) return "/images/panasonic.png";
+        if (n.Contains("اپسون") || n.Contains("epson")) return "/images/epson.png";
+        if (n.Contains("سونی") || n.Contains("sony")) return "/images/sony.png";
+        if (n.Contains("شیائومی") || n.Contains("xiaomi")) return "/images/xiaomi.png";
+        if (n.Contains("ایسر") || n.Contains("acer")) return "/images/acer.png";
+        return string.Empty;
     }
 
     private static List<string> ParseCsv(string raw) =>

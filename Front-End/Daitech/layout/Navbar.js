@@ -16,6 +16,7 @@ import dot from "../public/images/icon/Frame-dot.svg";
 import headphones from "../public/images/icon/headphones.svg";
 import { Button, OutlinedInput, TextField } from "@mui/material";
 import ProductCategory from "../components/menuNavbar/productCategory";
+import BrandMenu from "../components/menuNavbar/brandMenu";
 import MoreMenu from "../components/menuNavbar/moreMenu";
 import CartMenu from "../components/menuNavbar/cartMenu";
 import ProfileMenu from "../components/menuNavbar/profileMenu";
@@ -38,6 +39,7 @@ const Navbar = () => {
   const router = useRouter();
   const { data: currentUser } = useCurrentUser();
   const [isHovered, setIsHovered] = useState(false);
+  const [brandHover, setBrandHover] = useState(false);
   const [moreHover, setMoreHover] = useState(false);
   const [cartHover, setCartHover] = useState(false);
   const [profileHover, setProfileHover] = useState(false);
@@ -360,13 +362,20 @@ const Navbar = () => {
                 <Image src={arrowDown} alt="arrowDown" />
               </Link>
               <span className="mt-[15px] border-solid border-r-[2px] w-[12px] h-[12px] border-[#E6E7EF] "></span>
-              <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
+              <Link
+                href="/brands"
+                className="flex items-center gap-[5px] py-[10px] cursor-pointer hover:text-[#F57313]"
+                onMouseEnter={() => {
+                  setBrandHover(true);
+                  setIsHovered(false);
+                }}
+              >
                 <Image src={widget2} alt="widget2" width={24} height={24} />
-                <span className="text-[13px] font-[400] text-[ #292A33] ">
+                <span className="text-[13px] font-[400] text-[#292A33] hover:text-[#F57313]">
                   برندها
                 </span>
                 <Image src={arrowDown} alt="arrowDown" />
-              </div>
+              </Link>
               <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
                 <Image src={ticket} alt="ticket" width={24} height={24} />
                 <span className="text-[13px] font-[400] text-[ #292A33] ">
@@ -419,6 +428,9 @@ const Navbar = () => {
         </nav>
         <div className="absolute z-40 ">
           {isHovered && <ProductCategory setIsHovered={setIsHovered} />}
+        </div>
+        <div className="absolute z-40 right-[420px]">
+          {brandHover && <BrandMenu setBrandHover={setBrandHover} />}
         </div>
         <div className="absolute z-40 left-[470px]">
           {moreHover && <MoreMenu setMoreHover={setMoreHover} />}
