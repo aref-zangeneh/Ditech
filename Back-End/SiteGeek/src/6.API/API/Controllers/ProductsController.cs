@@ -1,4 +1,5 @@
 using Domain.Entities.Catalog;
+using Domain.Entities.Festival;
 using Domain.Entities.Guaranties;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +31,8 @@ public class ProductsController : ControllerBase
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
     private readonly IRepository<ProductTag> _productTagRepository;
     private readonly IRepository<ProductProductTagMapping> _productTagMappingRepository;
+    private readonly IRepository<Festival> _festivalRepository;
+    private readonly IRepository<FestivalItem> _festivalItemRepository;
 
     public ProductsController(
         IRepository<Product> productRepository,
@@ -48,7 +51,9 @@ public class ProductsController : ControllerBase
         IRepository<ProductAttributeValue> productAttributeValueRepository,
         IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
         IRepository<ProductTag> productTagRepository,
-        IRepository<ProductProductTagMapping> productTagMappingRepository)
+        IRepository<ProductProductTagMapping> productTagMappingRepository,
+        IRepository<Festival> festivalRepository,
+        IRepository<FestivalItem> festivalItemRepository)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -67,6 +72,8 @@ public class ProductsController : ControllerBase
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
         _productTagRepository = productTagRepository;
         _productTagMappingRepository = productTagMappingRepository;
+        _festivalRepository = festivalRepository;
+        _festivalItemRepository = festivalItemRepository;
     }
 
     [HttpGet]
@@ -80,7 +87,8 @@ public class ProductsController : ControllerBase
         [FromQuery(Name = "min_price")] decimal? minPrice = null,
         [FromQuery(Name = "max_price")] decimal? maxPrice = null,
         [FromQuery] bool? inStock = null,
-        [FromQuery] bool? hasWarranty = null)
+        [FromQuery] bool? hasWarranty = null,
+        [FromQuery] bool? onlyDiscounted = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 50);
@@ -353,6 +361,9 @@ public class ProductsController : ControllerBase
 
         if (hasWarranty == true)
             filtered = filtered.Where(p => p.HasWarranty);
+
+        if (onlyDiscounted == true)
+            filtered = filtered.Where(p => p.OffPercent.HasValue && p.OffPercent.Value > 0);
 
         filtered = sort?.ToLowerInvariant() switch
         {
@@ -627,6 +638,172 @@ public class ProductsController : ControllerBase
         if (n.Contains("پرده")) return "/images/categories/parde_namayesh.png";
         if (n.Contains("لوازم") || n.Contains("جانبی")) return "/images/categories/lavazem_janebi.png";
         return "/images/categories/khanegi_projector.png";
+    }
+
+    [HttpGet("offers")]
+    [HttpGet("/api/offers")]
+    public async Task<IActionResult> GetOffers()
+    {
+        var now = DateTime.UtcNow;
+
+        // 1. Active published Festivals configured in Admin (/Admin/Festival/List)
+        var activeFestivals = (await _festivalRepository.GetAllAsync(
+            q => q.Where(f => f.Published && !f.Deleted && (f.ShowInHomePage == true || f.ShowInHomePage == null)),
+            includeDeleted: false))
+            .Where(f => (f.StartDate == default || f.StartDate <= now) && (f.EndDate == default || f.EndDate >= now))
+            .OrderBy(f => f.EndDate)
+            .ToList();
+
+        var festivalMap = activeFestivals.ToDictionary(f => f.Id);
+        var festivalIds = festivalMap.Keys.ToHashSet();
+
+        var festivalItems = festivalIds.Count > 0
+            ? (await _festivalItemRepository.GetAllAsync(
+                q => q.Where(fi => festivalIds.Contains(fi.FestivalId)))).ToList()
+            : new List<FestivalItem>();
+
+        var allProducts = (await _productRepository.GetAllAsync(
+            q => q.Where(p => p.Published && !p.Deleted),
+            includeDeleted: false)).ToList();
+        var productById = allProducts.ToDictionary(p => p.Id);
+
+        var categories = (await _categoryRepository.GetAllAsync(
+            q => q.Where(c => c.Published && !c.Deleted),
+            includeDeleted: false)).ToDictionary(c => c.Id, c => c.Name);
+        var brands = (await _manufacturerRepository.GetAllAsync(q => q, includeDeleted: false))
+            .ToDictionary(m => m.Id, m => m.Name);
+
+        var prodCats = (await _productCategoryRepository.GetAllAsync(q => q))
+            .GroupBy(pc => pc.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => categories.TryGetValue(x.CategoryId, out var n) ? n : null)
+                      .Where(n => !string.IsNullOrEmpty(n))
+                      .Distinct()
+                      .ToList());
+
+        var prodBrands = (await _productManufacturerRepository.GetAllAsync(q => q))
+            .GroupBy(pm => pm.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => brands.TryGetValue(x.ManufacturerId, out var n) ? n : null)
+                      .Where(n => !string.IsNullOrEmpty(n))
+                      .ToList());
+
+        var prodPictures = (await _productPictureRepository.GetAllAsync(q => q))
+            .GroupBy(pp => pp.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
+
+        // Collect offer entries: FestivalItems first, then direct discounted products (OldPrice > Price)
+        var offerEntries = new List<(Product Product, decimal OfferPrice, decimal OriginalPrice, string FestivalName, DateTime? EndDateUtc)>();
+        var includedProductIds = new HashSet<int>();
+
+        foreach (var fi in festivalItems)
+        {
+            if (!productById.TryGetValue(fi.ItemId, out var p)) continue;
+            if (!includedProductIds.Add(p.Id)) continue;
+
+            festivalMap.TryGetValue(fi.FestivalId, out var fest);
+            var offerPrice = fi.Price > 0 ? fi.Price : p.Price;
+            var origPrice = p.OldPrice > offerPrice ? p.OldPrice : (p.Price > offerPrice ? p.Price : offerPrice);
+            DateTime? endUtc = fest != null && fest.EndDate > now ? DateTime.SpecifyKind(fest.EndDate, DateTimeKind.Utc) : null;
+
+            offerEntries.Add((p, offerPrice, origPrice, fest?.Name ?? "تخفیف ویژه", endUtc));
+        }
+
+        foreach (var p in allProducts.Where(p => p.OldPrice > p.Price && p.Price > 0).OrderByDescending(p => (p.OldPrice - p.Price) / p.OldPrice))
+        {
+            if (!includedProductIds.Add(p.Id)) continue;
+            offerEntries.Add((p, p.Price, p.OldPrice, "تخفیف شگفت‌انگیز", null));
+        }
+
+        // Load Specification Attributes for all offer products in one batch
+        var offerProdIds = offerEntries.Select(e => e.Product.Id).ToHashSet();
+        var specsRaw = offerProdIds.Count > 0
+            ? (await _productSpecRepository.GetAllAsync(
+                q => q.Where(s => offerProdIds.Contains(s.ProductId) && s.ShowOnProductPage).OrderBy(s => s.DisplayOrder))).ToList()
+            : new List<ProductSpecificationAttribute>();
+
+        var optIds = specsRaw.Select(s => s.SpecificationAttributeOptionId).Distinct().ToList();
+        var optsMap = optIds.Count > 0
+            ? (await _specOptionRepository.GetAllAsync(q => q.Where(o => optIds.Contains(o.Id)))).ToDictionary(o => o.Id)
+            : new Dictionary<int, SpecificationAttributeOption>();
+
+        var saIds = optsMap.Values.Select(o => o.SpecificationAttributeId).Distinct().ToList();
+        var saMap = saIds.Count > 0
+            ? (await _specAttributeRepository.GetAllAsync(q => q.Where(a => saIds.Contains(a.Id)))).ToDictionary(a => a.Id)
+            : new Dictionary<int, SpecificationAttribute>();
+
+        var specsByProd = specsRaw.GroupBy(s => s.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var result = new List<object>();
+        foreach (var entry in offerEntries)
+        {
+            var p = entry.Product;
+            var offPercent = entry.OriginalPrice > entry.OfferPrice && entry.OriginalPrice > 0
+                ? (int)Math.Round((double)((entry.OriginalPrice - entry.OfferPrice) / entry.OriginalPrice * 100m))
+                : 0;
+
+            var fallbackImg = !string.IsNullOrWhiteSpace(p.AdminComment) && p.AdminComment.StartsWith("/")
+                ? p.AdminComment
+                : "/images/blog1.png";
+            var image = prodPictures.TryGetValue(p.Id, out var pics) && pics.Count > 0 ? pics[0] : fallbackImg;
+
+            var catNames = prodCats.TryGetValue(p.Id, out var cList) && cList.Count > 0
+                ? cList.Take(2).ToList()
+                : new List<string> { "پروژکتور" };
+            var brandName = prodBrands.TryGetValue(p.Id, out var bList) && bList.Count > 0 ? bList[0] : "دای‌تک";
+
+            var specs = new List<object>();
+            if (specsByProd.TryGetValue(p.Id, out var pSpecs))
+            {
+                foreach (var s in pSpecs.OrderByDescending(x => x.Highlight).ThenBy(x => x.DisplayOrder).Take(4))
+                {
+                    var val = s.CustomValue ?? string.Empty;
+                    var name = string.Empty;
+                    if (optsMap.TryGetValue(s.SpecificationAttributeOptionId, out var opt))
+                    {
+                        if (string.IsNullOrWhiteSpace(val)) val = opt.Name;
+                        if (saMap.TryGetValue(opt.SpecificationAttributeId, out var sa)) name = sa.Name;
+                    }
+                    if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(val))
+                        specs.Add(new { name, value = val });
+                }
+            }
+
+            // Pad to 4 clean spec items if product has fewer than 4 specification attributes
+            var defaults = new[]
+            {
+                new { name = "برند", value = brandName },
+                new { name = "دسته‌بندی", value = catNames[0] },
+                new { name = "گارانتی", value = p.GuarantyId.HasValue && p.GuarantyId.Value > 0 ? "۲۴ ماهه دای‌تک" : "تضمین اصالت" },
+                new { name = "وضعیت انبار", value = p.StockQuantity > 0 ? $"موجود ({p.StockQuantity} عدد)" : "ناموجود" }
+            };
+            foreach (var d in defaults)
+            {
+                if (specs.Count >= 4) break;
+                specs.Add(d);
+            }
+
+            result.Add(new
+            {
+                id = p.Id,
+                title = p.Name,
+                image,
+                price = entry.OfferPrice,
+                oldPrice = entry.OriginalPrice,
+                offPercent,
+                brand = brandName,
+                categories = catNames,
+                festivalName = entry.FestivalName,
+                endDateUtc = entry.EndDateUtc,
+                specifications = specs
+            });
+        }
+
+        return Ok(result);
     }
 
     [HttpGet("brands")]

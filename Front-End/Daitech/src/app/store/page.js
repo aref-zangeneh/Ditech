@@ -14,6 +14,7 @@ function StoreContent() {
     const searchParams = useSearchParams();
     const categoryParam = searchParams.get("category");
     const brandParam = searchParams.get("brand");
+    const discountedParam = searchParams.get("discounted") === "true";
     const qParam = searchParams.get("q") || searchParams.get("search") || "";
 
     const [page, setPage] = useState(1);
@@ -26,6 +27,7 @@ function StoreContent() {
         price: { min: 0, max: 200000000 },
         inStock: false,
         hasWarranty: false,
+        onlyDiscounted: discountedParam,
     });
 
     useEffect(() => {
@@ -34,9 +36,10 @@ function StoreContent() {
             search: qParam,
             category: categoryParam ? [categoryParam] : [],
             brand: brandParam ? [brandParam] : [],
+            onlyDiscounted: discountedParam,
         }));
         setPage(1);
-    }, [categoryParam, brandParam, qParam]);
+    }, [categoryParam, brandParam, qParam, discountedParam]);
 
     const { data, isLoading, isError } = useProducts({ page, sort, filters });
 
@@ -59,6 +62,25 @@ function StoreContent() {
 
                 {/* Product Area */}
                 <main className="w-full lg:w-3/4 space-y-6">
+                    {filters.onlyDiscounted && (
+                        <div className="flex items-center justify-between bg-[#FFF3EB] border border-[#F57313]/30 rounded-[12px] px-4 py-2.5 text-[13px] yekanImp">
+                            <span className="text-[#292A33] font-[500]">
+                                🔥 نمایش <strong className="text-[#F57313]">محصولات دارای تخفیف شگفت‌انگیز</strong>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setFilters((prev) => ({ ...prev, onlyDiscounted: false }));
+                                    setPage(1);
+                                    router.replace("/store");
+                                }}
+                                className="text-xs text-[#F57313] hover:underline cursor-pointer"
+                            >
+                                نمایش همه محصولات ✕
+                            </button>
+                        </div>
+                    )}
+
                     {filters.brand?.length > 0 && (
                         <div className="flex items-center justify-between bg-[#F1F1FB] border border-[#E6E7EF] rounded-[12px] px-4 py-2.5 text-[13px] yekanImp">
                             <span className="text-[#292A33]">

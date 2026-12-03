@@ -1,223 +1,157 @@
-import React from "react";
-import speaker from "../../public/images/speker_product.png";
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
 import clock from "../../public/images/icon/clock.svg";
 import resize from "../../public/images/icon/resize.svg";
 import maximize from "../../public/images/icon/maximize.svg";
 import lamp from "../../public/images/icon/lamp.svg";
 import colors from "../../public/images/icon/hugeicons_colors.svg";
 
-import Image from "next/image";
+const SPEC_ICONS = [resize, maximize, lamp, colors];
 
-const DiscountCard = () => {
+function formatCountdown(endDateUtc) {
+  if (!endDateUtc) return null;
+  const diff = new Date(endDateUtc).getTime() - Date.now();
+  if (diff <= 0) return "۰۰:۰۰:۰۰:۰۰";
+
+  const totalSeconds = Math.floor(diff / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(days)}:${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+}
+
+const DiscountCard = ({ offer }) => {
+  const [countdown, setCountdown] = useState(() =>
+    formatCountdown(offer?.endDateUtc)
+  );
+
+  useEffect(() => {
+    if (!offer?.endDateUtc) {
+      setCountdown(null);
+      return;
+    }
+    setCountdown(formatCountdown(offer.endDateUtc));
+    const interval = setInterval(() => {
+      setCountdown(formatCountdown(offer.endDateUtc));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [offer?.endDateUtc]);
+
+  if (!offer) return null;
+
+  const price = Number(offer.price || 0);
+  const oldPrice = Number(offer.oldPrice || 0);
+  const hasDiscount = oldPrice > price && price > 0;
+  const specs = (offer.specifications || []).slice(0, 4);
+
   return (
-    <>
-      <div className="lg:flex hidden w-full">
-        <div className="border-solid border-[1px] border-[#E6E7EF] py-[30px] px-[24px] rounded-[18px] h-[366px] shadow-[0_4px_10px_rgba(241,241,251,1)]">
-          <div className="flex flex-col gap-[20px] justify-center w-full">
-            <div className="flex gap-[10px] justify-center">
-              <div className="w-[200px] h-[200px]">
-                <Image src={speaker} alt="speaker" />
+    <Link
+      href={`/store/${offer.id}`}
+      className="group block w-full bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-[18px] p-5 lg:p-6 shadow-[0_4px_14px_rgba(241,241,251,0.9)] hover:shadow-md transition-all yekanImp"
+    >
+      <div className="flex flex-col gap-5">
+        {/* Top Row: Image + Badge + Countdown/Info/Price */}
+        <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-stretch">
+          {/* Product Image + Orange Discount Badge (Figma) */}
+          <div className="relative w-full sm:w-[190px] h-[180px] sm:h-[195px] bg-[#F9F9FD] rounded-[14px] flex items-center justify-center p-3 shrink-0">
+            {offer.offPercent > 0 && (
+              <div className="absolute top-2.5 right-2.5 bg-[#F57313] text-white rounded-[10px] w-[46px] h-[46px] flex flex-col items-center justify-center faNumImp shadow-xs">
+                <span className="text-[14px] font-bold leading-none">
+                  {offer.offPercent}%
+                </span>
+                <span className="text-[10px] font-light mt-0.5">تخفیف</span>
               </div>
-              <div className="flex flex-col gap-[12px] w-full">
-                <div className="w-full h-[29px] bg-[#FFF3EB] rounded-[8px] py-[4px] px-[80px] flex justify-center items-center gap-[2px]">
-                  <div>
-                    <Image src={clock} alt="clock" />
-                  </div>
-
-                  <span className="text-[18px] font-[600] text-[#F57313]">
-                    ۰۱:۲۳:۳۴:۰۱
-                  </span>
-                </div>
-                <div className="flex gap-[10px]">
-                  <div className="bg-[#F1F1FB] rounded-[130px] py-[6px] px-[7px]">
-                    <span className="font-[400] text-[11px] text-[#6F7285]">
-                      پروژکتور سالنی
-                    </span>
-                  </div>
-                  <div className="bg-[#F1F1FB] rounded-[130px] py-[6px] px-[7px]">
-                    <span className="font-[400] text-[11px] text-[#6F7285]">
-                      پروژکتور اداری
-                    </span>
-                  </div>
-                </div>
-                <div className="h-[71px] flex justify-start items-start">
-                  <span className="text-[13px] font-[400] text-[#292A33]">
-                    پروژکتور اوپتوما مدل Optoma HD28E
-                  </span>
-                </div>
-                <div className="flex justify-end items-center ">
-                  <span className="text-base font-[400] text-[#6F7285] px-2">
-                    ۹۹۹,۸۰۰,۰۰۰
-                  </span>
-                  <div className="flex justify-center items-center gap-[3px] px-2 border-r-[1px] h-[12px] border-solid border-[#E6E7EF] ">
-                    <span className="text-[24px] font-[600] text-[#F57313]">
-                      ۹۹۹,۰۰۰,۰۰۰
-                    </span>
-                    <span className="text-[11px] font-[400] text-[#F57313]">
-                      تومان
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="border-[1px] border-solid border-[#E6E7EF] p-0"></div>
-            <div className="flex justify-around items-center gap-[10px]">
-              <div className="flex flex-col justify-center items-center gap-[3px]">
-                <div>
-                  <Image src={resize} alt="resize" width={20} height={20} />
-                </div>
-                <span className="font-[400] text-[11px] text-[#6F7285]">
-                  تکنولوژی نمایش
-                </span>
-                <span className="font-[400] text-[13px] text-[#292A33]">
-                  3LCD با منبع نور لیزری
-                </span>
-              </div>
-              <div className="flex justify-center items-center gap-[3px] px-2 border-r-[1px] h-[22px] border-solid border-[#E6E7EF] "></div>
-              <div className="flex flex-col justify-center items-center gap-[3px]">
-                <div>
-                  <Image src={maximize} alt="maximize" width={20} height={20} />
-                </div>
-                <span className="font-[400] text-[11px] text-[#6F7285]">
-                  رزولوشن
-                </span>
-                <span className="font-[400] text-[13px] text-[#292A33]">
-                  3840 × 2160
-                </span>
-              </div>
-              <div className="flex justify-center items-center gap-[3px] px-2 border-r-[1px] h-[22px] border-solid border-[#E6E7EF] "></div>
-
-              <div className="flex flex-col justify-center items-center gap-[3px]">
-                <div>
-                  <Image src={lamp} alt="lamp" width={20} height={20} />
-                </div>
-                <span className="font-[400] text-[11px] text-[#6F7285]">
-                  شدت روشنایی
-                </span>
-                <span className="font-[400] text-[13px] text-[#292A33]">
-                  ۲۵۰۰ لومن
-                </span>
-              </div>
-              <div className="flex justify-center items-center gap-[3px] px-2 border-r-[1px] h-[22px] border-solid border-[#E6E7EF] "></div>
-
-              <div className="flex flex-col justify-center items-center gap-[3px]">
-                <div>
-                  <Image src={colors} alt="colors" width={20} height={20} />
-                </div>
-                <span className="font-[400] text-[11px] text-[#6F7285]">
-                  کنتراست دینامیک
-                </span>
-                <span className="font-[400] text-[13px] text-[#292A33]">
-                  یش از 1,200,000:1
-                </span>
-              </div>
-            </div>
+            )}
+            <img
+              src={offer.image || "/images/blog1.png"}
+              alt={offer.title}
+              className="max-h-[155px] w-auto object-contain group-hover:scale-105 transition-transform duration-300"
+            />
           </div>
-        </div>
-      </div>
-      <div className="flex lg:hidden">
-        <div className="border-solid border-[1px] border-[#E6E7EF] py-[17px] px-[14px] rounded-[18px] h-full shadow-[0_4px_10px_rgba(241,241,251,1)]">
-          <div className="flex flex-col gap-[11px] justify-center w-full">
-            <div className=" flex justify-start items-start">
-              <span className="text-[13px] font-[400] text-[#292A33]">
-                پروژکتور اوپتوما مدل Optoma HD28E
+
+          {/* Info Column */}
+          <div className="flex flex-col justify-between gap-3 flex-1 w-full min-w-0">
+            {/* Live Countdown Bar */}
+            <div className="w-full h-[34px] bg-[#FFF3EB] rounded-[8px] px-3 flex justify-center items-center gap-2">
+              <Image src={clock} alt="clock" width={16} height={16} />
+              <span
+                dir="ltr"
+                className="text-[15px] lg:text-[16px] font-[700] text-[#F57313] tracking-wider faNum"
+              >
+                {countdown || offer.festivalName || "تخفیف شگفت‌انگیز"}
               </span>
             </div>
-            <div className="flex gap-[10px] justify-between items-end">
-              <div className="w-[110px] h-[110px] flex justify-start items-start">
-                <Image src={speaker} alt="speaker" />
-              </div>
-              <div className="flex flex-col gap justify-end items-end ">
-                <div className="flex justify-center items-center gap-[3px] px-2">
-                  <span className="text-[24px] font-[600] text-[#F57313]">
-                    ۹۹۹,۰۰۰,۰۰۰
-                  </span>
-                  <span className="text-[11px] font-[400] text-[#F57313]">
-                    تومان
-                  </span>
-                </div>
-                <span className="text-base font-[400] text-[#6F7285] px-2">
-                  ۹۹۹,۸۰۰,۰۰۰
+
+            {/* Category Pills */}
+            <div className="flex flex-wrap gap-2">
+              {(offer.categories || []).map((cat, i) => (
+                <span
+                  key={i}
+                  className="bg-[#F1F1FB] rounded-full py-1 px-2.5 text-[11px] text-[#6F7285]"
+                >
+                  {cat}
                 </span>
-              </div>
-            </div>
-            <div className="flex flex-col gap-[12px] w-full">
-              <div className="w-full h-[29px] bg-[#FFF3EB] rounded-[8px] py-[4px] px-[80px] flex justify-center items-center gap-[2px]">
-                <div>
-                  <Image src={clock} alt="clock" />
-                </div>
-                <span className="text-[18px] font-[600] text-[#F57313]">
-                  ۰۱:۲۳:۳۴:۰۱
-                </span>
-              </div>
+              ))}
             </div>
 
-            <div className="border-[1px] border-solid border-[#E6E7EF] p-0"></div>
+            {/* Product Title */}
+            <h3 className="text-[14px] font-[500] text-[#292A33] group-hover:text-[#F57313] transition-colors line-clamp-2 min-h-[42px] leading-6">
+              {offer.title}
+            </h3>
 
-            <div className="flex flex-col justify-between gap-4">
-              <div className="flex justify-between items-center gap-[10px]">
-                <div className="flex flex-col justify-center items-center gap-[3px] px-2 text-nowrap">
-                  <div>
-                    <Image src={resize} alt="resize" width={20} height={20} />
-                  </div>
-                  <span className="font-[400] text-[11px] text-[#6F7285]">
-                    تکنولوژی نمایش
-                  </span>
-                  <span className="font-[400] text-[13px] text-[#292A33]">
-                    3LCD با منبع نور لیزری
-                  </span>
-                </div>
-                <div className="flex justify-center items-center gap-[3px] px-2 border-r-[1px] h-[22px] border-solid border-[#E6E7EF] "></div>
-                <div className="flex flex-col justify-center items-center gap-[3px] px-7 text-nowrap">
-                  <div>
-                    <Image
-                      src={maximize}
-                      alt="maximize"
-                      width={20}
-                      height={20}
-                    />
-                  </div>
-                  <span className="font-[400] text-[11px] text-[#6F7285]">
-                    رزولوشن
-                  </span>
-                  <span className="font-[400] text-[13px] text-[#292A33]">
-                    3840 × 2160
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex justify-between items-center  gap-[10px]">
-                <div className="flex flex-col justify-center items-center gap-[3px] px-7 text-nowrap">
-                  <div>
-                    <Image src={lamp} alt="lamp" width={20} height={20} />
-                  </div>
-                  <span className="font-[400] text-[11px] text-[#6F7285]">
-                    شدت روشنایی
-                  </span>
-                  <span className="font-[400] text-[13px] text-[#292A33]">
-                    ۲۵۰۰ لومن
-                  </span>
-                </div>
-
-                <div className="flex justify-center items-center  gap-[3px] px-2 border-r-[1px] h-[22px] border-solid border-[#E6E7EF] "></div>
-
-                <div className="flex flex-col justify-center items-center gap-[3px] px-3 text-nowrap">
-                  <div>
-                    <Image src={colors} alt="colors" width={20} height={20} />
-                  </div>
-                  <span className="font-[400] text-[11px] text-[#6F7285]">
-                    کنتراست دینامیک
-                  </span>
-                  <span className="font-[400] text-[13px] text-[#292A33]">
-                    یش از 1,200,000:1
-                  </span>
-                </div>
+            {/* Price Row */}
+            <div className="flex items-center justify-end gap-2.5 flex-wrap pt-1 faNum">
+              {hasDiscount && (
+                <span className="text-[13px] text-[#6F7285] line-through">
+                  {oldPrice.toLocaleString()}
+                </span>
+              )}
+              {hasDiscount && (
+                <span className="border-r border-[#E6E7EF] h-[14px]" />
+              )}
+              <div className="flex items-baseline gap-1 text-[#F57313]">
+                <span className="text-[20px] lg:text-[22px] font-[700]">
+                  {price.toLocaleString()}
+                </span>
+                <span className="text-[11px] font-[400]">تومان</span>
               </div>
             </div>
           </div>
         </div>
+
+        {/* Divider */}
+        <div className="border-t border-[#E6E7EF]" />
+
+        {/* Bottom 4 Key Specifications Row (Figma) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-x-reverse divide-[#E6E7EF]/70 gap-y-3">
+          {specs.map((spec, idx) => (
+            <div
+              key={idx}
+              className="flex flex-col items-center text-center gap-1 px-2 min-w-0"
+            >
+              <Image
+                src={SPEC_ICONS[idx % SPEC_ICONS.length]}
+                alt={spec.name}
+                width={18}
+                height={18}
+              />
+              <span className="text-[10px] text-[#6F7285] truncate max-w-full">
+                {spec.name}
+              </span>
+              <span className="text-[12px] font-[500] text-[#292A33] truncate max-w-full faNum">
+                {spec.value}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
-    </>
+    </Link>
   );
 };
 

@@ -384,12 +384,15 @@ const Navbar = () => {
                 </span>
                 <Image src={arrowDown} alt="arrowDown" />
               </Link>
-              <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
+              <Link
+                href="/store?discounted=true"
+                className="flex items-center gap-[5px] py-[10px] cursor-pointer hover:text-[#F57313]"
+              >
                 <Image src={ticket} alt="ticket" width={24} height={24} />
-                <span className="text-[13px] font-[400] text-[ #292A33] ">
+                <span className="text-[13px] font-[400] text-[#292A33] hover:text-[#F57313]">
                   تخفیف‌های شگفت‌انگیز
                 </span>
-              </div>
+              </Link>
               <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
                 <span className="text-[13px] font-[400] text-[ #292A33] ">
                   گارانتی محصولات

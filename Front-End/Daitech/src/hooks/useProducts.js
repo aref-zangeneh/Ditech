@@ -15,6 +15,7 @@ const fetchProducts = async ({ page = 1, sort = "latest", filters = {} }) => {
         max_price: filters.price?.max ?? undefined,
         inStock: filters.inStock || undefined,
         hasWarranty: filters.hasWarranty || undefined,
+        onlyDiscounted: filters.onlyDiscounted || undefined,
     };
 
     const response = await axios.get("/products", { params });
