@@ -84,6 +84,7 @@ public class ProductsController : ControllerBase
         [FromQuery] string q = null,
         [FromQuery] string category = null,
         [FromQuery] string brand = null,
+        [FromQuery] string tag = null,
         [FromQuery(Name = "min_price")] decimal? minPrice = null,
         [FromQuery(Name = "max_price")] decimal? maxPrice = null,
         [FromQuery] bool? inStock = null,
@@ -364,6 +365,32 @@ public class ProductsController : ControllerBase
 
         if (onlyDiscounted == true)
             filtered = filtered.Where(p => p.OffPercent.HasValue && p.OffPercent.Value > 0);
+
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            var tagFilter = ParseCsv(tag).Select(NormalizeSearchText).Where(t => !string.IsNullOrEmpty(t)).ToHashSet();
+            if (tagFilter.Count > 0)
+            {
+                var matchedTagIds = (await _productTagRepository.GetAllAsync(t => t))
+                    .Where(t => tagFilter.Contains(NormalizeSearchText(t.Name)))
+                    .Select(t => t.Id)
+                    .ToHashSet();
+
+                if (matchedTagIds.Count > 0)
+                {
+                    var taggedProductIds = (await _productTagMappingRepository.GetAllAsync(
+                        m => m.Where(x => matchedTagIds.Contains(x.ProductTagId))))
+                        .Select(m => m.ProductId)
+                        .ToHashSet();
+
+                    filtered = filtered.Where(p => taggedProductIds.Contains(p.Id));
+                }
+                else
+                {
+                    filtered = Enumerable.Empty<ProductDto>();
+                }
+            }
+        }
 
         filtered = sort?.ToLowerInvariant() switch
         {

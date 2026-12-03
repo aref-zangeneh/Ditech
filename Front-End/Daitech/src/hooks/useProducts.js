@@ -12,6 +12,7 @@ const fetchProducts = async ({ page = 1, pageSize, sort = "latest", filters = {}
         q: filters?.search || undefined,
         brand: filters?.brand?.length ? filters.brand.join(",") : undefined,
         category: filters?.category?.length ? filters.category.join(",") : undefined,
+        tag: filters?.tag || undefined,
         min_price: filters?.price?.min ?? undefined,
         max_price: filters?.price?.max ?? undefined,
         inStock: filters?.inStock || undefined,
