@@ -169,24 +169,27 @@ span.swiper-pagination-bullet.swiper-pagination-bullet-active {
 
 .productSwiper {
   width: 100%;
-  height: 100%;
+  height: auto !important;
+  margin: 0 !important;
+  padding-bottom: 12px !important;
 }
 
 .productSwiper .swiper-slide {
-  text-align: center;
-  font-size: 18px;
-  background-color: #fff;
+  text-align: right;
+  font-size: 14px;
+  background-color: transparent;
   display: flex;
-  justify-content: start;
-  align-items: start;
-  border-radius: 20px;
+  justify-content: center;
+  align-items: stretch;
+  border-radius: 18px;
+  height: auto;
 }
 
 .productSwiper .swiper-slide img {
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  width: auto;
+  height: auto;
+  object-fit: contain;
 }
 
 .brandsSwiper {

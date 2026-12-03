@@ -22,10 +22,19 @@ function StoreContent() {
     const initialMin = Number.isFinite(minPriceParam) && minPriceParam > 0 ? minPriceParam : 0;
     const initialMax = Number.isFinite(maxPriceParam) && maxPriceParam > 0 ? maxPriceParam : 200000000;
     const qParam = searchParams.get("q") || searchParams.get("search") || "";
+    const sortParam = searchParams.get("sort");
+    const validSorts = ["latest", "bestseller", "cheap", "expensive", "recommended"];
+    const initialSort = sortParam && validSorts.includes(sortParam) ? sortParam : "latest";
 
     const [page, setPage] = useState(1);
-    const [sort, setSort] = useState("latest");
+    const [sort, setSort] = useState(initialSort);
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+    useEffect(() => {
+        if (sortParam && validSorts.includes(sortParam)) {
+            setSort(sortParam);
+        }
+    }, [sortParam]);
 
     const [filters, setFilters] = useState({
         search: qParam,

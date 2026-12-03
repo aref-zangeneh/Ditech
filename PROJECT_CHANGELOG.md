@@ -91,3 +91,10 @@
 - رفع تداخل و بریدگی کارت‌های محصول در موبایل و تبلت با حذف `min-w-[255px]` ثابت در `ProductCard.js` و اصلاح گرید `ProductGrid.js` (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`).
 - افزودن `flex-wrap` به `SortTabs.jsx` و دکمه باز/بسته‌شدن فیلترها (`فیلترهای جستجو`) در `/store` برای موبایل و تبلت تا محصولات بلافاصله دیده شوند.
 - بهبود تعداد اسلایدهای تبلت در اسلایدر برندها (`Brands.js`).
+
+
+### ۱۶. بخش «جدیدترین محصولات» در صفحه اصلی (مطابق فیگما + اتصال زنده به بک‌اند + ریسپانسیو کامل)
+- اتصال کامل [productSlider.js](Front-End/Daitech/components/productSlider/productSlider.js) به API زنده `GET /api/products?sort=latest&page=1&pageSize=10` (مرتب‌شده بر اساس `CreatedOnUtc` از دیتابیس) با مدیریت ایمن حالت‌های Loading (اسکلتون)، خطا و لیست خالی بدون کرش یا خطای کنسول.
+- بازطراحی کامل [productCard.js](Front-End/Daitech/components/productCard/productCard.js) مطابق فیگما دسکتاپ (`350:2459`) و موبایل (`972:8284`): بج نارنجی درصد تخفیف (`۴۸×۴۸` دسکتاپ / `۳۶×۳۶` موبایل)، بج امتیاز ستاره‌دار در هاور، قیمت خط‌خورده + قیمت نهایی با ارقام فارسی، دکمه هاور «مشاهده و خرید»، مدیریت ایمن `isOutOfStock` و `callForPrice`، fallback خودکار تصویر در صورت خطا و لینک مستقیم به `/store/[id]`.
+- پیاده‌سازی ریسپانسیو دقیق: در دسکتاپ بنر ثابت `تازه‌های دای‌تک` (`255×360`) کنار اسلایدر ۳/۴ کارته با دکمه‌های ناوبری و کانتینر یکپارچه `max-w-[1340px]`؛ در موبایل و تبلت اسلایدر افقی `slidesPerView="auto"` با بنر `174×271` به‌عنوان اسلاید اول کنار کارت‌های `174×271` (تبلت `195×271`) بدون سرریز افقی.
+- اصلاح قواعد `.productSwiper` در [globals.css](Front-End/Daitech/src/app/globals.css)، افزودن پشتیبانی اختیاری `pageSize` در [useProducts.js](Front-End/Daitech/src/hooks/useProducts.js) و همگام‌سازی پارامتر `?sort=` در [store/page.js](Front-End/Daitech/src/app/store/page.js) برای لینک «مشاهده بیشتر» (`/store?sort=latest`).
