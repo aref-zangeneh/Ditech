@@ -156,23 +156,13 @@ const Projector = () => {
                       : "bg-white border-[#E6E7EF] text-[#292A33] hover:bg-[#FFF3EB] hover:border-[#FFF3EB] hover:text-[#F57313]"
                   }`}
                 >
-                  <div
-                    className={`w-[44px] h-[44px] lg:w-[58px] lg:h-[58px] rounded-full flex items-center justify-center transition-colors ${
-                      isActive
-                        ? "bg-white/15"
-                        : "bg-[#FFF3EB] group-hover:bg-white/70"
-                    }`}
-                  >
-                    <Image
-                      src={item.icon}
-                      alt={item.label}
-                      width={30}
-                      height={30}
-                      className={`!w-[24px] !h-[24px] lg:!w-[30px] lg:!h-[30px] transition-all ${
-                        isActive ? "brightness-0 invert" : ""
-                      }`}
-                    />
-                  </div>
+                  <Image
+                    src={item.icon}
+                    alt={item.label}
+                    width={58}
+                    height={58}
+                    className="!w-[44px] !h-[44px] lg:!w-[58px] lg:!h-[58px] shrink-0"
+                  />
 
                   <span className="text-[12px] lg:text-[15px] font-[500] text-center leading-6">
                     {item.label}
