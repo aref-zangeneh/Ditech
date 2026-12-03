@@ -1,55 +1,105 @@
-import React from "react";
-import sharif from "../../public/images/sharif.png";
-import irankhodro from "../../public/images/irankhodro.png";
-import parvaresh from "../../public/images/parvaresh.png";
-import melat from "../../public/images/melat.png";
-import meli from "../../public/images/meli.png";
-import shahid from "../../public/images/shahid.png";
-import Image from "next/image";
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { usePartners } from "@/hooks/usePartners";
+
+function PartnerCard({ partner }) {
+  const initialImg =
+    partner && typeof partner.image === "string" && partner.image.trim()
+      ? partner.image.trim()
+      : "";
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [initialImg]);
+
+  if (!partner || !partner.name) return null;
+
+  const showImg = Boolean(initialImg) && !imgFailed;
+  const tooltip = partner.description
+    ? `${partner.name} — ${partner.description}`
+    : partner.name;
+
+  const content = (
+    <div
+      title={tooltip}
+      className="group w-full h-[106px] sm:h-[130px] lg:h-[153px] bg-white border border-[#E6E7EF] hover:border-[#F57313] hover:shadow-[0px_4px_14px_rgba(41,42,51,0.06)] rounded-[14px] lg:rounded-[18px] flex items-center justify-center p-2.5 sm:p-3 transition-all duration-200 overflow-hidden"
+    >
+      {showImg ? (
+        <img
+          src={initialImg}
+          alt={partner.name}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          className="max-w-full max-h-full w-auto h-auto object-contain transition-transform duration-200 group-hover:scale-105"
+        />
+      ) : (
+        <span className="text-[13px] sm:text-[15px] font-[600] text-[#292A33] group-hover:text-[#F57313] text-center leading-snug px-2">
+          {partner.name}
+        </span>
+      )}
+    </div>
+  );
+
+  if (partner.url) {
+    return (
+      <a
+        href={partner.url}
+        target={partner.url.startsWith("http") ? "_blank" : undefined}
+        rel={partner.url.startsWith("http") ? "noopener noreferrer" : undefined}
+        aria-label={partner.name}
+        className="block w-full"
+      >
+        {content}
+      </a>
+    );
+  }
+
+  return content;
+}
 
 const Collaboration = () => {
+  const { data, isLoading, isError } = usePartners();
+  const partners = Array.isArray(data) ? data : [];
+
+  if (!isLoading && (isError || partners.length === 0)) {
+    return null;
+  }
+
   return (
-    <>
-      <div className="hidden lg:flex flex-col gap-[10px] mx-[277px]">
-        <div className="flex gap-2 justify-start items-center">
-          <div className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313]"></div>
-          <span className="font-[600] text-[18px] text-[#292A33]">
+    <section
+      className="w-full max-w-[1340px] mx-auto px-4 yekanImp"
+      aria-label="بهمون اعتماد کردن!"
+    >
+      <div className="flex flex-col gap-5 lg:gap-7">
+        {/* Section Header — Matches Figma 350:3010 */}
+        <div className="flex items-center gap-2.5">
+          <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
+          <h2 className="font-[600] text-[16px] lg:text-[18px] text-[#292A33]">
             بهمون اعتماد کردن!
-          </span>
+          </h2>
         </div>
 
-        <div className="flex justify-between items-center gap-4">
-          <Image src={sharif} alt="sharif" width={210} height={153} />
-          <Image src={irankhodro} alt="irankhodro" width={210} height={153} />
-          <Image src={shahid} alt="shahid" width={210} height={153} />
-          <Image src={parvaresh} alt="parvaresh" width={210} height={153} />
-          <Image src={melat} alt="melat" width={210} height={153} />
-          <Image src={meli} alt="meli" width={210} height={153} />
-        </div>
+        {/* Responsive Grid — 2 cols Mobile, 3 cols Tablet, 6 cols Desktop (Matches Figma 350:3009) */}
+        {isLoading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div
+                key={i}
+                className="h-[106px] sm:h-[130px] lg:h-[153px] rounded-[14px] lg:rounded-[18px] bg-[#F1F1FB] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+            {partners.map((partner) => (
+              <PartnerCard key={partner.id} partner={partner} />
+            ))}
+          </div>
+        )}
       </div>
-      <div className="flex lg:hidden flex-col gap-[10px] px-4 pt-[60px]">
-        <div className="flex gap-2 justify-start items-center">
-          <div className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313]"></div>
-          <span className="font-[600] text-[18px] text-[#292A33]">
-            بهمون اعتماد کردن!
-          </span>
-        </div>
-        <div className="flex flex-col gap-[14px] justify-center items-center">
-          <div className="flex items-center gap-[11px]">
-            <Image src={sharif} alt="sharif" width={160} height={106} />
-            <Image src={irankhodro} alt="irankhodro" width={160} height={106} />
-          </div>
-          <div className="flex items-center gap-[11px]">
-            <Image src={shahid} alt="shahid" width={160} height={106} />
-            <Image src={parvaresh} alt="parvaresh" width={160} height={106} />
-          </div>
-          <div className="flex items-center gap-[11px]">
-            <Image src={melat} alt="melat" width={160} height={106} />
-            <Image src={meli} alt="meli" width={160} height={106} />
-          </div>
-        </div>
-      </div>
-    </>
+    </section>
   );
 };
 

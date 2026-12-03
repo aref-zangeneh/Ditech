@@ -122,3 +122,8 @@
 - سید کردن ۶ مقاله تخصصی فارسی دای‌تک در دیتابیس PostgreSQL.
 - ایجاد هوک [useBlogs.js](Front-End/Daitech/src/hooks/useBlogs.js) و بازطراحی کامل بخش صفحه اصلی [blogs.js](Front-End/Daitech/components/blogs/blogs.js) مطابق فیگما دسکتاپ (`350:2975`) و موبایل، همراه با اصلاح `.blogSwiper` در [globals.css](Front-End/Daitech/src/app/globals.css).
 - ساخت صفحات کامل آرشیو بلاگ ([blog/page.js](Front-End/Daitech/src/app/blog/page.js)) با جستجو، فیلتر تگ و صفحه‌بندی، و صفحه جزئیات مقاله ([blog/[slug]/page.js](Front-End/Daitech/src/app/blog/[slug]/page.js)) با ناوبری، تصویر شاخص، محتوای HTML، دعوت به خرید و مطالب مرتبط.
+
+
+### ۲۱. بخش «بهمون اعتماد کردن!» مطابق فیگما و متصل به بک‌اند و پنل ادمین
+- افزودن اندپوینت `GET /api/partners` در [BlogsController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/BlogsController.cs) متصل به جدول `Topic` (با پیشوند `Partner-` در `SystemName`) و سید کردن ۶ سازمان همکار (دانشگاه صنعتی شریف، ایران خودرو دیزل، دانشگاه شهید بهشتی، سازمان آموزش و پرورش استثنایی، بانک ملت، بانک ملی ایران) در PostgreSQL.
+- ایجاد هوک [usePartners.js](Front-End/Daitech/src/hooks/usePartners.js) و بازطراحی [collaboration.js](Front-End/Daitech/components/collaboration/collaboration.js) مطابق فیگما (`350:3009`) با کانتینر `max-w-[1340px]` (رفع بیرون‌زدگی کارت ششم در دسکتاپ `1440px`) و گرید واکنش‌گرا ۶ ستونه در دسکتاپ، ۳ ستونه در تبلت و ۲ ستونه در موبایل، همراه با اسکلتون بارگذاری و fallback ایمن تصویر.

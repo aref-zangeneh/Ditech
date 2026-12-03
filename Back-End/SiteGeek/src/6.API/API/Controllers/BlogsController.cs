@@ -11,6 +11,7 @@ namespace API.Controllers;
 public class BlogsController : ControllerBase
 {
     private const string BlogPrefix = "Blog-";
+    private const string PartnerPrefix = "Partner-";
     private static readonly Regex ImgSrcRegex = new(@"<img[^>]+src=[""']([^""']+)[""']", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex HtmlTagRegex = new(@"<[^>]+>", RegexOptions.Compiled);
     private static readonly Regex LeadingImgBlockRegex = new(@"^\s*<p>\s*<img[^>]*>\s*</p>\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -159,6 +160,42 @@ public class BlogsController : ControllerBase
             metaDescription = summary.Excerpt,
             relatedPosts = related
         });
+    }
+
+    [HttpGet("/api/partners")]
+    public async Task<IActionResult> GetPartners()
+    {
+        var partnerTopics = (await _topicRepository.GetAllAsync(
+            query => query.Where(t => t.Published && !t.IsPasswordProtected)))
+            .Where(t => !string.IsNullOrWhiteSpace(t.SystemName) &&
+                        t.SystemName.StartsWith(PartnerPrefix, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(t => t.DisplayOrder)
+            .ThenBy(t => t.Id)
+            .ToList();
+
+        var items = partnerTopics.Select(t =>
+        {
+            var imgMatch = ImgSrcRegex.Match(t.Body ?? string.Empty);
+            var image = imgMatch.Success ? imgMatch.Groups[1].Value.Trim() : string.Empty;
+            var url = !string.IsNullOrWhiteSpace(t.MetaKeywords) &&
+                      (t.MetaKeywords.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                       t.MetaKeywords.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                       t.MetaKeywords.StartsWith("/"))
+                ? t.MetaKeywords.Trim()
+                : string.Empty;
+
+            return new
+            {
+                id = t.Id,
+                name = string.IsNullOrWhiteSpace(t.Title) ? t.SystemName : t.Title.Trim(),
+                image,
+                description = t.MetaDescription?.Trim() ?? string.Empty,
+                url,
+                displayOrder = t.DisplayOrder
+            };
+        }).ToList();
+
+        return Ok(items);
     }
 
     private static BlogPostSummaryDto MapToSummary(Topic topic, int index)
