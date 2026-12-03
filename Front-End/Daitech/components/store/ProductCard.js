@@ -8,7 +8,7 @@ const ProductCard = ({id, image, title, price, badge, isOutOfStock, off, offPerc
     const productHref = id ? `/store/${id}` : "/store";
     return (
         // Wrapper must allow overflow
-        <div className="relative h-[360px] rounded-2xl shadow-none! overflow-visible min-w-[255px]  group yekanImp">
+        <div className="relative h-[360px] w-full min-w-0 rounded-2xl shadow-none! overflow-visible group yekanImp">
             {/* Fixed card that does NOT grow */}
             <Card className="w-full h-full rounded-2xl shadow-none! transition-all duration-300">
                 {/* Absolute expanding container (floats on top) */}

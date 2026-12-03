@@ -25,6 +25,7 @@ function StoreContent() {
 
     const [page, setPage] = useState(1);
     const [sort, setSort] = useState("latest");
+    const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
     const [filters, setFilters] = useState({
         search: qParam,
@@ -58,8 +59,20 @@ function StoreContent() {
     return (
         <div className="container mx-auto p-4">
             <div className="flex flex-col lg:flex-row gap-6">
+                {/* Mobile/Tablet Filter Toggle */}
+                <div className="lg:hidden flex items-center justify-between">
+                    <button
+                        type="button"
+                        onClick={() => setMobileFiltersOpen((v) => !v)}
+                        className="w-full py-2.5 px-4 rounded-[12px] bg-white border border-[#E6E7EF] text-[#292A33] text-[13px] font-[500] flex items-center justify-between cursor-pointer yekanImp"
+                    >
+                        <span>فیلترهای جستجو (دسته‌بندی، برند، قیمت)</span>
+                        <span className="text-[#F57313]">{mobileFiltersOpen ? "بستن ▴" : "مشاهده ▾"}</span>
+                    </button>
+                </div>
+
                 {/* Filter Sidebar */}
-                <aside className="w-full lg:w-1/4 space-y-4">
+                <aside className={`${mobileFiltersOpen ? "block" : "hidden"} lg:block w-full lg:w-1/4 space-y-4`}>
                     <FilterSidebar
                         filters={filters}
                         onFiltersChange={(newFilters) => {

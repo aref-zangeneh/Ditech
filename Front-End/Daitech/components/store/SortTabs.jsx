@@ -25,7 +25,7 @@ const SortTabs = ({ current, onChange }) => (
             />
             <span className="text-[16px] text-gray-900 w-fit">مرتب‌سازی بر اساس</span>
         </div>
-        <div className={'flex flex-row justify-start items-center gap-2'}>
+        <div className={'flex flex-row flex-wrap justify-start items-center gap-2'}>
         {SORT_OPTIONS.map((opt) => (
             <Button
                 key={opt.value}

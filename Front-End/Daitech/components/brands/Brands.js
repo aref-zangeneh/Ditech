@@ -106,8 +106,12 @@ const Brands = () => {
         </div>
         <Swiper
           modules={[Navigation, Autoplay]}
-          spaceBetween={10}
+          spaceBetween={12}
           slidesPerView={2.3}
+          breakpoints={{
+            540: { slidesPerView: 3.2, spaceBetween: 12 },
+            768: { slidesPerView: 4.5, spaceBetween: 14 },
+          }}
           autoplay={{ delay: 4500 }}
           className="brandsSwiper w-full"
         >

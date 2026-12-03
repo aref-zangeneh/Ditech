@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useCart } from "@/hooks/useStorefront";
+import { useCategories, flattenCategories } from "@/hooks/useCategories";
 import logo from "../public/images/daitech_logo.png";
 import login from "../public/images/icon/login.svg";
 import cart from "../public/images/icon/cart.svg";
@@ -40,6 +41,8 @@ const Navbar = () => {
   const router = useRouter();
   const { data: currentUser } = useCurrentUser();
   const { data: cartData } = useCart();
+  const { data: catTree = [] } = useCategories({ topMenuOnly: true });
+  const mobileCategories = flattenCategories(catTree);
   const cartCount = cartData?.totalItems || 0;
   const [isHovered, setIsHovered] = useState(false);
   const [brandHover, setBrandHover] = useState(false);
@@ -480,9 +483,15 @@ const Navbar = () => {
           <div className="flex gap-[10px]">
             <Link
               href="/cart"
-              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px]"
+              className="relative border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px]"
+              aria-label="سبد خرید"
             >
               <Image src={cart} alt="cart" width={24} height={24} />
+              {cartCount > 0 && (
+                <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F57313] text-white text-[10px] font-[700] flex items-center justify-center faNum">
+                  {cartCount}
+                </span>
+              )}
             </Link>
             <Link
               href={currentUser ? "/profile" : "/login"}
@@ -537,6 +546,99 @@ const Navbar = () => {
                 )}
               </div>
             )}
+          </div>
+        )}
+        {sideBarMenu && (
+          <div className="fixed inset-0 z-50 flex yekanImp">
+            <div
+              className="fixed inset-0 bg-black/40"
+              onClick={() => setSideBarMenu(false)}
+            />
+            <div className="relative z-10 w-[300px] max-w-[85vw] bg-white h-full overflow-y-auto p-5 flex flex-col gap-4 shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#E6E7EF] pb-3">
+                <Link href="/" onClick={() => setSideBarMenu(false)}>
+                  <Image src={daitech} alt="daitech" width={120} height={30} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setSideBarMenu(false)}
+                  className="w-8 h-8 rounded-[8px] bg-[#F1F1FB] text-[#292A33] text-sm cursor-pointer"
+                  aria-label="بستن منو"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-1 text-[13px]">
+                <Link
+                  href="/store"
+                  onClick={() => setSideBarMenu(false)}
+                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313] font-[500]"
+                >
+                  فروشگاه محصولات
+                </Link>
+                <Link
+                  href="/brands"
+                  onClick={() => setSideBarMenu(false)}
+                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
+                >
+                  برندها
+                </Link>
+                <Link
+                  href="/store?discounted=true"
+                  onClick={() => setSideBarMenu(false)}
+                  className="py-2.5 px-3 rounded-[10px] text-[#F57313] bg-[#FFF3EB]/70 font-[500]"
+                >
+                  تخفیف‌های شگفت‌انگیز
+                </Link>
+                <Link
+                  href={currentUser ? "/profile" : "/login"}
+                  onClick={() => setSideBarMenu(false)}
+                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
+                >
+                  {currentUser
+                    ? `حساب کاربری (${currentUser.fullName || currentUser.phone})`
+                    : "ورود یا ثبت‌نام"}
+                </Link>
+                <Link
+                  href="/cart"
+                  onClick={() => setSideBarMenu(false)}
+                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313] flex items-center justify-between"
+                >
+                  <span>سبد خرید</span>
+                  {cartCount > 0 && (
+                    <span className="bg-[#F57313] text-white text-[11px] px-2 py-0.5 rounded-full faNum">
+                      {cartCount}
+                    </span>
+                  )}
+                </Link>
+              </div>
+
+              {mobileCategories.length > 0 && (
+                <div className="border-t border-[#E6E7EF] pt-3 space-y-1.5">
+                  <p className="text-[12px] font-[600] text-[#6F7285] px-3">
+                    دسته‌بندی محصولات
+                  </p>
+                  <div className="flex flex-col gap-0.5 text-[13px]">
+                    {mobileCategories.map((cat) => (
+                      <Link
+                        key={cat.id}
+                        href={`/store?category=${encodeURIComponent(cat.name)}`}
+                        onClick={() => setSideBarMenu(false)}
+                        className="py-2 px-3 rounded-[8px] text-[#292A33] hover:bg-[#F1F1FB] hover:text-[#F57313]"
+                      >
+                        {cat.name}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-auto border-t border-[#E6E7EF] pt-3 flex items-center justify-between text-[12px] text-[#6F7285]">
+                <span>پشتیبانی خرید:</span>
+                <span className="text-[#F57313] font-[600] faNum">۰۲۱-۹۱۳۱۴۰۱۴</span>
+              </div>
+            </div>
           </div>
         )}
       </div>
