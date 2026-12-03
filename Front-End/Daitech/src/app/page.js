@@ -40,53 +40,47 @@ export default function Home() {
         </div>
       </>
 
-      {/* calling */}
-      <>
-        <div className="px-[60px] py-[50px] border-solid border-[1px] border-[#E6E7EF] rounded-[18px] h-[179px] lg:flex hidden justify-between items-center mx-[277px] mb-6">
-          <div className="flex flex-col justify-center items-start gap-4">
-            <span className="text-[24px] font-[600] text-[#292A33]">
+      {/* calling — Matches Figma Desktop 361:107 & Mobile 973:8836 */}
+      <section
+        className="w-full max-w-[1340px] mx-auto px-4 yekanImp"
+        aria-label="مشاوره تلفنی انتخاب پروژکتور"
+      >
+        <div className="bg-white border border-[#E6E7EF] rounded-[18px] px-5 py-[30px] lg:px-[60px] lg:py-[50px] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 lg:gap-8">
+          <div className="flex flex-col justify-center items-start gap-4 text-right flex-1 min-w-0">
+            <h2 className="text-[18px] lg:text-[24px] font-[600] text-[#292A33] leading-[1.4]">
               نمی‌دونی کدوم پروژکتور برات مناسبه؟
-            </span>
-            <span className="text-[16px] font-[400] text-[#6F7285]">
-              نگران نباش، کافیه با ما تماس بگیری تا دقیقاً همونی رو پیدا کنیم که
-              به کارت میاد.
-            </span>
+            </h2>
+            <p className="text-[13px] lg:text-[16px] font-[400] text-[#6F7285] leading-[30px] lg:leading-[32px]">
+              نگران نباش، کافیه با ما تماس بگیری تا دقیقاً همونی رو پیدا کنیم که به کارت میاد.
+            </p>
           </div>
-          <div className="flex justify-end items-center gap-4">
-            <span className="text-[13px] font-[400] text-[#292A33]">
+
+          <div className="flex items-center justify-between lg:justify-end gap-4 w-full lg:w-auto shrink-0">
+            <span className="text-[11px] sm:text-[13px] font-[400] text-[#292A33] leading-[20px] lg:whitespace-nowrap">
               همین حالا تماس بگیر تا راهنماییت کنیم!
             </span>
-            <div className="flex justify-center items-center py-[7.5px] px-[25px] gap-[6px] rounded-[164px] bg-[#F57313] text-center">
-              <span className="font-[600] text-[18px] text-white">
+            <a
+              href="tel:02191314014"
+              className="inline-flex items-center justify-center gap-1.5 lg:gap-2 h-[44px] lg:h-[56px] px-[20px] lg:px-[25px] rounded-[130px] lg:rounded-[164px] bg-[#F57313] hover:bg-[#e0650a] transition-colors shrink-0"
+              aria-label="تماس با دای‌تک به شماره ۰۲۱-۹۱۳۱۴۰۱۴"
+            >
+              <span
+                dir="ltr"
+                className="faNum font-[600] text-[13px] lg:text-[18px] text-white leading-none whitespace-nowrap"
+              >
                 ۰۲۱-۹۱۳۱۴۰۱۴
               </span>
-              <Image src={headphone} alt="headphone" />
-            </div>
+              <Image
+                src={headphone}
+                alt="تماس تلفنی"
+                width={30}
+                height={30}
+                className="w-[24px] h-[24px] lg:w-[30px] lg:h-[30px] shrink-0"
+              />
+            </a>
           </div>
         </div>
-        <div className="border-solid border-[1px] border-[#E6E7EF] rounded-[18px] py-[20px] mt-[60px] mx-4 lg:hidden flex flex-col gap-5 items-center px-4">
-          <div className="flex flex-col justify-center items-start gap-4">
-            <span className="text-[18px] font-[600] text-[#292A33]">
-              نمی‌دونی کدوم پروژکتور برات مناسبه؟
-            </span>
-            <span className="text-[13px] font-[400] text-[#6F7285]">
-              نگران نباش، کافیه با ما تماس بگیری تا دقیقاً همونی رو پیدا کنیم که
-              به کارت میاد.
-            </span>
-          </div>
-          <div className="flex justify-end items-center gap-4">
-            <span className="text-[11px] font-[400] text-[#292A33]">
-              همین حالا تماس بگیر تا راهنماییت کنیم!
-            </span>
-            <div className="flex justify-center items-center py-[7.5px] px-[25px] gap-[6px] rounded-[164px] bg-[#F57313] text-center">
-              <span className="font-[600] text-[13px] text-white">
-                ۰۲۱-۹۱۳۱۴۰۱۴
-              </span>
-              <Image src={headphone} alt="headphone" />
-            </div>
-          </div>
-        </div>
-      </>
+      </section>
 
       <TwoCategory />
 
