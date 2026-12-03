@@ -1,0 +1,69 @@
+# گزارش جامع تغییرات و پیشرفت پروژه دای‌تک (Daitech-Proj)
+
+این سند گزارش کامل تمام کارهای انجام‌شده روی پروژه **DaiTech** (بک‌اند `.NET / SiteGeek`، پنل ادمین `MVC/Razor`، دیتابیس `PostgreSQL 17` و فرانت‌اند `Next.js 15`) است و پس از هر تغییر جدید به‌روزرسانی می‌شود.
+
+---
+
+## معماری و سرویس‌های اجرایی (Docker)
+کل پروژه در قالب ۴ کانتینر مجزا روی شبکه `daitech-net` از طریق `docker-compose.yml` اجرا می‌شود:
+- **`daitech-db` (`postgres:17-alpine`)**: دیتابیس `SiteGeek` با افزونه `citext` (`docker/postgres/init-citext.sql`).
+- **`daitech-backend` (`.NET` REST API — پورت `5001`)**: سرویس API فروشگاه (`Back-End/SiteGeek/Dockerfile`) با سلامت `/health`.
+- **`daitech-admin` (پنل مدیریت — پورت `5002`)**: پنل ادمین SiteGeek (`Back-End/SiteGeek/Dockerfile.admin`) با ورود مدیر (`admin@daitech.ir` / `Daitech@Admin2026!`) و ریدایرکت `/` ← `/Admin`.
+- **`daitech-frontend` (`Next.js 15` — پورت `3000`)**: وب‌سایت فروشگاه (`Front-End/Daitech/Dockerfile`) با پراکسی `/api/:path*` ← `http://backend:8080/api/:path*`.
+
+---
+
+## فهرست کارهای انجام‌شده (به ترتیب زمانی)
+
+### ۱. داکرایز کامل، سازگاری PostgreSQL و رفع خطاهای پایه
+- رفع خطاهای کامپایل و ساخت فرانت‌اند در لینوکس (حساسیت حروف بزرگ/کوچک در `RadioCheckBox` و `YekanBakhFaNum`، حذف `_app.js` معیوب، بارگذاری کلاینتی `LeafletMapClient.js`).
+- رفع خطاهای کامپایل بک‌اند و سازگاری کامل با PostgreSQL (`FluentMigrator` generator `"PostgreSQL"`، جایگزینی `NVARCHAR(MAX)` در `CarouselBuilder.cs`، فعال‌سازی `Npgsql.EnableLegacyTimestampBehavior`، اصلاح `FluentMigratorMetadataReader.cs` و `PostgreSqlDataProvider.BulkInsertEntitiesAsync`).
+- رفع حلقه ریدایرکت ورود ادمین با Seed کامل ۸۰ مجوز `StandardPermissionProvider` و ۸۷ نگاشت نقش.
+- اصلاح کشف `FluentValidation` در `ServiceCollectionExtensions.cs`، رفع باگ جمع‌شدن فیلدهای اجباری در CSS ادمین، رفع باگ کش `LanguageService.cs`، افزودن ستون جاافتاده `CreatedOnUtc` به `RewardPointsHistory` (رفع خطای DataTables در `/Admin/Customer/Edit`) و ریدایرکت صفحه اصلی پورت `5002` به `/Admin`.
+
+### ۲. فارسی‌سازی کامل پنل ادمین (۶,۴۴۶ کلید ترجمه)
+- ترجمه کامل و وارد کردن **۶,۴۴۶** ردیف `LocaleStringResource` برای زبان فارسی (`LanguageId = 3`) در دیتابیس و ذخیره فایل بکاپ در `Back-End/SiteGeek/src/7.Presentation/Presentation/App_Data/Localization/fa-IR.sitegeekres.xml`.
+- تکمیل کلیدهای جاافتاده فارسی در بخش محصولات، موجودی، مشخصات فنی و ترکیبات ویژگی.
+
+### ۳. اتصال دسته‌بندی‌ها (Categories) به پنل ادمین
+- پیاده‌سازی اندپوینت درختی `GET /api/categories` در `ProductsController.cs` (شامل شمارش محصولات و ساختار والد/فرزند).
+- اتصال مگامنو «دسته‌بندی محصولات» در هدر (`components/menuNavbar/productCategory.js`)، فیلتر دسته‌بندی در سایدبار فروشگاه (`CategoryFilterAccordion.jsx`، `CategoryTags.js`) و صفحه `/store`.
+
+### ۴. بازطراحی و اتصال کامل صفحه جزئیات محصول (`/store/[id]`) مطابق فیگما
+- پیاده‌سازی صفحه محصول مطابق فایل فیگما (`Daitech-UIX--Copy-`، فریم `553:924`) در `Front-End/Daitech/src/app/store/[id]/page.js`.
+- اتصال **لیست علاقه‌مندی‌ها** (`GET /api/wishlist`، `POST /api/wishlist/toggle/{id}` و تب علاقه‌مندی‌ها در `/profile`).
+- اتصال **دیدگاه‌های کاربران و امتیازدهی** (`GET/POST /api/products/{id}/reviews`، `POST .../helpful`).
+- اتصال **تصاویر محصول** (`GET /api/pictures/{id}`), **محصولات مرتبط** و کنترل‌های ادمین (`disableBuyButton`، `disableWishlistButton`، `callForPrice`، `allowCustomerReviews`، `warrantyTitle`).
+
+### ۵. مدیریت موجودی، مشخصات فنی (`Specification Attributes`) و تنوع/رنگ محصولات (`Product Attributes & Combinations`)
+- فعال‌سازی مدیریت موجودی (`ManageStock` روی محصولات ۱ تا ۷ و `ManageStockByAttributes` روی محصول ۸).
+- بررسی و تأیید صفحات `SpecificationAttribute` و `ProductAttribute` در پنل ادمین بدون هیچ خطای DataTables/Ajax.
+- ارتقای `GET /api/products/{id}` و `POST /api/cart/items` برای پشتیبانی کامل از **تنوع‌های محصول با قیمت، قیمت قبلی، کد کالا (SKU) و موجودی مجزا** (مثلاً رنگ آبی ۱۱۲ میلیون / ۵ عدد و رنگ قرمز ۱۱۷ میلیون / ۳ عدد روی محصول #8).
+- پیاده‌سازی انتخابگر رنگ/تنوع زنده در `/store/[id]` با به‌روزرسانی آنی قیمت، تخفیف، موجودی و SKU و ثبت دقیق تنوع در سبد خرید.
+
+### ۶. موتور جستجوی جامع در کل اطلاعات محصولات
+- ارتقای `GET /api/products?q=...` در `ProductsController.cs` برای جستجو در **تمام فیلدهای محصول**: عنوان، توضیحات، SKU (و شکل بدون خط‌تیره)، برندها، دسته‌بندی‌ها و والدها، گارانتی، مشخصات فنی، ویژگی‌ها/رنگ‌ها، SKU ترکیبات و تگ‌ها + نرمال‌سازی `ي/ك` عربی، ارقام فارسی/انگلیسی و جستجوی چندکلمه‌ای با رتبه‌بندی مرتبط‌ترین نتیجه.
+- اتصال نوار جستجوی زنده (Debounced) در هدر دسکتاپ و موبایل (`layout/Navbar.js`) و همگام‌سازی پارامتر `?q=` با بنر جستجو در `/store`.
+
+### ۷. سیستم کامل ورود، ثبت‌نام، پروفایل کاربری و خروج
+- ساخت `AuthTokenHelper.cs` (توکن JWT با امضای `HMAC-SHA256`) و `AuthController.cs` (`/api/auth/register`، `/api/auth/login`، `/api/auth/me`، `/api/auth/profile`، `/api/auth/logout`) متصل به `Customer`، `CustomerPassword` (هش `SHA512 + Salt` بومی SiteGeek) و نقش `Registered`.
+- انتقال خودکار سبد خرید و علاقه‌مندی‌های مهمان (`X-Guest-Id`) به حساب کاربری هنگام ورود یا ثبت‌نام.
+- ساخت صفحه `/login` (دو تب ورود و ثبت‌نام)، هوک `useAuth.js`، به‌روزرسانی هدر (`Navbar.js` و `profileMenu.js`) و اتصال کامل `/profile` (اطلاعات حقیقی/حقوقی و خروج).
+
+### ۸. اتصال کامل بخش برندها (Brands)
+- ارتقای `GET /api/brands` (شمارش محصولات و رزولوشن لوگو از `PictureId` یا تصاویر محلی) و فیلتر چندبرنده در `GET /api/products?brand=...`.
+- ساخت هوک `useBrands.js`، منوی کشویی `برندها` در هدر (`brandMenu.js`)، اسلایدر داینامیک برندها در صفحه اصلی (`Brands.js`)، فیلتر برند در سایدبار `/store` (`BrandFilterAccordion.jsx`)، صفحه اختصاصی `/brands` و کلیکی شدن تگ برند در صفحه محصول.
+
+### ۹. فرآیند کامل خرید (`/cart`) مطابق فیگما + باشگاه مشتریان، کارت هدیه، کد تخفیف و پنل ادمین
+- ساخت `CheckoutController.cs` شامل مدیریت آدرس‌ها (`/api/addresses`)، روش‌های ارسال (`/api/checkout/shipping-methods`)، اعتبارسنجی کد تخفیف (`/api/checkout/validate-coupon` — جدول `Discount`)، اعتبارسنجی کارت هدیه (`/api/checkout/validate-giftcard` — جداول `GiftCard` و `GiftCardUsageHistory`)، اطلاعات باشگاه مشتریان/Upsell/پیشنهادی (`/api/checkout/extras` — جداول `RewardPointsHistory` و `CrossSellProduct`)، ثبت سفارش واقعی (`/api/checkout/orders` — جداول `Order` و `OrderItem` با کسر خودکار موجودی انبار و واریز امتیاز پاداش) و تاریخچه سفارشات (`/api/orders`).
+- اتصال زنده سبد خرید در هدر (`Navbar.js` با بج تعداد کالا + `cartMenu.js`).
+- بازطراحی کامل `/cart` مطابق فیگما در ۴ مرحله (سبد خرید با علاقه‌مندی روی آیتم، باکس باشگاه مشتریان، Upsell و محصولات پیشنهادی ← اطلاعات ارسال و خریدار ← پرداخت با درگاه‌های به‌پرداخت ملت/سامان کیش/کیف پول/اسنپ‌پی، کد تخفیف و کارت هدیه و خلاصه سفارش ← رسید سفارش) + تب‌های `تاریخچه سفارشات` و `آدرس‌ها` در `/profile`.
+
+### ۱۰. تفکیک کامل `BillTo` (صورت‌حساب) و `ShipTo` (تحویل‌گیرنده)
+- جداسازی کامل `BillingAddressId` (**BillTo**) و `ShippingAddressId` (**ShipTo**) در `CheckoutController.cs` (ثبت دو آدرس مستقل در `Order` و بازگرداندن هر دو در پاسخ سفارش و `GET /api/orders`).
+- افزودن چک‌باکس و انتخابگر/فرم مجزای آدرس صورت‌حساب در مرحله ۲ صفحه `/cart` و نمایش دو کارت جداگانه `Ship To` و `Bill To` در مرحله پرداخت، رسید سفارش و تاریخچه سفارشات (`/profile?tab=orders`).
+
+### ۱۱. صفحه اصلی — بخش «دنبال چی می‌گردی؟» مطابق فیگما و متصل به بک‌اند
+- افزودن پارامتر `homepageOnly=true` و فیلد `image` به `GET /api/categories` در `ProductsController.cs` (اولویت با تصویر آپلودشده در پنل ادمین `PictureId` + تصاویر برش‌خورده تمیز به‌عنوان پیش‌فرض).
+- افزودن ۴ دسته‌بندی تکمیلی فیگما (`پروژکتور آموزشی`، `بورد هوشمند`، `پرده نمایش`، `لوازم جانبی`) با `ShowOnHomepage = true` در جدول `Category`.
+- بازنویسی کامل `Front-End/Daitech/components/categorySlider/categorySlider.js` مطابق طراحی فیگما (کارت‌های داینامیک سفید با هاور نارنجی `#F57313` و متن سفید، شمارش کالا، دکمه‌های ناوبری و لینک مستقیم به `/store?category=...`).

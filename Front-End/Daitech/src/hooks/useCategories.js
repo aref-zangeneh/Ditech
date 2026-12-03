@@ -1,17 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import axios from "@/lib/axios";
 
-const fetchCategories = async (topMenuOnly = false) => {
+const fetchCategories = async ({ topMenuOnly = false, homepageOnly = false } = {}) => {
+  const params = {};
+  if (topMenuOnly) params.topMenuOnly = true;
+  if (homepageOnly) params.homepageOnly = true;
   const response = await axios.get("/categories", {
-    params: topMenuOnly ? { topMenuOnly: true } : undefined,
+    params: Object.keys(params).length > 0 ? params : undefined,
   });
   return Array.isArray(response.data) ? response.data : [];
 };
 
-export const useCategories = ({ topMenuOnly = false } = {}) => {
+export const useCategories = ({ topMenuOnly = false, homepageOnly = false } = {}) => {
   return useQuery({
-    queryKey: ["categories", topMenuOnly],
-    queryFn: () => fetchCategories(topMenuOnly),
+    queryKey: ["categories", topMenuOnly, homepageOnly],
+    queryFn: () => fetchCategories({ topMenuOnly, homepageOnly }),
     staleTime: 1000 * 30, // 30 seconds so Admin changes appear quickly
   });
 };

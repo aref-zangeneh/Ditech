@@ -545,7 +545,7 @@ public class ProductsController : ControllerBase
 
     [HttpGet("categories")]
     [HttpGet("/api/categories")]
-    public async Task<IActionResult> GetCategories([FromQuery] bool topMenuOnly = false)
+    public async Task<IActionResult> GetCategories([FromQuery] bool topMenuOnly = false, [FromQuery] bool homepageOnly = false)
     {
         var categories = (await _categoryRepository.GetAllAsync(
             q => q.Where(c => c.Published && !c.Deleted).OrderBy(c => c.DisplayOrder).ThenBy(c => c.Id),
@@ -553,6 +553,9 @@ public class ProductsController : ControllerBase
 
         if (topMenuOnly)
             categories = categories.Where(c => c.IncludeInTopMenu).ToList();
+
+        if (homepageOnly)
+            categories = categories.Where(c => c.ShowOnHomepage).ToList();
 
         var publishedProductIds = (await _productRepository.GetAllAsync(
             q => q.Where(p => p.Published && !p.Deleted),
@@ -575,6 +578,7 @@ public class ProductsController : ControllerBase
                     Id = c.Id,
                     Name = c.Name,
                     Description = c.Description ?? string.Empty,
+                    Image = ResolveCategoryImage(c),
                     ParentCategoryId = c.ParentCategoryId,
                     IncludeInTopMenu = c.IncludeInTopMenu,
                     ShowOnHomepage = c.ShowOnHomepage,
@@ -595,6 +599,7 @@ public class ProductsController : ControllerBase
                 Id = c.Id,
                 Name = c.Name,
                 Description = c.Description ?? string.Empty,
+                Image = ResolveCategoryImage(c),
                 ParentCategoryId = c.ParentCategoryId,
                 IncludeInTopMenu = c.IncludeInTopMenu,
                 ShowOnHomepage = c.ShowOnHomepage,
@@ -605,6 +610,23 @@ public class ProductsController : ControllerBase
 
         tree.AddRange(orphans);
         return Ok(tree);
+    }
+
+    private static string ResolveCategoryImage(Category c)
+    {
+        if (c.PictureId > 0)
+            return $"/api/pictures/{c.PictureId}";
+
+        var n = NormalizeSearchText(c.Name);
+        if (n.Contains("سالنی")) return "/images/categories/salon_projector.png";
+        if (n.Contains("آموزشی")) return "/images/categories/amozeshi_projector.png";
+        if (n.Contains("خانگی") || n.Contains("سینمایی")) return "/images/categories/khanegi_projector.png";
+        if (n.Contains("اداری")) return "/images/categories/amozeshi_projector.png";
+        if (n.Contains("گیمینگ") || n.Contains("جیبی")) return "/images/portable-projector.png";
+        if (n.Contains("بورد") || n.Contains("برد")) return "/images/categories/board_hoshmand.png";
+        if (n.Contains("پرده")) return "/images/categories/parde_namayesh.png";
+        if (n.Contains("لوازم") || n.Contains("جانبی")) return "/images/categories/lavazem_janebi.png";
+        return "/images/categories/khanegi_projector.png";
     }
 
     [HttpGet("brands")]
@@ -909,6 +931,8 @@ public class ProductsController : ControllerBase
         public string Name { get; set; } = string.Empty;
         [JsonProperty("description")]
         public string Description { get; set; } = string.Empty;
+        [JsonProperty("image")]
+        public string Image { get; set; } = string.Empty;
         [JsonProperty("parentCategoryId")]
         public int ParentCategoryId { get; set; }
         [JsonProperty("includeInTopMenu")]
