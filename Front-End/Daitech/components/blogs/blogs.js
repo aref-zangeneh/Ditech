@@ -1,234 +1,223 @@
 "use client";
-import React from "react";
+
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import Image from "next/image";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
 import { Navigation } from "swiper/modules";
-import Image from "next/image";
+
 import leftArrow from "../../public/images/icon/left-arrow-orange.svg";
-("./global.css");
-import blog1 from "../../public/images/blog1.png";
-import blog2 from "../../public/images/blog2.png";
-import blog3 from "../../public/images/blog3.png";
-import blog4 from "../../public/images/blog4.png";
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
+import { useBlogs } from "@/hooks/useBlogs";
+
+const FALLBACK_IMAGE = "/images/blog1.png";
+
+function BlogSlideCard({ post, compact = false }) {
+  const initialImg =
+    post && typeof post.image === "string" && post.image.trim()
+      ? post.image.trim()
+      : FALLBACK_IMAGE;
+
+  const [imgSrc, setImgSrc] = useState(initialImg);
+
+  useEffect(() => {
+    setImgSrc(initialImg);
+  }, [initialImg]);
+
+  if (!post || !post.slug) return null;
+
+  return (
+    <Link
+      href={`/blog/${encodeURIComponent(post.slug)}`}
+      className="group flex flex-col w-full h-full gap-3.5 text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F57313] rounded-[16px]"
+    >
+      {/* Cover Image — Matches Figma 322x210 (Desktop) & 266x173 (Mobile) */}
+      <div
+        className={`relative w-full overflow-hidden bg-[#F1F1FB] shrink-0 ${
+          compact
+            ? "aspect-[266/173] rounded-[12px]"
+            : "aspect-[322/210] rounded-[16px]"
+        }`}
+      >
+        <img
+          src={imgSrc}
+          alt={post.title || "مقاله دای‌تک"}
+          loading="lazy"
+          onError={() => {
+            if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
+          }}
+          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+        />
+        {Array.isArray(post.tags) && post.tags.length > 0 && (
+          <span className="absolute top-3 right-3 bg-white/90 backdrop-blur-xs text-[#292A33] text-[11px] font-[500] px-2.5 py-1 rounded-full shadow-xs">
+            {post.tags[0]}
+          </span>
+        )}
+      </div>
+
+      {/* Title & Meta — Matches Figma 350:2988 */}
+      <div className="flex flex-col justify-between gap-2 px-1 flex-1">
+        <h3
+          className={`text-[#292A33] group-hover:text-[#F57313] transition-colors line-clamp-2 ${
+            compact
+              ? "text-[13px] font-[600] leading-[22px] min-h-[44px]"
+              : "text-[15px] font-[500] leading-[26px] min-h-[52px]"
+          }`}
+        >
+          {post.title}
+        </h3>
+
+        <div className="flex items-center justify-between gap-2 text-[#6F7285] faNum">
+          <span className={compact ? "text-[11px]" : "text-[13px]"}>
+            {post.publishedLabel}
+          </span>
+          {post.readingTimeMinutes > 0 && (
+            <span className={compact ? "text-[11px]" : "text-[12px]"}>
+              {Number(post.readingTimeMinutes).toLocaleString("fa-IR")} دقیقه مطالعه
+            </span>
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
 
 const Blogs = () => {
+  const { data, isLoading, isError } = useBlogs({
+    page: 1,
+    pageSize: 8,
+    featuredOnly: true,
+  });
+
+  const posts = Array.isArray(data?.posts) ? data.posts : [];
+
+  if (!isLoading && (isError || posts.length === 0)) {
+    return null;
+  }
+
   return (
-    <>
-      <div className="relative hidden lg:flex flex-col mx-[277px]">
-        <div className="flex gap-[10px] justify-start items-center">
-          <div className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313]"></div>
-          <span className="font-[600] text-[18px] text-[#292A33]">
-            مطالب منتخب بلاگ
-          </span>
-          <div className="bg-[#FFF3EB] py-[6px] px-[11px] rounded-[130px] flex justify-center items-center gap-[5px]">
-            <span className="font-[400] text-[13px] text-[#F57313]">
-              مشاهده بیشتر
-            </span>
-            <Image src={leftArrow} alt="left-arrow-orange" />
+    <section
+      className="w-full max-w-[1340px] mx-auto px-4 yekanImp"
+      aria-label="مطالب منتخب بلاگ"
+    >
+      <div className="flex flex-col gap-5 lg:gap-7">
+        {/* Section Header — Matches Figma 350:2976 */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 lg:gap-4">
+            <div className="flex items-center gap-2.5">
+              <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
+              <h2 className="font-[600] text-[16px] lg:text-[18px] text-[#292A33] whitespace-nowrap">
+                مطالب منتخب بلاگ
+              </h2>
+            </div>
+
+            <Link
+              href="/blog"
+              className="bg-[#FFF3EB] hover:bg-[#FFE6D5] py-[6px] px-[11px] rounded-[130px] flex items-center gap-[5px] transition-colors shrink-0"
+            >
+              <span className="font-[400] text-[11px] lg:text-[13px] text-[#F57313] whitespace-nowrap">
+                مشاهده بیشتر
+              </span>
+              <Image
+                src={leftArrow}
+                alt="مشاهده همه مطالب بلاگ"
+                width={10}
+                height={10}
+                className="w-[10px] h-[10px]"
+              />
+            </Link>
           </div>
         </div>
-        <div className="custom-prev absolute top-1/2 left-[-52px] z-30 transform -translate-y-1/2 w-[44px] h-[44px] bg-[#F1F1FB] flex justify-center items-center rounded-[10px] cursor-pointer">
-          <Image src={arrowLeft} alt="prev" />
-        </div>
-        <div className="custom-next absolute top-1/2 right-[-52px] z-10 transform -translate-y-1/2 w-[44px] h-[44px] bg-[#F1F1FB] flex justify-center items-center rounded-[10px] cursor-pointer">
-          <Image src={arrowRight} alt="next" />
-        </div>
-        <Swiper
-          modules={[Navigation]}
-          navigation={{
-            prevEl: ".custom-next",
-            nextEl: ".custom-prev",
-          }}
-          slidesPerView={4}
-          className="blogSwiper"
-        >
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[320px] h-[210px]">
-                <Image src={blog1} alt="blog" width={320} height={210} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[400] text-base text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[13px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
+
+        {/* Loading Skeleton */}
+        {isLoading ? (
+          <>
+            <div className="hidden lg:grid grid-cols-4 gap-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex flex-col gap-3">
+                  <div className="aspect-[322/210] rounded-[16px] bg-[#F1F1FB] animate-pulse" />
+                  <div className="h-4 w-5/6 rounded bg-[#F1F1FB] animate-pulse" />
+                  <div className="h-3 w-1/3 rounded bg-[#F1F1FB] animate-pulse" />
+                </div>
+              ))}
             </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[320px] h-[210px]">
-                <Image src={blog2} alt="blog" width={320} height={210} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[400] text-base text-[#292A33] text-center ">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[13px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
+            <div className="flex lg:hidden gap-3.5 overflow-hidden">
+              {[0, 1].map((i) => (
+                <div key={i} className="w-[266px] shrink-0 flex flex-col gap-3">
+                  <div className="aspect-[266/173] rounded-[12px] bg-[#F1F1FB] animate-pulse" />
+                  <div className="h-4 w-5/6 rounded bg-[#F1F1FB] animate-pulse" />
+                </div>
+              ))}
             </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[320px] h-[210px]">
-                <Image src={blog3} alt="blog" width={320} height={210} />
+          </>
+        ) : (
+          <>
+            {/* Desktop (lg+) — Flanking 44x44 Arrows + 4-Card Slider (Matches Figma 350:2975) */}
+            <div className="hidden lg:flex items-center gap-4">
+              <button
+                type="button"
+                aria-label="مطلب قبلی"
+                className="custom-next-blog w-[44px] h-[44px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors shrink-0"
+              >
+                <Image src={arrowRight} alt="قبلی" />
+              </button>
+
+              <div className="flex-1 min-w-0">
+                <Swiper
+                  modules={[Navigation]}
+                  navigation={{
+                    prevEl: ".custom-next-blog",
+                    nextEl: ".custom-prev-blog",
+                  }}
+                  slidesPerView={3}
+                  spaceBetween={16}
+                  breakpoints={{
+                    1024: { slidesPerView: 3, spaceBetween: 16 },
+                    1280: { slidesPerView: 4, spaceBetween: 18 },
+                  }}
+                  className="blogSwiper w-full"
+                >
+                  {posts.map((post) => (
+                    <SwiperSlide key={post.id} className="!flex">
+                      <BlogSlideCard post={post} />
+                    </SwiperSlide>
+                  ))}
+                </Swiper>
               </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[400] text-base text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[13px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
+
+              <button
+                type="button"
+                aria-label="مطلب بعدی"
+                className="custom-prev-blog w-[44px] h-[44px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors shrink-0"
+              >
+                <Image src={arrowLeft} alt="بعدی" />
+              </button>
             </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[320px] h-[210px]">
-                <Image src={blog4} alt="blog" width={320} height={210} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[400] text-base text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[13px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
+
+            {/* Mobile & Tablet (< lg) — Smooth Horizontal Cards (266x173 / 290px) */}
+            <div className="block lg:hidden">
+              <Swiper
+                slidesPerView="auto"
+                spaceBetween={14}
+                className="blogSwiper w-full"
+              >
+                {posts.map((post) => (
+                  <SwiperSlide
+                    key={post.id}
+                    className="!w-[266px] sm:!w-[290px] !flex"
+                  >
+                    <BlogSlideCard post={post} compact />
+                  </SwiperSlide>
+                ))}
+              </Swiper>
             </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[320px] h-[210px]">
-                <Image src={blog4} alt="blog" width={320} height={210} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[400] text-base text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[13px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
-            </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[320px] h-[210px]">
-                <Image src={blog4} alt="blog" width={320} height={210} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[400] text-base text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[13px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
-            </div>
-          </SwiperSlide>
-        </Swiper>
+          </>
+        )}
       </div>
-      <div className=" lg:hidden flex flex-col px-4 pt-[60px]">
-        <div className="flex gap-[10px] justify-start items-center">
-          <div className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313]"></div>
-          <span className="font-[600] text-[18px] text-[#292A33]">
-            مطالب منتخب بلاگ
-          </span>
-          <div className="bg-[#FFF3EB] py-[6px] px-[11px] rounded-[130px] flex justify-center items-center gap-[5px]">
-            <span className="font-[400] text-[13px] text-[#F57313]">
-              مشاهده بیشتر
-            </span>
-            <Image src={leftArrow} alt="left-arrow-orange" />
-          </div>
-        </div>
-        <Swiper
-          modules={[Navigation]}
-          slidesPerView={1.2}
-          spaceBetween={20}
-          className="blogSwiper"
-        >
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[266px] h-[173px]">
-                <Image src={blog1} alt="blog" width={266} height={173} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[600] text-[13px] text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[11px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
-            </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[266px] h-[173px]">
-                <Image src={blog2} alt="blog" width={266} height={173} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[600] text-[13px] text-[#292A33] text-center ">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[11px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
-            </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[266px] h-[173px]">
-                <Image src={blog3} alt="blog" width={266} height={173} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[600] text-[13px] text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[11px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
-            </div>
-          </SwiperSlide>
-          <SwiperSlide>
-            <div className="flex flex-col justify-center items-center gap-4">
-              <div className="w-[266px] h-[173px]">
-                <Image src={blog4} alt="blog" width={266} height={173} />
-              </div>
-              <div className="flex flex-col gap-2 items-start">
-                <p className="font-[600] text-[13px] text-[#292A33] text-center">
-                  لورم ایپسوم متن ساختگی با تولید سادگی
-                  <br /> نامفهوم از صنعت چاپ و از طراحان گرافیک...
-                </p>
-                <p className="text-[11px] font-[400] text-[#6F7285]">
-                  ۲۰ روز پیش
-                </p>
-              </div>
-            </div>
-          </SwiperSlide>
-        </Swiper>
-      </div>
-    </>
+    </section>
   );
 };
 

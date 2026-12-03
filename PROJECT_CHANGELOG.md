@@ -115,3 +115,10 @@
 - سید کردن برچسب‌های `اقتصادی` و `فیلم و سریال` در دیتابیس PostgreSQL و اتصال محصولات مرتبط به آن‌ها.
 - بازطراحی کامل [twoCategory.js](Front-End/Daitech/components/twoCategory/twoCategory.js) مطابق فیگما دسکتاپ (`350:2923`) و موبایل (`973:8893`) با گرید ۳ ستونه واکنش‌گرا، جداکننده عمودی میانی در دسکتاپ، لینک مستقیم هر کاشی به `/store/[id]`، نمایش نام و قیمت در هاور، لینک عنوان هر ستون به `/store?tag=...` و fallback ایمن در صورت خالی بودن برچسب.
 - همگام‌سازی پارامتر `?tag=` در [useProducts.js](Front-End/Daitech/src/hooks/useProducts.js) و [store/page.js](Front-End/Daitech/src/app/store/page.js).
+
+
+### ۲۰. سیستم کامل بلاگ و بخش «مطالب منتخب بلاگ» (بک‌اند + فرانت‌اند + ادمین)
+- پیاده‌سازی کنترلر اختصاصی [BlogsController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/BlogsController.cs) با اندپوینت‌های `GET /api/blogs` (پشتیبانی از صفحه‌بندی، جستجوی فارسی، فیلتر برچسب و `featuredOnly`) و `GET /api/blogs/{slugOrId}` (جزئیات کامل HTML مقاله، استخراج خودکار تصویر شاخص، محاسبه زمان مطالعه و مطالب مرتبط) متصل به جدول استاندارد `Topic` (قابل مدیریت مستقیم از **پنل ادمین ← مدیریت محتوا ← صفحات (Topics)** با پیشوند `Blog-` در `SystemName`).
+- سید کردن ۶ مقاله تخصصی فارسی دای‌تک در دیتابیس PostgreSQL.
+- ایجاد هوک [useBlogs.js](Front-End/Daitech/src/hooks/useBlogs.js) و بازطراحی کامل بخش صفحه اصلی [blogs.js](Front-End/Daitech/components/blogs/blogs.js) مطابق فیگما دسکتاپ (`350:2975`) و موبایل، همراه با اصلاح `.blogSwiper` در [globals.css](Front-End/Daitech/src/app/globals.css).
+- ساخت صفحات کامل آرشیو بلاگ ([blog/page.js](Front-End/Daitech/src/app/blog/page.js)) با جستجو، فیلتر تگ و صفحه‌بندی، و صفحه جزئیات مقاله ([blog/[slug]/page.js](Front-End/Daitech/src/app/blog/[slug]/page.js)) با ناوبری، تصویر شاخص، محتوای HTML، دعوت به خرید و مطالب مرتبط.
