@@ -70,7 +70,7 @@ export default function CartPage() {
     economicCode: "",
   });
 
-  // Shipping state
+  // Shipping (Ship To) state
   const [selectedAddressId, setSelectedAddressId] = useState(null);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const [newAddr, setNewAddr] = useState({
@@ -82,6 +82,23 @@ export default function CartPage() {
     address1: "",
     zipPostalCode: "",
   });
+
+  // Billing (Bill To) state — completely separate from Ship To when unchecked
+  const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
+  const [selectedBillingAddressId, setSelectedBillingAddressId] = useState(null);
+  const [showNewBillingForm, setShowNewBillingForm] = useState(false);
+  const [newBillingAddr, setNewBillingAddr] = useState({
+    firstName: "",
+    lastName: "",
+    phoneNumber: "",
+    province: "تهران",
+    city: "تهران",
+    address1: "",
+    zipPostalCode: "",
+    company: "",
+    nationalCode: "",
+  });
+
   const [shippingMethodId, setShippingMethodId] = useState("post");
   const [deliveryDate, setDeliveryDate] = useState(DELIVERY_SLOTS[0]);
   const [shippingNotes, setShippingNotes] = useState("");
@@ -130,6 +147,14 @@ export default function CartPage() {
       lastName: prev.lastName || currentUser.lastName || "",
       phoneNumber: prev.phoneNumber || currentUser.phone || "",
     }));
+    setNewBillingAddr((prev) => ({
+      ...prev,
+      firstName: prev.firstName || currentUser.firstName || "",
+      lastName: prev.lastName || currentUser.lastName || "",
+      phoneNumber: prev.phoneNumber || currentUser.phone || "",
+      company: prev.company || currentUser.company || "",
+      nationalCode: prev.nationalCode || currentUser.nationalCode || "",
+    }));
     if (currentUser.useLegalInfo) setBuyerType("legal");
   }, [currentUser]);
 
@@ -163,12 +188,15 @@ export default function CartPage() {
   );
 
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || null;
+  const selectedBillingAddress = billingSameAsShipping
+    ? selectedAddress
+    : addresses.find((a) => a.id === selectedBillingAddressId) || null;
 
   const handleSaveNewAddress = async (e) => {
     e.preventDefault();
     setErrorMsg("");
     if (!newAddr.firstName.trim() || !newAddr.phoneNumber.trim() || !newAddr.address1.trim()) {
-      setErrorMsg("لطفاً نام گیرنده، شماره تماس و نشانی کامل پستی را وارد کنید.");
+      setErrorMsg("لطفاً نام تحویل‌گیرنده (Ship To)، شماره تماس و نشانی کامل پستی را وارد کنید.");
       return;
     }
     try {
@@ -178,7 +206,33 @@ export default function CartPage() {
         setShowNewAddressForm(false);
       }
     } catch (err) {
-      setErrorMsg(err?.response?.data?.message || "خطا در ذخیره آدرس.");
+      setErrorMsg(err?.response?.data?.message || "خطا در ذخیره آدرس تحویل‌گیرنده.");
+    }
+  };
+
+  const handleSaveNewBillingAddress = async (e) => {
+    e.preventDefault();
+    setErrorMsg("");
+    if (
+      !newBillingAddr.firstName.trim() ||
+      !newBillingAddr.phoneNumber.trim() ||
+      !newBillingAddr.address1.trim()
+    ) {
+      setErrorMsg("لطفاً نام شخص/شرکت صورت‌حساب (Bill To)، شماره تماس و نشانی کامل را وارد کنید.");
+      return;
+    }
+    try {
+      const saved = await createAddress.mutateAsync({
+        ...newBillingAddr,
+        company: buyerType === "legal" ? newBillingAddr.company || buyerInfo.company : "",
+        nationalCode: newBillingAddr.nationalCode || buyerInfo.nationalCode,
+      });
+      if (saved?.id) {
+        setSelectedBillingAddressId(saved.id);
+        setShowNewBillingForm(false);
+      }
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || "خطا در ذخیره آدرس صورت‌حساب.");
     }
   };
 
@@ -225,21 +279,50 @@ export default function CartPage() {
 
   const handleProceedFromShipping = async () => {
     setErrorMsg("");
-    let addrId = selectedAddressId;
+    let shipId = selectedAddressId;
 
-    if (!addrId) {
+    if (!shipId) {
       if (!newAddr.firstName.trim() || !newAddr.phoneNumber.trim() || !newAddr.address1.trim()) {
-        setErrorMsg("لطفاً یک آدرس انتخاب کنید یا فرم آدرس جدید را کامل نمایید.");
+        setErrorMsg("لطفاً آدرس تحویل‌گیرنده (Ship To) را انتخاب یا فرم آن را کامل کنید.");
         return;
       }
       try {
         const saved = await createAddress.mutateAsync(newAddr);
-        addrId = saved?.id;
-        setSelectedAddressId(addrId);
+        shipId = saved?.id;
+        setSelectedAddressId(shipId);
         setShowNewAddressForm(false);
       } catch (err) {
-        setErrorMsg(err?.response?.data?.message || "خطا در ثبت آدرس.");
+        setErrorMsg(err?.response?.data?.message || "خطا در ثبت آدرس تحویل‌گیرنده.");
         return;
+      }
+    }
+
+    if (!billingSameAsShipping) {
+      let billId = selectedBillingAddressId;
+      if (!billId) {
+        if (
+          !newBillingAddr.firstName.trim() ||
+          !newBillingAddr.phoneNumber.trim() ||
+          !newBillingAddr.address1.trim()
+        ) {
+          setErrorMsg(
+            "لطفاً آدرس صورت‌حساب (Bill To) را انتخاب یا فرم آدرس صورت‌حساب جدید را کامل کنید."
+          );
+          return;
+        }
+        try {
+          const savedBill = await createAddress.mutateAsync({
+            ...newBillingAddr,
+            company: buyerType === "legal" ? newBillingAddr.company || buyerInfo.company : "",
+            nationalCode: newBillingAddr.nationalCode || buyerInfo.nationalCode,
+          });
+          billId = savedBill?.id;
+          setSelectedBillingAddressId(billId);
+          setShowNewBillingForm(false);
+        } catch (err) {
+          setErrorMsg(err?.response?.data?.message || "خطا در ثبت آدرس صورت‌حساب.");
+          return;
+        }
       }
     }
 
@@ -250,7 +333,12 @@ export default function CartPage() {
   const handlePlaceOrder = async () => {
     setErrorMsg("");
     if (!selectedAddressId) {
-      setErrorMsg("آدرس دریافت سفارش انتخاب نشده است.");
+      setErrorMsg("آدرس تحویل‌گیرنده (Ship To) انتخاب نشده است.");
+      setStep("shipping");
+      return;
+    }
+    if (!billingSameAsShipping && !selectedBillingAddressId) {
+      setErrorMsg("آدرس صورت‌حساب (Bill To) انتخاب نشده است.");
       setStep("shipping");
       return;
     }
@@ -258,6 +346,9 @@ export default function CartPage() {
     try {
       const order = await placeOrder.mutateAsync({
         addressId: selectedAddressId,
+        shippingAddressId: selectedAddressId,
+        billingSameAsShipping,
+        billingAddressId: billingSameAsShipping ? null : selectedBillingAddressId,
         shippingMethodId,
         paymentMethod,
         paymentGateway,
@@ -324,26 +415,58 @@ export default function CartPage() {
             جزئیات سفارش
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[13px]">
-            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5">
-              <p className="text-[#6F7285] text-[12px]">گیرنده و نشانی تحویل</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-[13px]">
+            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5 border border-[#E6E7EF]/60">
+              <p className="text-[#F57313] text-[12px] font-[600]">
+                تحویل‌گیرنده و آدرس ارسال (Ship To)
+              </p>
               <p className="font-[600] text-[#292A33]">
-                {completedOrder.address?.receiver} —{" "}
-                <span className="faNum">{completedOrder.address?.phoneNumber}</span>
+                {(completedOrder.shippingAddress || completedOrder.address)?.receiver} —{" "}
+                <span className="faNum">
+                  {(completedOrder.shippingAddress || completedOrder.address)?.phoneNumber}
+                </span>
               </p>
               <p className="text-[#6F7285] leading-6">
-                {completedOrder.address?.province ? `${completedOrder.address.province}، ` : ""}
-                {completedOrder.address?.city}، {completedOrder.address?.address1}
+                {(completedOrder.shippingAddress || completedOrder.address)?.province
+                  ? `${(completedOrder.shippingAddress || completedOrder.address).province}، `
+                  : ""}
+                {(completedOrder.shippingAddress || completedOrder.address)?.city}،{" "}
+                {(completedOrder.shippingAddress || completedOrder.address)?.address1}
               </p>
-              {completedOrder.address?.zipPostalCode && (
+              {(completedOrder.shippingAddress || completedOrder.address)?.zipPostalCode && (
                 <p className="text-[12px] text-[#6F7285] faNum">
-                  کد پستی: {completedOrder.address.zipPostalCode}
+                  کد پستی:{" "}
+                  {(completedOrder.shippingAddress || completedOrder.address).zipPostalCode}
                 </p>
               )}
             </div>
 
-            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5">
-              <p className="text-[#6F7285] text-[12px]">نحوه ارسال و پرداخت</p>
+            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5 border border-[#E6E7EF]/60">
+              <p className="text-[#292A33] text-[12px] font-[600]">
+                صورت‌حساب و صدور فاکتور (Bill To)
+              </p>
+              <p className="font-[600] text-[#292A33]">
+                {(completedOrder.billingAddress || completedOrder.address)?.receiver} —{" "}
+                <span className="faNum">
+                  {(completedOrder.billingAddress || completedOrder.address)?.phoneNumber}
+                </span>
+              </p>
+              {(completedOrder.billingAddress || completedOrder.address)?.company && (
+                <p className="text-[12px] text-[#292A33]">
+                  شرکت: {(completedOrder.billingAddress || completedOrder.address).company}
+                </p>
+              )}
+              <p className="text-[#6F7285] leading-6">
+                {(completedOrder.billingAddress || completedOrder.address)?.province
+                  ? `${(completedOrder.billingAddress || completedOrder.address).province}، `
+                  : ""}
+                {(completedOrder.billingAddress || completedOrder.address)?.city}،{" "}
+                {(completedOrder.billingAddress || completedOrder.address)?.address1}
+              </p>
+            </div>
+
+            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5 border border-[#E6E7EF]/60">
+              <p className="text-[#6F7285] text-[12px] font-[600]">نحوه ارسال و پرداخت</p>
               <p className="font-[600] text-[#292A33]">{completedOrder.shippingMethod}</p>
               <p className="text-[#6F7285]">{completedOrder.paymentMethod}</p>
               {completedOrder.notes && (
@@ -649,10 +772,17 @@ export default function CartPage() {
                     </div>
                   )}
 
-                  {/* Buyer Info (Individual / Legal - Figma Step 2) */}
+                  {/* Buyer Info & Billing Address (Bill To) */}
                   <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <h2 className="text-[15px] font-[600] text-[#292A33]">اطلاعات خریدار</h2>
+                      <div>
+                        <h2 className="text-[15px] font-[600] text-[#292A33]">
+                          اطلاعات خریدار و صدور فاکتور (Bill To)
+                        </h2>
+                        <p className="text-[11px] text-[#6F7285] mt-0.5">
+                          فاکتور رسمی سفارش به نام و مشخصات این بخش صادر می‌شود
+                        </p>
+                      </div>
                       <div className="flex gap-2">
                         {[
                           { key: "individual", label: "خریدار حقیقی" },
@@ -725,20 +855,196 @@ export default function CartPage() {
                         </>
                       )}
                     </div>
+
+                    {/* Toggle: Billing Address Same As Shipping Address */}
+                    <div className="pt-2 border-t border-[#E6E7EF]/70 space-y-3">
+                      <label className="flex items-center gap-2.5 cursor-pointer text-[13px] text-[#292A33] select-none">
+                        <input
+                          type="checkbox"
+                          checked={billingSameAsShipping}
+                          onChange={(e) => {
+                            const same = e.target.checked;
+                            setBillingSameAsShipping(same);
+                            if (!same && addresses.length === 0) {
+                              setShowNewBillingForm(true);
+                            }
+                          }}
+                          className="w-4 h-4 accent-[#F57313] cursor-pointer"
+                        />
+                        <span>
+                          آدرس صورت‌حساب (Bill To) با آدرس تحویل‌گیرنده (Ship To) یکسان است
+                        </span>
+                      </label>
+
+                      {!billingSameAsShipping && (
+                        <div className="bg-[#F9F9FD] border border-[#E6E7EF] rounded-[14px] p-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[13px] font-[600] text-[#292A33]">
+                              انتخاب آدرس مجزای صورت‌حساب (Bill To)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowNewBillingForm((v) => !v)}
+                              className="text-[12px] bg-[#FFF3EB] text-[#F57313] px-3 py-1 rounded-[8px] font-[500] cursor-pointer"
+                            >
+                              {showNewBillingForm
+                                ? "بستن فرم صورت‌حساب"
+                                : "+ افزودن آدرس صورت‌حساب جدید"}
+                            </button>
+                          </div>
+
+                          {addresses.length > 0 && (
+                            <div className="space-y-2">
+                              {addresses.map((addr) => {
+                                const active = addr.id === selectedBillingAddressId;
+                                return (
+                                  <div
+                                    key={`bill-${addr.id}`}
+                                    onClick={() => setSelectedBillingAddressId(addr.id)}
+                                    className={`p-3 rounded-[12px] border cursor-pointer transition-all text-[12px] ${
+                                      active
+                                        ? "border-[#F57313] bg-[#FFF3EB]/60"
+                                        : "border-[#E6E7EF] bg-white hover:border-[#F57313]/50"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                          active ? "border-[#F57313]" : "border-gray-300"
+                                        }`}
+                                      >
+                                        {active && (
+                                          <span className="w-1.5 h-1.5 rounded-full bg-[#F57313]" />
+                                        )}
+                                      </span>
+                                      <span className="font-[600] text-[#292A33]">
+                                        {addr.receiver}
+                                      </span>
+                                      <span className="text-[#6F7285] faNum">
+                                        ({addr.phoneNumber})
+                                      </span>
+                                    </div>
+                                    <p className="text-[#6F7285] pr-5 mt-0.5">
+                                      {addr.province ? `${addr.province}، ` : ""}
+                                      {addr.city}، {addr.address1}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {showNewBillingForm && (
+                            <form
+                              onSubmit={handleSaveNewBillingAddress}
+                              className="bg-white border border-[#E6E7EF] rounded-[12px] p-4 space-y-3"
+                            >
+                              <p className="text-[12px] font-[600] text-[#292A33]">
+                                ثبت آدرس جدید صورت‌حساب (Bill To)
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <input
+                                  type="text"
+                                  value={newBillingAddr.firstName}
+                                  onChange={(e) =>
+                                    setNewBillingAddr((p) => ({ ...p, firstName: e.target.value }))
+                                  }
+                                  placeholder="نام شخص / نماینده صورت‌حساب *"
+                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  value={newBillingAddr.lastName}
+                                  onChange={(e) =>
+                                    setNewBillingAddr((p) => ({ ...p, lastName: e.target.value }))
+                                  }
+                                  placeholder="نام خانوادگی"
+                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
+                                />
+                                <input
+                                  type="tel"
+                                  value={newBillingAddr.phoneNumber}
+                                  onChange={(e) =>
+                                    setNewBillingAddr((p) => ({ ...p, phoneNumber: e.target.value }))
+                                  }
+                                  placeholder="شماره تماس صورت‌حساب *"
+                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none faNum"
+                                />
+                                <input
+                                  type="text"
+                                  value={newBillingAddr.zipPostalCode}
+                                  onChange={(e) =>
+                                    setNewBillingAddr((p) => ({
+                                      ...p,
+                                      zipPostalCode: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="کد پستی صورت‌حساب"
+                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none faNum"
+                                />
+                                <input
+                                  type="text"
+                                  value={newBillingAddr.province}
+                                  onChange={(e) =>
+                                    setNewBillingAddr((p) => ({ ...p, province: e.target.value }))
+                                  }
+                                  placeholder="استان"
+                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  value={newBillingAddr.city}
+                                  onChange={(e) =>
+                                    setNewBillingAddr((p) => ({ ...p, city: e.target.value }))
+                                  }
+                                  placeholder="شهر"
+                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
+                                />
+                              </div>
+                              <textarea
+                                rows={2}
+                                value={newBillingAddr.address1}
+                                onChange={(e) =>
+                                  setNewBillingAddr((p) => ({ ...p, address1: e.target.value }))
+                                }
+                                placeholder="نشانی کامل صورت‌حساب *"
+                                className="w-full rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] p-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
+                              />
+                              <div className="flex justify-end">
+                                <button
+                                  type="submit"
+                                  disabled={createAddress.isPending}
+                                  className="px-4 py-2 rounded-[10px] bg-[#F57313] hover:bg-[#e2650c] text-white text-[12px] font-[500] cursor-pointer"
+                                >
+                                  {createAddress.isPending
+                                    ? "در حال ذخیره..."
+                                    : "ثبت و انتخاب آدرس صورت‌حساب"}
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </section>
 
-                  {/* Saved Addresses + New Address Form */}
+                  {/* Saved Addresses + New Address Form (Ship To) */}
                   <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-[15px] font-[600] text-[#292A33]">
-                        آدرس دریافت سفارش
-                      </h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-[600] text-[#292A33]">
+                          آدرس و مشخصات تحویل‌گیرنده سفارش (Ship To)
+                        </h2>
+                        <p className="text-[11px] text-[#6F7285] mt-0.5">
+                          اگر سفارش را برای فرد دیگری می‌خرید، نام و نشانی تحویل‌گیرنده را اینجا ثبت یا انتخاب کنید
+                        </p>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setShowNewAddressForm((v) => !v)}
                         className="text-[12px] bg-[#FFF3EB] text-[#F57313] px-3 py-1.5 rounded-[8px] font-[500] cursor-pointer"
                       >
-                        {showNewAddressForm ? "بستن فرم آدرس جدید" : "+ افزودن آدرس جدید"}
+                        {showNewAddressForm ? "بستن فرم تحویل‌گیرنده" : "+ افزودن تحویل‌گیرنده / آدرس جدید"}
                       </button>
                     </div>
 
@@ -1150,7 +1456,37 @@ export default function CartPage() {
 
                     <div className="bg-[#FFF3EB] text-[#F57313] rounded-[10px] px-4 py-2.5 text-[12px] font-[500] faNum">
                       🚚 {activeShippingMethod.title} — {deliveryDate}
-                      {selectedAddress ? ` • گیرنده: ${selectedAddress.receiver}` : ""}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
+                      {selectedAddress && (
+                        <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 space-y-1">
+                          <p className="text-[#F57313] font-[600]">تحویل‌گیرنده (Ship To)</p>
+                          <p className="font-[600] text-[#292A33]">
+                            {selectedAddress.receiver} —{" "}
+                            <span className="faNum">{selectedAddress.phoneNumber}</span>
+                          </p>
+                          <p className="text-[#6F7285]">
+                            {selectedAddress.province ? `${selectedAddress.province}، ` : ""}
+                            {selectedAddress.city}، {selectedAddress.address1}
+                          </p>
+                        </div>
+                      )}
+                      {selectedBillingAddress && (
+                        <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 space-y-1">
+                          <p className="text-[#292A33] font-[600]">صورت‌حساب (Bill To)</p>
+                          <p className="font-[600] text-[#292A33]">
+                            {selectedBillingAddress.receiver} —{" "}
+                            <span className="faNum">{selectedBillingAddress.phoneNumber}</span>
+                          </p>
+                          <p className="text-[#6F7285]">
+                            {selectedBillingAddress.province
+                              ? `${selectedBillingAddress.province}، `
+                              : ""}
+                            {selectedBillingAddress.city}، {selectedBillingAddress.address1}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     <div className="divide-y divide-[#E6E7EF]/70">

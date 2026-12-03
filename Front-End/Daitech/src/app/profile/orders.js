@@ -111,6 +111,39 @@ export default function ProfileOrders() {
                 ))}
               </div>
 
+              {(order.shippingAddress || order.billingAddress) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px] pt-1">
+                  {order.shippingAddress && (
+                    <div className="bg-white border border-[#E6E7EF]/70 rounded-[10px] p-3 space-y-0.5">
+                      <span className="text-[#F57313] font-[600] block">
+                        تحویل‌گیرنده (Ship To)
+                      </span>
+                      <p className="text-[#292A33] font-[500]">
+                        {order.shippingAddress.receiver} —{" "}
+                        <span className="faNum">{order.shippingAddress.phoneNumber}</span>
+                      </p>
+                      <p className="text-[#6F7285]">
+                        {order.shippingAddress.city}، {order.shippingAddress.address1}
+                      </p>
+                    </div>
+                  )}
+                  {order.billingAddress && (
+                    <div className="bg-white border border-[#E6E7EF]/70 rounded-[10px] p-3 space-y-0.5">
+                      <span className="text-[#292A33] font-[600] block">
+                        صورت‌حساب (Bill To)
+                      </span>
+                      <p className="text-[#292A33] font-[500]">
+                        {order.billingAddress.receiver} —{" "}
+                        <span className="faNum">{order.billingAddress.phoneNumber}</span>
+                      </p>
+                      <p className="text-[#6F7285]">
+                        {order.billingAddress.city}، {order.billingAddress.address1}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E6E7EF] text-[12px] text-[#6F7285] faNum">
                 <span>
                   {order.shippingMethod} • {order.paymentMethod}

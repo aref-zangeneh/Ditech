@@ -447,47 +447,87 @@ public class CheckoutController : ControllerBase
         if (cartItems.Count == 0)
             return BadRequest(new { message = "سبد خرید شما خالی است." });
 
-        // Resolve or create shipping/billing address
+        // 1. Resolve or create ShipTo (Shipping / Recipient Address)
         Address? shippingAddress = null;
-        if (request.AddressId.HasValue && request.AddressId.Value > 0)
+        var effectiveShipId = request.ShippingAddressId ?? request.AddressId;
+        if (effectiveShipId.HasValue && effectiveShipId.Value > 0)
         {
             var mapping = (await _customerAddressRepository.GetAllAsync(
-                q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == request.AddressId.Value))).FirstOrDefault();
+                q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == effectiveShipId.Value))).FirstOrDefault();
             if (mapping != null)
                 shippingAddress = await _addressRepository.GetByIdAsync(mapping.AddressId);
         }
 
-        if (shippingAddress == null && request.NewAddress != null)
+        var shipInput = request.NewShippingAddress ?? request.NewAddress;
+        if (shippingAddress == null && shipInput != null)
         {
-            var na = request.NewAddress;
-            if (string.IsNullOrWhiteSpace(na.FirstName) || string.IsNullOrWhiteSpace(na.PhoneNumber) || string.IsNullOrWhiteSpace(na.Address1))
-                return BadRequest(new { message = "لطفاً نام گیرنده، شماره تماس و نشانی پستی را کامل وارد کنید." });
+            if (string.IsNullOrWhiteSpace(shipInput.FirstName) || string.IsNullOrWhiteSpace(shipInput.PhoneNumber) || string.IsNullOrWhiteSpace(shipInput.Address1))
+                return BadRequest(new { message = "لطفاً نام تحویل‌گیرنده (Ship To)، شماره تماس و نشانی پستی را کامل وارد کنید." });
 
-            shippingAddress = new Address
-            {
-                FirstName = na.FirstName.Trim(),
-                LastName = (na.LastName ?? string.Empty).Trim(),
-                Email = (na.Email ?? customer.Email ?? string.Empty).Trim(),
-                PhoneNumber = ToAsciiDigits(na.PhoneNumber).Trim(),
-                City = string.IsNullOrWhiteSpace(na.City) ? "تهران" : na.City.Trim(),
-                County = (na.Province ?? string.Empty).Trim(),
-                Address1 = na.Address1.Trim(),
-                Address2 = (na.Address2 ?? string.Empty).Trim(),
-                ZipPostalCode = ToAsciiDigits(na.ZipPostalCode ?? string.Empty).Trim(),
-                Company = (na.Company ?? customer.Company ?? string.Empty).Trim(),
-                NationalCode = ToAsciiDigits(na.NationalCode ?? customer.NationalCode ?? string.Empty).Trim(),
-                CreatedOnUtc = DateTime.UtcNow
-            };
-            await _addressRepository.InsertAsync(shippingAddress, publishEvent: false);
-            await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
-            {
-                CustomerId = customer.Id,
-                AddressId = shippingAddress.Id
-            }, publishEvent: false);
+            shippingAddress = await InsertCustomerAddressAsync(customer, shipInput);
         }
 
         if (shippingAddress == null)
-            return BadRequest(new { message = "لطفاً آدرس دریافت سفارش را انتخاب یا ثبت کنید." });
+            return BadRequest(new { message = "لطفاً آدرس تحویل‌گیرنده (Ship To) را انتخاب یا ثبت کنید." });
+
+        // 2. Resolve or create BillTo (Billing / Invoice Address) independently from ShipTo
+        Address? billingAddress = null;
+        if (request.BillingSameAsShipping == false)
+        {
+            if (request.BillingAddressId.HasValue && request.BillingAddressId.Value > 0)
+            {
+                var bMap = (await _customerAddressRepository.GetAllAsync(
+                    q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == request.BillingAddressId.Value))).FirstOrDefault();
+                if (bMap != null)
+                    billingAddress = await _addressRepository.GetByIdAsync(bMap.AddressId);
+            }
+
+            if (billingAddress == null && request.NewBillingAddress != null)
+            {
+                var ba = request.NewBillingAddress;
+                if (string.IsNullOrWhiteSpace(ba.FirstName) || string.IsNullOrWhiteSpace(ba.PhoneNumber) || string.IsNullOrWhiteSpace(ba.Address1))
+                    return BadRequest(new { message = "لطفاً نام شخص/شرکت صورت‌حساب (Bill To)، شماره تماس و نشانی را کامل وارد کنید." });
+
+                billingAddress = await InsertCustomerAddressAsync(customer, ba);
+            }
+
+            if (billingAddress == null)
+                return BadRequest(new { message = "لطفاً آدرس و مشخصات صورت‌حساب (Bill To) را انتخاب یا ثبت کنید." });
+        }
+        else
+        {
+            // Billing address same as shipping, unless buyerInfo specifies a different buyer/company for the invoice
+            var bi = request.BuyerInfo;
+            var buyerDiffersFromRecipient = bi != null && (
+                (!string.IsNullOrWhiteSpace(bi.FirstName) && !string.Equals(bi.FirstName.Trim(), shippingAddress.FirstName?.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrWhiteSpace(bi.LastName) && !string.Equals(bi.LastName.Trim(), shippingAddress.LastName?.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+                (request.BuyerType == "legal" && !string.IsNullOrWhiteSpace(bi.Company))
+            );
+
+            if (buyerDiffersFromRecipient && bi != null)
+            {
+                billingAddress = new Address
+                {
+                    FirstName = !string.IsNullOrWhiteSpace(bi.FirstName) ? bi.FirstName.Trim() : shippingAddress.FirstName,
+                    LastName = !string.IsNullOrWhiteSpace(bi.LastName) ? bi.LastName.Trim() : shippingAddress.LastName,
+                    Email = !string.IsNullOrWhiteSpace(customer.Email) ? customer.Email : shippingAddress.Email,
+                    PhoneNumber = !string.IsNullOrWhiteSpace(customer.Phone) ? customer.Phone : shippingAddress.PhoneNumber,
+                    County = shippingAddress.County,
+                    City = shippingAddress.City,
+                    Address1 = shippingAddress.Address1,
+                    Address2 = shippingAddress.Address2,
+                    ZipPostalCode = shippingAddress.ZipPostalCode,
+                    Company = request.BuyerType == "legal" ? (bi.Company ?? string.Empty).Trim() : string.Empty,
+                    NationalCode = ToAsciiDigits(bi.NationalCode ?? customer.NationalCode ?? string.Empty).Trim(),
+                    CreatedOnUtc = DateTime.UtcNow
+                };
+                await _addressRepository.InsertAsync(billingAddress, publishEvent: false);
+            }
+            else
+            {
+                billingAddress = shippingAddress;
+            }
+        }
 
         // Load products, combinations, and attribute value names for authoritative validation & pricing
         var productIds = cartItems.Select(i => i.ProductId).Distinct().ToList();
@@ -640,7 +680,7 @@ public class CheckoutController : ControllerBase
             CustomOrderNumber = customOrderNumber,
             StoreId = 1,
             CustomerId = customer.Id,
-            BillingAddressId = shippingAddress.Id,
+            BillingAddressId = billingAddress.Id,
             ShippingAddressId = pickupInStore ? null : shippingAddress.Id,
             PickupAddressId = pickupInStore ? shippingAddress.Id : null,
             PickupInStore = pickupInStore,
@@ -797,6 +837,8 @@ public class CheckoutController : ControllerBase
                 total = order.OrderTotal,
                 notes = order.CheckoutAttributeDescription,
                 address = MapAddressDto(shippingAddress),
+                shippingAddress = MapAddressDto(shippingAddress),
+                billingAddress = MapAddressDto(billingAddress),
                 items = responseItems
             }
         });
@@ -826,6 +868,15 @@ public class CheckoutController : ControllerBase
 
         var itemsByOrder = allOrderItems.GroupBy(oi => oi.OrderId).ToDictionary(g => g.Key, g => g.ToList());
 
+        var addressIds = orders
+            .SelectMany(o => new[] { o.BillingAddressId, o.ShippingAddressId ?? 0, o.PickupAddressId ?? 0 })
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+        var addressesById = addressIds.Count > 0
+            ? (await _addressRepository.GetAllAsync(q => q.Where(a => addressIds.Contains(a.Id)))).ToDictionary(a => a.Id)
+            : new Dictionary<int, Address>();
+
         var result = new List<object>();
         foreach (var o in orders)
         {
@@ -850,6 +901,10 @@ public class CheckoutController : ControllerBase
                 }
             }
 
+            addressesById.TryGetValue(o.BillingAddressId, out var billAddr);
+            var shipId = o.ShippingAddressId ?? o.PickupAddressId ?? o.BillingAddressId;
+            addressesById.TryGetValue(shipId, out var shipAddr);
+
             result.Add(new
             {
                 id = o.Id,
@@ -865,13 +920,42 @@ public class CheckoutController : ControllerBase
                 subtotal = o.OrderSubtotalInclTax,
                 shippingCost = o.OrderShippingInclTax,
                 couponDiscount = o.OrderDiscount,
+                clubDiscount = o.CustomerClubDiscount,
                 total = o.OrderTotal,
+                billingAddress = billAddr != null ? MapAddressDto(billAddr) : null,
+                shippingAddress = shipAddr != null ? MapAddressDto(shipAddr) : null,
                 itemsCount = mappedItems.Count,
                 items = mappedItems
             });
         }
 
         return Ok(new { orders = result });
+    }
+
+    private async Task<Address> InsertCustomerAddressAsync(Customer customer, CreateAddressRequest input)
+    {
+        var addr = new Address
+        {
+            FirstName = input.FirstName.Trim(),
+            LastName = (input.LastName ?? string.Empty).Trim(),
+            Email = (input.Email ?? customer.Email ?? string.Empty).Trim(),
+            PhoneNumber = ToAsciiDigits(input.PhoneNumber).Trim(),
+            City = string.IsNullOrWhiteSpace(input.City) ? "تهران" : input.City.Trim(),
+            County = (input.Province ?? string.Empty).Trim(),
+            Address1 = input.Address1.Trim(),
+            Address2 = (input.Address2 ?? string.Empty).Trim(),
+            ZipPostalCode = ToAsciiDigits(input.ZipPostalCode ?? string.Empty).Trim(),
+            Company = (input.Company ?? string.Empty).Trim(),
+            NationalCode = ToAsciiDigits(input.NationalCode ?? string.Empty).Trim(),
+            CreatedOnUtc = DateTime.UtcNow
+        };
+        await _addressRepository.InsertAsync(addr, publishEvent: false);
+        await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
+        {
+            CustomerId = customer.Id,
+            AddressId = addr.Id
+        }, publishEvent: false);
+        return addr;
     }
 
     #endregion
@@ -1038,6 +1122,16 @@ public class CheckoutController : ControllerBase
         public int? AddressId { get; set; }
         [JsonProperty("newAddress")]
         public CreateAddressRequest? NewAddress { get; set; }
+        [JsonProperty("shippingAddressId")]
+        public int? ShippingAddressId { get; set; }
+        [JsonProperty("newShippingAddress")]
+        public CreateAddressRequest? NewShippingAddress { get; set; }
+        [JsonProperty("billingSameAsShipping")]
+        public bool? BillingSameAsShipping { get; set; }
+        [JsonProperty("billingAddressId")]
+        public int? BillingAddressId { get; set; }
+        [JsonProperty("newBillingAddress")]
+        public CreateAddressRequest? NewBillingAddress { get; set; }
         [JsonProperty("shippingMethodId")]
         public string ShippingMethodId { get; set; } = "post";
         [JsonProperty("paymentMethod")]
