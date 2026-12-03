@@ -19,24 +19,15 @@ const CategorySlider = () => {
     <section className="w-full max-w-[1340px] mx-auto px-4 yekanImp">
       <div className="flex flex-col gap-5">
         {/* Figma Section Header */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
-            <h2 className="font-[600] text-[16px] lg:text-[18px] text-[#292A33]">
-              دنبال چی می‌گردی؟
-            </h2>
-            <span className="hidden sm:inline-block border-r border-[#E6E7EF] h-[14px]" />
-            <span className="font-[400] text-[12px] lg:text-[13px] text-[#6F7285]">
-              خرید انواع ویدیو پروژکتور و لوازم جانبی
-            </span>
-          </div>
-
-          <Link
-            href="/store"
-            className="text-[12px] lg:text-[13px] text-[#F57313] hover:underline font-[500] shrink-0"
-          >
-            همه محصولات ‹
-          </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
+          <h2 className="font-[600] text-[16px] lg:text-[18px] text-[#292A33]">
+            دنبال چی می‌گردی؟
+          </h2>
+          <span className="hidden sm:inline-block border-r border-[#E6E7EF] h-[14px]" />
+          <span className="font-[400] text-[12px] lg:text-[13px] text-[#6F7285]">
+            خرید انواع ویدیو پروژکتور و لوازم جانبی
+          </span>
         </div>
 
         {/* Dynamic Figma Cards Slider */}
@@ -89,16 +80,11 @@ const CategorySlider = () => {
                     href={`/store?category=${encodeURIComponent(cat.name)}`}
                     className="group flex flex-col justify-between items-center h-[190px] lg:h-[225px] rounded-[20px] border border-[#E6E7EF] bg-white hover:bg-[#F57313] hover:border-[#F57313] overflow-hidden transition-all duration-300 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-md"
                   >
-                    {/* Title & Product Count */}
-                    <div className="pt-5 lg:pt-7 px-3 text-center space-y-1 z-10">
+                    {/* Title — Exact Figma 350:2292 */}
+                    <div className="pt-6 lg:pt-8 px-3 text-center z-10">
                       <h3 className="text-[14px] lg:text-[15px] font-[500] text-[#292A33] group-hover:text-white transition-colors truncate max-w-full">
                         {cat.name}
                       </h3>
-                      {cat.productCount > 0 && (
-                        <span className="inline-block text-[10px] px-2 py-0.5 rounded-full bg-[#F1F1FB] text-[#6F7285] group-hover:bg-white/20 group-hover:text-white transition-colors faNum">
-                          {cat.productCount} کالا
-                        </span>
-                      )}
                     </div>
 
                     {/* Product Cutout Image at Bottom */}

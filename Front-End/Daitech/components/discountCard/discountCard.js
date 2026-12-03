@@ -53,16 +53,16 @@ const DiscountCard = ({ offer }) => {
   return (
     <Link
       href={`/store/${offer.id}`}
-      className="group block w-full bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-[18px] p-5 lg:p-6 shadow-[0_4px_14px_rgba(241,241,251,0.9)] hover:shadow-md transition-all yekanImp"
+      className="group block w-full bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-[18px] px-6 py-6 shadow-[0_4px_12px_rgba(241,241,251,0.9)] transition-all yekanImp"
     >
       <div className="flex flex-col gap-5">
-        {/* Top Row: Image + Badge + Countdown/Info/Price */}
-        <div className="flex flex-col sm:flex-row gap-4 items-center sm:items-stretch">
-          {/* Product Image + Orange Discount Badge (Figma) */}
-          <div className="relative w-full sm:w-[190px] h-[180px] sm:h-[195px] bg-[#F9F9FD] rounded-[14px] flex items-center justify-center p-3 shrink-0">
+        {/* Top Row: Image (Right) + Timer, Tags, Title, Price (Left) — Exact Figma 369:2717 */}
+        <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-stretch">
+          {/* Product Image + Orange % Badge */}
+          <div className="relative w-full sm:w-[170px] h-[165px] flex items-center justify-center shrink-0">
             {offer.offPercent > 0 && (
-              <div className="absolute top-2.5 right-2.5 bg-[#F57313] text-white rounded-[10px] w-[46px] h-[46px] flex flex-col items-center justify-center faNumImp shadow-xs">
-                <span className="text-[14px] font-bold leading-none">
+              <div className="absolute top-0 right-0 bg-[#F57313] text-white rounded-[10px] w-[42px] h-[42px] flex flex-col items-center justify-center faNumImp">
+                <span className="text-[13px] font-bold leading-none">
                   {offer.offPercent}%
                 </span>
                 <span className="text-[10px] font-light mt-0.5">تخفیف</span>
@@ -71,25 +71,31 @@ const DiscountCard = ({ offer }) => {
             <img
               src={offer.image || "/images/blog1.png"}
               alt={offer.title}
-              className="max-h-[155px] w-auto object-contain group-hover:scale-105 transition-transform duration-300"
+              className="!max-h-[150px] !max-w-[150px] !w-auto !h-auto object-contain group-hover:scale-105 transition-transform duration-300"
             />
           </div>
 
           {/* Info Column */}
-          <div className="flex flex-col justify-between gap-3 flex-1 w-full min-w-0">
-            {/* Live Countdown Bar */}
-            <div className="w-full h-[34px] bg-[#FFF3EB] rounded-[8px] px-3 flex justify-center items-center gap-2">
-              <Image src={clock} alt="clock" width={16} height={16} />
+          <div className="flex flex-col justify-between gap-2.5 flex-1 w-full min-w-0">
+            {/* Compact Countdown Bar */}
+            <div className="w-full h-[30px] bg-[#FFF3EB] rounded-[8px] px-3 flex justify-center items-center gap-1.5">
+              <Image
+                src={clock}
+                alt="clock"
+                width={15}
+                height={15}
+                className="!w-[15px] !h-[15px] shrink-0"
+              />
               <span
                 dir="ltr"
-                className="text-[15px] lg:text-[16px] font-[700] text-[#F57313] tracking-wider faNum"
+                className="text-[15px] font-[600] text-[#F57313] tracking-wider faNum"
               >
                 {countdown || offer.festivalName || "تخفیف شگفت‌انگیز"}
               </span>
             </div>
 
             {/* Category Pills */}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {(offer.categories || []).map((cat, i) => (
                 <span
                   key={i}
@@ -100,23 +106,23 @@ const DiscountCard = ({ offer }) => {
               ))}
             </div>
 
-            {/* Product Title */}
-            <h3 className="text-[14px] font-[500] text-[#292A33] group-hover:text-[#F57313] transition-colors line-clamp-2 min-h-[42px] leading-6">
+            {/* Title */}
+            <h3 className="text-[13px] font-[500] text-[#292A33] group-hover:text-[#F57313] transition-colors line-clamp-2 min-h-[38px] leading-[20px]">
               {offer.title}
             </h3>
 
             {/* Price Row */}
-            <div className="flex items-center justify-end gap-2.5 flex-wrap pt-1 faNum">
+            <div className="flex items-center justify-end gap-2.5 flex-wrap faNum">
               {hasDiscount && (
                 <span className="text-[13px] text-[#6F7285] line-through">
                   {oldPrice.toLocaleString()}
                 </span>
               )}
               {hasDiscount && (
-                <span className="border-r border-[#E6E7EF] h-[14px]" />
+                <span className="border-r border-[#E6E7EF] h-[12px]" />
               )}
               <div className="flex items-baseline gap-1 text-[#F57313]">
-                <span className="text-[20px] lg:text-[22px] font-[700]">
+                <span className="text-[20px] font-[600]">
                   {price.toLocaleString()}
                 </span>
                 <span className="text-[11px] font-[400]">تومان</span>
@@ -125,11 +131,11 @@ const DiscountCard = ({ offer }) => {
           </div>
         </div>
 
-        {/* Divider */}
+        {/* Thin Divider */}
         <div className="border-t border-[#E6E7EF]" />
 
-        {/* Bottom 4 Key Specifications Row (Figma) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-x-reverse divide-[#E6E7EF]/70 gap-y-3">
+        {/* Bottom 4 Specs Row — Exact Figma 20px icons & sleek spacing */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-x-reverse divide-[#E6E7EF]/70 gap-y-2.5">
           {specs.map((spec, idx) => (
             <div
               key={idx}
@@ -138,8 +144,9 @@ const DiscountCard = ({ offer }) => {
               <Image
                 src={SPEC_ICONS[idx % SPEC_ICONS.length]}
                 alt={spec.name}
-                width={18}
-                height={18}
+                width={20}
+                height={20}
+                className="!w-[20px] !h-[20px] shrink-0"
               />
               <span className="text-[10px] text-[#6F7285] truncate max-w-full">
                 {spec.name}

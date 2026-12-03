@@ -63,9 +63,9 @@ function StoreContent() {
                 {/* Product Area */}
                 <main className="w-full lg:w-3/4 space-y-6">
                     {filters.onlyDiscounted && (
-                        <div className="flex items-center justify-between bg-[#FFF3EB] border border-[#F57313]/30 rounded-[12px] px-4 py-2.5 text-[13px] yekanImp">
-                            <span className="text-[#292A33] font-[500]">
-                                🔥 نمایش <strong className="text-[#F57313]">محصولات دارای تخفیف شگفت‌انگیز</strong>
+                        <div className="flex items-center justify-between bg-[#FFF3EB] border border-[#F57313]/25 rounded-[10px] px-3.5 py-2 text-[12px] yekanImp">
+                            <span className="text-[#292A33]">
+                                نمایش <strong className="text-[#F57313]">تخفیف‌های شگفت‌انگیز</strong>
                             </span>
                             <button
                                 type="button"
@@ -74,9 +74,9 @@ function StoreContent() {
                                     setPage(1);
                                     router.replace("/store");
                                 }}
-                                className="text-xs text-[#F57313] hover:underline cursor-pointer"
+                                className="text-[11px] text-[#F57313] hover:underline cursor-pointer"
                             >
-                                نمایش همه محصولات ✕
+                                حذف فیلتر ✕
                             </button>
                         </div>
                     )}

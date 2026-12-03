@@ -57,7 +57,7 @@ const Brands = () => {
 
   return (
     <section className="yekanImp">
-      <div className="lg:flex hidden flex-col relative mx-[277px] gap-4">
+      <div className="lg:flex hidden flex-col relative max-w-[1340px] mx-auto px-4 gap-4 w-full">
         <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-[600] text-[#292A33]">
             برندهای معتبر فروشگاه

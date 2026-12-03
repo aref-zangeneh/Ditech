@@ -136,13 +136,13 @@ const Navbar = () => {
   return (
     <>
       <div className="relative lg:block hidden">
-        <nav className="max-w-screen-xl flex flex-wrap gap-[15px] items-center justify-between mx-[277px] mt-5 mb-[15px]">
-          <div className="flex items-center justify-between w-full">
-            <div className="flex gap-[30px] items-center relative">
-              <Link href="/">
-                <Image src={logo} alt="logo" width={200} height={44} />
+        <nav className="max-w-[1340px] flex flex-col gap-[12px] mx-auto px-4 mt-5 mb-[15px]">
+          <div className="flex items-center justify-between gap-6 w-full">
+            <div className="flex gap-[24px] items-center relative flex-1 min-w-0">
+              <Link href="/" className="shrink-0">
+                <Image src={logo} alt="logo" width={175} height={38} />
               </Link>
-              <div ref={searchBoxRef} className="relative w-[626px]">
+              <div ref={searchBoxRef} className="relative flex-1 max-w-[560px]">
                 {!focused && (
                   <OutlinedInput
                     value={searchQuery}
@@ -300,7 +300,7 @@ const Navbar = () => {
                 )}
               </div>
             </div>
-            <div className="flex gap-4 items-end justify-end w-full">
+            <div className="flex gap-3 items-center justify-end shrink-0">
               <Link
                 href="/cart"
                 className="relative text-[#292A33] border-[1px] border-solid hover:bg-[#F1F1FB] border-[#E6E7EF] py-[10px] px-[12px] rounded-[10px] cursor-pointer"
@@ -356,8 +356,8 @@ const Navbar = () => {
               )}
             </div>
           </div>
-          <div className="flex justify-between items-center w-full">
-            <div className="flex justify-center items-start gap-[30px]">
+          <div className="flex justify-between items-center gap-4 w-full">
+            <div className="flex items-center gap-[22px] whitespace-nowrap">
               <Link
                 href="/store"
                 className="flex items-center gap-[7px] py-[10px] cursor-pointer"
