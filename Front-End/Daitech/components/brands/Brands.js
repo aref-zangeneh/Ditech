@@ -1,126 +1,210 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
 import { Navigation, Autoplay } from "swiper/modules";
+
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
-import Image from "next/image";
+import leftArrow from "../../public/images/icon/left-arrow-orange.svg";
 import { useBrands } from "@/hooks/useBrands";
 
 function BrandCard({ brand, compact = false }) {
+  const initialImg =
+    brand && typeof brand.image === "string" && brand.image.trim()
+      ? brand.image.trim()
+      : "";
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [initialImg]);
+
+  if (!brand || !brand.name) {
+    return null;
+  }
+
+  const showImage = Boolean(initialImg) && !imgFailed;
+  const tooltip =
+    brand.productCount > 0
+      ? `${brand.name} (${Number(brand.productCount).toLocaleString("fa-IR")} کالا)`
+      : brand.name;
+
   return (
     <Link
       href={`/store?brand=${encodeURIComponent(brand.name)}`}
-      className={`group flex flex-col items-center justify-center bg-white border border-[#E6E7EF] hover:border-[#F57313] hover:shadow-sm rounded-[16px] transition-all px-4 ${
-        compact ? "h-[96px] gap-1" : "h-[146px] gap-2"
+      title={tooltip}
+      aria-label={tooltip}
+      className={`group w-full flex items-center justify-center bg-white border border-[#E6E7EF] hover:border-[#F57313] hover:shadow-[0px_4px_14px_rgba(41,42,51,0.06)] transition-all duration-200 overflow-hidden ${
+        compact
+          ? "h-[88px] rounded-[12px] px-3.5 py-3"
+          : "h-[141px] rounded-[18px] px-5 py-4"
       }`}
     >
-      {brand.image ? (
+      {showImage ? (
         <img
-          src={brand.image}
+          src={initialImg}
           alt={brand.name}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
           className={`${
-            compact ? "max-h-[42px]" : "max-h-[68px]"
-          } w-auto object-contain transition-transform group-hover:scale-105`}
+            compact
+              ? "max-h-[42px] max-w-[126px]"
+              : "max-h-[62px] max-w-[195px]"
+          } w-auto h-auto object-contain transition-transform duration-200 group-hover:scale-105`}
         />
       ) : (
         <span
           className={`${
-            compact ? "text-[16px]" : "text-[20px]"
-          } font-[700] text-[#292A33] group-hover:text-[#F57313] transition-colors`}
+            compact ? "text-[17px]" : "text-[23px]"
+          } font-[700] tracking-tight text-[#292A33] group-hover:text-[#F57313] transition-colors text-center leading-none select-none`}
         >
           {brand.name}
         </span>
       )}
-      <div className="flex items-center gap-1.5 text-[11px] text-[#6F7285] group-hover:text-[#F57313] faNum">
-        <span className="font-[500]">{brand.name}</span>
-        {brand.productCount > 0 && (
-          <span className="bg-[#F1F1FB] group-hover:bg-[#FFF3EB] px-2 py-0.5 rounded-full text-[10px]">
-            {brand.productCount} کالا
-          </span>
-        )}
-      </div>
     </Link>
   );
 }
 
 const Brands = () => {
-  const { data: brands = [], isLoading } = useBrands();
+  const { data, isLoading, isError } = useBrands();
+  const brands = Array.isArray(data) ? data : [];
 
-  if (isLoading || brands.length === 0) {
+  if (!isLoading && (isError || brands.length === 0)) {
     return null;
   }
 
   return (
-    <section className="yekanImp">
-      <div className="lg:flex hidden flex-col relative max-w-[1340px] mx-auto px-4 gap-4 w-full">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-[600] text-[#292A33]">
-            برندهای معتبر فروشگاه
-          </h2>
-          <Link
-            href="/brands"
-            className="text-[13px] text-[#F57313] hover:underline font-[500]"
-          >
-            مشاهده همه برندها ‹
-          </Link>
+    <section
+      className="w-full max-w-[1340px] mx-auto px-4 yekanImp"
+      aria-label="برندهای معتبر"
+    >
+      <div className="flex flex-col gap-5">
+        {/* Unified Section Header */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 lg:gap-4">
+            <div className="flex items-center gap-2.5">
+              <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
+              <h2 className="font-[600] text-[16px] lg:text-[18px] text-[#292A33] whitespace-nowrap">
+                برندهای معتبر
+              </h2>
+            </div>
+
+            <Link
+              href="/brands"
+              className="bg-[#FFF3EB] hover:bg-[#FFE6D5] py-[6px] px-[11px] rounded-[130px] flex items-center gap-[5px] transition-colors shrink-0"
+            >
+              <span className="font-[400] text-[11px] lg:text-[13px] text-[#F57313] whitespace-nowrap">
+                مشاهده همه
+              </span>
+              <Image
+                src={leftArrow}
+                alt="مشاهده همه برندها"
+                width={10}
+                height={10}
+                className="w-[10px] h-[10px]"
+              />
+            </Link>
+          </div>
         </div>
 
-        <div className="relative">
-          <div className="custom-prev-brand absolute top-1/2 left-[-22px] z-30 transform -translate-y-1/2 w-[44px] h-[44px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer">
-            <Image src={arrowLeft} alt="prev" />
-          </div>
-          <div className="custom-next-brand absolute top-1/2 right-[-22px] z-30 transform -translate-y-1/2 w-[44px] h-[44px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer">
-            <Image src={arrowRight} alt="next" />
-          </div>
-          <Swiper
-            modules={[Navigation, Autoplay]}
-            navigation={{
-              prevEl: ".custom-next-brand",
-              nextEl: ".custom-prev-brand",
-            }}
-            spaceBetween={16}
-            slidesPerView={Math.min(5, brands.length)}
-            autoplay={{ delay: 4500, disableOnInteraction: false }}
-            className="brandsSwiper"
-          >
-            {brands.map((brand) => (
-              <SwiperSlide key={brand.id}>
-                <BrandCard brand={brand} />
-              </SwiperSlide>
-            ))}
-          </Swiper>
-        </div>
-      </div>
+        {/* Loading Skeleton */}
+        {isLoading ? (
+          <>
+            <div className="hidden lg:grid grid-cols-5 gap-4">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div
+                  key={i}
+                  className="h-[141px] rounded-[18px] bg-[#F1F1FB] animate-pulse"
+                />
+              ))}
+            </div>
+            <div className="flex lg:hidden gap-2.5 overflow-hidden">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="w-[160px] h-[88px] rounded-[12px] bg-[#F1F1FB] animate-pulse shrink-0"
+                />
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Desktop (lg+) — Matches Figma 356:4324 (side arrows + 5 wide 141px cards) */}
+            <div className="hidden lg:flex items-center gap-4">
+              <button
+                type="button"
+                aria-label="برند قبلی"
+                className="custom-next-brand w-[44px] h-[44px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors shrink-0"
+              >
+                <Image src={arrowRight} alt="قبلی" />
+              </button>
 
-      <div className="flex lg:hidden flex-col px-4 gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-[600] text-[#292A33]">برندهای معتبر</h2>
-          <Link href="/brands" className="text-[12px] text-[#F57313]">
-            همه برندها ‹
-          </Link>
-        </div>
-        <Swiper
-          modules={[Navigation, Autoplay]}
-          spaceBetween={12}
-          slidesPerView={2.3}
-          breakpoints={{
-            540: { slidesPerView: 3.2, spaceBetween: 12 },
-            768: { slidesPerView: 4.5, spaceBetween: 14 },
-          }}
-          autoplay={{ delay: 4500 }}
-          className="brandsSwiper w-full"
-        >
-          {brands.map((brand) => (
-            <SwiperSlide key={brand.id}>
-              <BrandCard brand={brand} compact />
-            </SwiperSlide>
-          ))}
-        </Swiper>
+              <div className="flex-1 min-w-0">
+                <Swiper
+                  modules={[Navigation, Autoplay]}
+                  navigation={{
+                    prevEl: ".custom-next-brand",
+                    nextEl: ".custom-prev-brand",
+                  }}
+                  spaceBetween={16}
+                  slidesPerView={4}
+                  breakpoints={{
+                    1024: { slidesPerView: 4, spaceBetween: 16 },
+                    1280: { slidesPerView: 5, spaceBetween: 20 },
+                  }}
+                  autoplay={{
+                    delay: 4500,
+                    disableOnInteraction: false,
+                    pauseOnMouseEnter: true,
+                  }}
+                  className="brandsSwiper w-full"
+                >
+                  {brands.map((brand) => (
+                    <SwiperSlide key={brand.id} className="!flex">
+                      <BrandCard brand={brand} />
+                    </SwiperSlide>
+                  ))}
+                </Swiper>
+              </div>
+
+              <button
+                type="button"
+                aria-label="برند بعدی"
+                className="custom-prev-brand w-[44px] h-[44px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors shrink-0"
+              >
+                <Image src={arrowLeft} alt="بعدی" />
+              </button>
+            </div>
+
+            {/* Mobile & Tablet (< lg) — Matches Figma 972:8641 (160x88 horizontal cards) */}
+            <div className="block lg:hidden">
+              <Swiper
+                modules={[Autoplay]}
+                spaceBetween={10}
+                slidesPerView="auto"
+                autoplay={{
+                  delay: 4500,
+                  disableOnInteraction: false,
+                }}
+                className="brandsSwiper w-full"
+              >
+                {brands.map((brand) => (
+                  <SwiperSlide
+                    key={brand.id}
+                    className="!w-[160px] sm:!w-[172px] !flex"
+                  >
+                    <BrandCard brand={brand} compact />
+                  </SwiperSlide>
+                ))}
+              </Swiper>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
