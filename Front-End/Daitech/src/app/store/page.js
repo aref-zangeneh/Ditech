@@ -15,6 +15,12 @@ function StoreContent() {
     const categoryParam = searchParams.get("category");
     const brandParam = searchParams.get("brand");
     const discountedParam = searchParams.get("discounted") === "true";
+    const minPriceParam = Number(searchParams.get("min_price"));
+    const maxPriceParam = Number(searchParams.get("max_price"));
+    const hasPriceParam =
+        searchParams.has("min_price") || searchParams.has("max_price");
+    const initialMin = Number.isFinite(minPriceParam) && minPriceParam > 0 ? minPriceParam : 0;
+    const initialMax = Number.isFinite(maxPriceParam) && maxPriceParam > 0 ? maxPriceParam : 200000000;
     const qParam = searchParams.get("q") || searchParams.get("search") || "";
 
     const [page, setPage] = useState(1);
@@ -24,7 +30,7 @@ function StoreContent() {
         search: qParam,
         category: categoryParam ? [categoryParam] : [],
         brand: brandParam ? [brandParam] : [],
-        price: { min: 0, max: 200000000 },
+        price: { min: initialMin, max: initialMax },
         inStock: false,
         hasWarranty: false,
         onlyDiscounted: discountedParam,
@@ -36,10 +42,13 @@ function StoreContent() {
             search: qParam,
             category: categoryParam ? [categoryParam] : [],
             brand: brandParam ? [brandParam] : [],
+            price: hasPriceParam
+                ? { min: initialMin, max: initialMax }
+                : { min: 0, max: 200000000 },
             onlyDiscounted: discountedParam,
         }));
         setPage(1);
-    }, [categoryParam, brandParam, qParam, discountedParam]);
+    }, [categoryParam, brandParam, qParam, discountedParam, hasPriceParam, initialMin, initialMax]);
 
     const { data, isLoading, isError } = useProducts({ page, sort, filters });
 

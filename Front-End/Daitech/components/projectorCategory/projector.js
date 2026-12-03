@@ -1,180 +1,215 @@
 "use client";
-import Image from "next/image";
+
 import React, { useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
 import projectorPrice from "@/../../public/images/icon/projector-price.svg";
 import projectorResolution from "@/../../public/images/icon/projector-resolution.svg";
 import projectorCategory from "@/../../public/images/icon/projector-category.svg";
 import projectorApplication from "@/../../public/images/icon/projector-application.svg";
 import hoverArrow from "@/../../public/images/icon/hover-arrow.svg";
 
+const TABS = [
+  {
+    key: "application",
+    icon: projectorApplication,
+    label: "پروژکتور براساس کاربرد",
+    subItems: [
+      {
+        title: "پروژکتورهای مناسب سالن و فضاهای بزرگ",
+        href: "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%B3%D8%A7%D9%84%D9%86%DB%8C",
+      },
+      {
+        title: "پروژکتورهای مناسب آموزش",
+        href: "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%A2%D9%85%D9%88%D8%B2%D8%B4%DB%8C",
+      },
+      {
+        title: "پروژکتورهای سینمای خانگی",
+        href: "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%AE%D8%A7%D9%86%DA%AF%DB%8C",
+      },
+      {
+        title: "پروژکتورهای اداری",
+        href: "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%A7%D8%AF%D8%A7%D8%B1%DB%8C",
+      },
+      {
+        title: "پروژکتورهای گیمینگ و قابل حمل",
+        href: "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%DA%AF%DB%8C%D9%85%DB%8C%D9%86%DA%AF",
+      },
+    ],
+  },
+  {
+    key: "type",
+    icon: projectorCategory,
+    label: "پروژکتور براساس نوع",
+    subItems: [
+      {
+        title: "پروژکتور لیزری 3LCD",
+        href: "/store?q=3LCD",
+      },
+      {
+        title: "پروژکتور جیبی و پرتابل",
+        href: "/store?q=%D8%AC%DB%8C%D8%A8%DB%8C",
+      },
+      {
+        title: "پروژکتور سینمایی حرفه‌ای",
+        href: "/store?q=%D8%B3%DB%8C%D9%86%D9%85%D8%A7%DB%8C%DB%8C",
+      },
+      {
+        title: "پروژکتور سالنی پرنور",
+        href: "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%B3%D8%A7%D9%84%D9%86%DB%8C",
+      },
+      {
+        title: "پرده نمایش و لوازم جانبی",
+        href: "/store?category=%D9%BE%D8%B1%D8%AF%D9%87%20%D9%86%D9%85%D8%A7%DB%8C%D8%B4",
+      },
+    ],
+  },
+  {
+    key: "price",
+    icon: projectorPrice,
+    label: "پروژکتور براساس قیمت",
+    subItems: [
+      {
+        title: "اقتصادی (تا ۴۰ میلیون تومان)",
+        href: "/store?min_price=0&max_price=40000000",
+      },
+      {
+        title: "میان‌رده (۴۰ تا ۷۰ میلیون تومان)",
+        href: "/store?min_price=40000000&max_price=70000000",
+      },
+      {
+        title: "حرفه‌ای (۷۰ تا ۱۱۰ میلیون تومان)",
+        href: "/store?min_price=70000000&max_price=110000000",
+      },
+      {
+        title: "بالارده و 4K (بالای ۱۱۰ میلیون)",
+        href: "/store?min_price=110000000&max_price=200000000",
+      },
+      {
+        title: "پروژکتورهای دارای تخفیف شگفت‌انگیز",
+        href: "/store?discounted=true",
+      },
+    ],
+  },
+  {
+    key: "resolution",
+    icon: projectorResolution,
+    label: "پروژکتور براساس رزلوشن",
+    subItems: [
+      {
+        title: "پروژکتور 4K UHD (3840×2160)",
+        href: "/store?q=4K",
+      },
+      {
+        title: "پروژکتور Full HD (1080p)",
+        href: "/store?q=HD",
+      },
+      {
+        title: "پروژکتورهای برند اپسون",
+        href: "/store?brand=%D8%A7%D9%BE%D8%B3%D9%88%D9%86",
+      },
+      {
+        title: "پروژکتورهای برند اپتما",
+        href: "/store?brand=%D8%A7%D9%BE%D8%AA%D9%85%D8%A7",
+      },
+      {
+        title: "پروژکتورهای برند سونی و بنکیو",
+        href: "/store?brand=%D8%B3%D9%88%D9%86%DB%8C",
+      },
+    ],
+  },
+];
+
 const Projector = () => {
-  const [hoveredIndex, setHoveredIndex] = useState(0);
-
-  const items = [
-    {
-      icon: projectorApplication,
-      label: "پروژکتور براساس کاربرد",
-    },
-    {
-      icon: projectorCategory,
-      label: "پروژکتور براساس نوع",
-    },
-    {
-      icon: projectorPrice,
-      label: "پروژکتور براساس قیمت",
-    },
-    {
-      icon: projectorResolution,
-      label: "پروژکتور براساس رزلوشن",
-    },
-  ];
-
-  const subItems = [
-    "پروژکتورهای مناسب سالن و فضاهای بزرگ",
-    "پروژکتورهای مناسب آموزش",
-    "پروژکتورهای سینمای خانگی",
-    "پروژکتورهای اداری",
-    "پروژکتورهای قابل حمل",
-  ];
+  const [activeIndex, setActiveIndex] = useState(0);
+  const currentTab = TABS[activeIndex] || TABS[0];
 
   return (
-    <>
-      <div className="hidden lg:flex flex-col gap-[30px] mx-[277px]">
-        {/* Title */}
-        <div className="flex gap-2 justify-start items-center">
-          <div className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313]"></div>
-          <span className="font-[600] text-[18px] text-[#292A33]">
+    <section className="w-full max-w-[1340px] mx-auto px-4 yekanImp">
+      <div className="flex flex-col gap-6 lg:gap-[30px]">
+        {/* Figma Header */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
+          <h2 className="font-[600] text-[16px] lg:text-[18px] text-[#292A33]">
             با توجه به نیازت انتخاب کن!
-          </span>
-          <span className="border-solid border-r-[2px] w-[12px] h-[12px] border-[#E6E7EF]"></span>
-          <span className="font-[400] text-[13px] text-[#6F7285]">
+          </h2>
+          <span className="hidden sm:inline-block border-r border-[#E6E7EF] h-[14px]" />
+          <span className="font-[400] text-[12px] lg:text-[13px] text-[#6F7285]">
             پروژکتور مناسب‌تو اینجا پیدا کن!
           </span>
         </div>
 
-        <div className="flex flex-col justify-between items-start gap-[40px]">
-          {/* Top Boxes */}
-          <div className="flex justify-between items-start gap-4 w-full">
-            {items.map((item, index) => (
-              <div
-                key={index}
-                onMouseEnter={() => setHoveredIndex(index)}
-                onMouseLeave={() => setHoveredIndex(null)}
-                className={`relative px-[65px] py-[35px] rounded-[18px] flex flex-col gap-4 justify-center items-center  w-full transition-all duration-200
-              ${
-                hoveredIndex === index
-                  ? "bg-[#F57313] border-[#F57313] border-[1px] border-solid"
-                  : "bg-white border-[#E6E7EF] border-[1px] border-solid"
-              }`}
-              >
-                <Image src={item.icon} alt="icon" />
-                <p
-                  className={`text-base font-[400] ${
-                    hoveredIndex === index ? "text-white" : "text-[#292A33]"
+        <div className="flex flex-col gap-6 lg:gap-[34px]">
+          {/* 4 Top Selector Cards — Exact Figma 361:171 */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 w-full">
+            {TABS.map((item, index) => {
+              const isActive = activeIndex === index;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setActiveIndex(index)}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  className={`group relative h-[126px] lg:h-[167px] px-4 rounded-[18px] flex flex-col gap-3 lg:gap-4 justify-center items-center border cursor-pointer transition-all duration-200 ${
+                    isActive
+                      ? "bg-[#F57313] border-[#F57313] text-white shadow-sm"
+                      : "bg-white border-[#E6E7EF] text-[#292A33] hover:bg-[#FFF3EB] hover:border-[#FFF3EB] hover:text-[#F57313]"
                   }`}
                 >
-                  {item.label}
-                </p>
-
-                {/* فلش پایین باکس */}
-                {hoveredIndex === index && (
-                  <div className="absolute -bottom-[15px]">
-                    <Image src={hoverArrow} alt="arrow" />
+                  <div
+                    className={`w-[44px] h-[44px] lg:w-[58px] lg:h-[58px] rounded-full flex items-center justify-center transition-colors ${
+                      isActive
+                        ? "bg-white/15"
+                        : "bg-[#FFF3EB] group-hover:bg-white/70"
+                    }`}
+                  >
+                    <Image
+                      src={item.icon}
+                      alt={item.label}
+                      width={30}
+                      height={30}
+                      className={`!w-[24px] !h-[24px] lg:!w-[30px] lg:!h-[30px] transition-all ${
+                        isActive ? "brightness-0 invert" : ""
+                      }`}
+                    />
                   </div>
-                )}
-              </div>
-            ))}
+
+                  <span className="text-[12px] lg:text-[15px] font-[500] text-center leading-6">
+                    {item.label}
+                  </span>
+
+                  {/* Active bottom pointer arrow (Figma Vector 4) */}
+                  {isActive && (
+                    <div className="hidden lg:block absolute -bottom-[14px] left-1/2 -translate-x-1/2 pointer-events-none">
+                      <Image
+                        src={hoverArrow}
+                        alt=""
+                        width={60}
+                        height={15}
+                        className="!w-auto !h-[15px]"
+                      />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Sub Boxes (پایینی‌ها) */}
-          <div
-            className={`flex justify-between items-start gap-4 w-full transition-opacity duration-300 ${
-              hoveredIndex !== null
-                ? "opacity-100 visible"
-                : "opacity-0 invisible"
-            }`}
-          >
-            {subItems.map((text, i) => (
-              <div
-                key={i}
-                className="py-[50px] rounded-[16px] bg-[#F1F1FB] w-full"
+          {/* 5 Sub-Option Filter Links — Exact Figma 361:171 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 lg:gap-4 w-full">
+            {currentTab.subItems.map((sub, i) => (
+              <Link
+                key={`${currentTab.key}-${i}`}
+                href={sub.href}
+                className="flex items-center justify-center min-h-[64px] lg:min-h-[118px] px-4 py-4 rounded-[16px] bg-[#F1F1FB] border border-transparent hover:bg-white hover:border-[#E6E7EF] hover:shadow-[0_4px_14px_rgba(241,241,251,1)] text-[#292A33] hover:text-[#F57313] text-[13px] font-[400] hover:font-[500] text-center leading-6 transition-all duration-200 faNum"
               >
-                <p className="text-[13px] font-[400] text-[#292A33] text-center text-nowrap">
-                  {text}
-                </p>
-              </div>
+                {sub.title}
+              </Link>
             ))}
           </div>
         </div>
       </div>
-      <div className="lg:hidden flex flex-col gap-[30px] px-4">
-        {/* Title */}
-        <div className="flex gap-2 justify-start items-center">
-          <div className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313]"></div>
-          <span className="font-[600] text-[16px] text-[#292A33]">
-            با توجه به نیازت انتخاب کن!
-          </span>
-          <span className="border-solid border-r-[2px] w-[12px] h-[12px] border-[#E6E7EF]"></span>
-          <span className="font-[400] text-[11px] text-[#6F7285]">
-            پروژکتور مناسب‌تو اینجا پیدا کن!
-          </span>
-        </div>
-
-        <div className="flex flex-col justify-between items-start gap-[40px]">
-          {/* Top Boxes */}
-          <div className="flex justify-between items-start gap-4 w-full">
-            {items.map((item, index) => (
-              <div
-                key={index}
-                onMouseEnter={() => setHoveredIndex(index)}
-                onMouseLeave={() => setHoveredIndex(null)}
-                className={`relative px-[14px] py-[10px] rounded-[18px] flex flex-col gap-4 justify-center items-center  w-full transition-all duration-200
-              ${
-                hoveredIndex === index
-                  ? "bg-[#F57313] border-[#F57313] border-[1px] border-solid"
-                  : "bg-white border-[#E6E7EF] border-[1px] border-solid"
-              }`}
-              >
-                <Image src={item.icon} alt="icon" width={31} height={31} />
-                <p
-                  className={`text-[11px] font-[400] text-center ${
-                    hoveredIndex === index ? "text-white" : "text-[#292A33]"
-                  }`}
-                >
-                  {item.label}
-                </p>
-
-                {/* فلش پایین باکس */}
-                {hoveredIndex === index && (
-                  <div className="absolute -bottom-[15px]">
-                    <Image src={hoverArrow} alt="arrow" />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div
-            className={`flex flex-col gap-2 justify-between items-start gap-4 w-full transition-opacity duration-300 ${
-              hoveredIndex !== null
-                ? "opacity-100 visible"
-                : "opacity-0 invisible"
-            }`}
-          >
-            {subItems.map((text, i) => (
-              <div
-                key={i}
-                className="py-[10px] px-[14px] rounded-[16px] bg-[#F1F1FB] w-full"
-              >
-                <p className="text-[13px] font-[400] text-[#292A33] text-center text-nowrap">
-                  {text}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </>
+    </section>
   );
 };
 
