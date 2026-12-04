@@ -132,3 +132,10 @@
 ### ۲۲. اتصال بخش متن سئو و «بیشتر بخوانید» زیر «بهمون اعتماد کردن!» به بک‌اند و پنل ادمین
 - افزودن اندپوینت عمومی `GET /api/topics/{systemName}` در [BlogsController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/BlogsController.cs) و به‌روزرسانی رکورد استاندارد `HomepageText` در جدول `Topic` دیتابیس PostgreSQL با متن فارسی تخصصی «خرید ویدئو پروژکتور» (قابل ویرایش مستقیم از **پنل ادمین ← مدیریت محتوا ← صفحات (Topics) ← HomepageText**).
 - ایجاد هوک [useTopic.js](Front-End/Daitech/src/hooks/useTopic.js) و کامپوننت واکنش‌گرا و تعاملی [HomepageSeoText.js](Front-End/Daitech/components/common/HomepageSeoText.js) با کانتینر یکپارچه `max-w-[1340px] mx-auto px-4`، محو تدریجی پایین در حالت بسته، و دکمه فعال «بیشتر بخوانید / مشاهده کمتر» با چرخش نرم آیکون فلش، و جایگزینی بلوک استاتیک در [page.js](Front-End/Daitech/src/app/page.js).
+
+
+### ۲۳. داینامیک‌سازی کامل فوتر سایت و صفحات متنی متصل به بک‌اند و پنل ادمین
+- افزودن اندپوینت جامع `GET /api/footer` در [BlogsController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/BlogsController.cs) متصل به جداول استاندارد `Store`، `Setting` و `Topic` (`IncludeInFooterColumn1` و `IncludeInFooterColumn2`).
+- به‌روزرسانی اطلاعات فروشگاه در جدول `Store`، لینک شبکه‌های اجتماعی و توضیحات/کپی‌رایت فوتر در جدول `Setting`، و صفحات متنی فارسی (`AboutUs`, `ContactUs`, `ConditionsOfUse`, `Faq`, `CorporateSales`, `DeviceSetup`, `ShippingInfo`, `PrivacyInfo`) در جدول `Topic`.
+- بازطراحی کامل [Footer.js](Front-End/Daitech/layout/Footer.js) با هوک [useFooter.js](Front-End/Daitech/src/hooks/useFooter.js): حذف کامل متن‌های استاتیک و نامرتبط (پلی‌استیشن!)، اصلاح باگ `felx` و `layout="fill"`، فعال‌سازی تمام لینک‌های ستون اول/دوم، شماره تماس `tel:`، شبکه‌های اجتماعی و ریسپانسیو کامل در دسکتاپ، تبلت و موبایل.
+- ساخت مسیر داینامیک [page/[systemName]/page.js](Front-End/Daitech/src/app/page/%5BsystemName%5D/page.js) با کامپوننت [TopicPageView.js](Front-End/Daitech/components/common/TopicPageView.js) و اتصال مستقیم [aboutUs/page.js](Front-End/Daitech/src/app/aboutUs/page.js) و [rules/page.js](Front-End/Daitech/src/app/rules/page.js) به `GET /api/topics/{systemName}`.

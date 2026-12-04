@@ -1,3 +1,5 @@
+using Domain.Entities.Configuration;
+using Domain.Entities.Stores;
 using Domain.Entities.Topics;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -17,10 +19,17 @@ public class BlogsController : ControllerBase
     private static readonly Regex LeadingImgBlockRegex = new(@"^\s*<p>\s*<img[^>]*>\s*</p>\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private readonly IRepository<Topic> _topicRepository;
+    private readonly IRepository<Store> _storeRepository;
+    private readonly IRepository<Setting> _settingRepository;
 
-    public BlogsController(IRepository<Topic> topicRepository)
+    public BlogsController(
+        IRepository<Topic> topicRepository,
+        IRepository<Store> storeRepository,
+        IRepository<Setting> settingRepository)
     {
         _topicRepository = topicRepository;
+        _storeRepository = storeRepository;
+        _settingRepository = settingRepository;
     }
 
     [HttpGet]
@@ -223,6 +232,89 @@ public class BlogsController : ControllerBase
         });
     }
 
+    [HttpGet("/api/footer")]
+    public async Task<IActionResult> GetFooter()
+    {
+        var store = (await _storeRepository.GetAllAsync(q => q)).OrderBy(s => s.DisplayOrder).ThenBy(s => s.Id).FirstOrDefault();
+        var allSettings = (await _settingRepository.GetAllAsync(q => q)).ToList();
+        var settingsMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in allSettings)
+        {
+            if (!string.IsNullOrWhiteSpace(s.Name) && !settingsMap.ContainsKey(s.Name))
+                settingsMap[s.Name] = s.Value ?? string.Empty;
+        }
+
+        string GetSetting(string key, string fallback = "") =>
+            settingsMap.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val.Trim() : fallback;
+
+        var rawPhone = !string.IsNullOrWhiteSpace(store?.CompanyPhoneNumber)
+            ? store.CompanyPhoneNumber.Trim()
+            : "021-91314014";
+        var telHref = "tel:" + Regex.Replace(rawPhone, @"[^0-9+]", "");
+        var phoneDisplay = ToPersianDigitsString(rawPhone);
+
+        var footerTopics = (await _topicRepository.GetAllAsync(
+            q => q.Where(t => t.Published && !t.IsPasswordProtected && (t.IncludeInFooterColumn1 || t.IncludeInFooterColumn2))))
+            .OrderBy(t => t.DisplayOrder)
+            .ThenBy(t => t.Id)
+            .ToList();
+
+        string MapTopicHref(string systemName) => systemName?.ToLowerInvariant() switch
+        {
+            "aboutus" => "/aboutUs",
+            "conditionsofuse" => "/rules",
+            _ => $"/page/{Uri.EscapeDataString(systemName ?? string.Empty)}"
+        };
+
+        var col1Links = footerTopics
+            .Where(t => t.IncludeInFooterColumn1 && !string.IsNullOrWhiteSpace(t.Title))
+            .Select(t => new { title = t.Title.Trim(), href = MapTopicHref(t.SystemName) })
+            .ToList();
+        col1Links.Add(new { title = "بلاگ دای‌تک", href = "/blog" });
+
+        var col2Links = new List<object>
+        {
+            new { title = "رهگیری سفارش", href = "/profile?tab=orders" }
+        };
+        col2Links.AddRange(
+            footerTopics
+                .Where(t => t.IncludeInFooterColumn2 && !string.IsNullOrWhiteSpace(t.Title))
+                .Select(t => (object)new { title = t.Title.Trim(), href = MapTopicHref(t.SystemName) })
+        );
+
+        return Ok(new
+        {
+            store = new
+            {
+                name = string.IsNullOrWhiteSpace(store?.Name) ? "دای‌تک" : store.Name.Trim(),
+                companyName = string.IsNullOrWhiteSpace(store?.CompanyName) ? "فروشگاه تخصصی ویدئو پروژکتور دای‌تک" : store.CompanyName.Trim(),
+                phone = rawPhone,
+                phoneDisplay,
+                telHref,
+                address = store?.CompanyAddress?.Trim() ?? string.Empty,
+                aboutDescription = GetSetting("footer.aboutdescription", "فروشگاه تخصصی دای‌تک ارائه‌دهنده جدیدترین ویدئو پروژکتورهای خانگی، اداری، آموزشی و سالنی با تضمین اصالت و گارانتی معتبر."),
+                copyright = GetSetting("footer.copyright", "تمامی حقوق مادی و معنوی متعلق به مجموعه‌ی دای‌تک می‌باشد — ۱۴۰۳ تا ۱۴۰۵")
+            },
+            features = new[]
+            {
+                new { key = "faq", title = "درمورد ثبت سفارش سوالی داری؟", subtitle = "اینجا جوابتو پیدا کن!", href = "/page/Faq" },
+                new { key = "support", title = "پشتیبانی ۷ روزه ۲۴ ساعته", subtitle = phoneDisplay, href = telHref },
+                new { key = "shipping", title = "ارسال و تحویل سریع", subtitle = "زیاد منتظر نمی‌مونی!", href = "/page/ShippingInfo" },
+                new { key = "authenticity", title = "تضمین اصالت محصولات", subtitle = "با خیال راحت خرید کن!", href = "/aboutUs" }
+            },
+            column1 = new { title = "دای‌تک", links = col1Links },
+            column2 = new { title = "دسترسی سریع", links = col2Links },
+            socials = new
+            {
+                instagram = GetSetting("storeinformationsettings.instagramlink"),
+                telegram = GetSetting("storeinformationsettings.telegramlink"),
+                whatsapp = GetSetting("storeinformationsettings.whatsapplink"),
+                twitter = GetSetting("storeinformationsettings.twitterlink"),
+                youtube = GetSetting("storeinformationsettings.youtubelink")
+            }
+        });
+    }
+
     private static BlogPostSummaryDto MapToSummary(Topic topic, int index)
     {
         var body = topic.Body ?? string.Empty;
@@ -290,9 +382,11 @@ public class BlogsController : ControllerBase
             .ToLowerInvariant();
     }
 
-    private static string ToPersianDigits(int number)
+    private static string ToPersianDigits(int number) => ToPersianDigitsString(number.ToString());
+
+    private static string ToPersianDigitsString(string str)
     {
-        var str = number.ToString();
+        if (string.IsNullOrEmpty(str)) return string.Empty;
         return str
             .Replace('0', '۰').Replace('1', '۱').Replace('2', '۲')
             .Replace('3', '۳').Replace('4', '۴').Replace('5', '۵')
