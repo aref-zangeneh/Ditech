@@ -2,7 +2,6 @@ import Image from "next/image";
 import CategorySlider from "../../components/categorySlider/categorySlider";
 import DiscountSlider from "../../components/discountSlider/discountSlider";
 import MainBanner from "../../components/mainBanner/MainBanner";
-import arrow from "../../public/images/icon/arrow-down-orange.svg";
 import headphone from "../../public/images/icon/headphone.svg";
 import Collaboration from "../../components/collaboration/collaboration";
 import Brands from "../../components/brands/Brands";
@@ -11,6 +10,7 @@ import Blogs from "../../components/blogs/blogs";
 import TwoCategory from "../../components/twoCategory/twoCategory";
 import CategoryPic from "../../components/categoryPic/categoryPic";
 import ProductSlider from "../../components/productSlider/productSlider";
+import HomepageSeoText from "../../components/common/HomepageSeoText";
 
 export default function Home() {
   return (
@@ -92,57 +92,8 @@ export default function Home() {
 
       <Collaboration />
 
-      {/* read more */}
-      <>
-        <div className="mx-[310px] mb-[100px] hidden lg:flex flex-col gap-[10px] leading-[30px]">
-          <span className="font-[400] text-[13px] text-[#6F7285]">
-            خرید ویدئو پروژکتور
-            <br /> اگر به دنبال خرید پروژکتور برای کلاس درس، اتاق کنفرانس یا
-            سینمای خانگی خود هستید، باید نکات مختلفی را در نظر بگیرید تا بسته به
-            بودجه خود بهترین انتخاب ممکن را داشته باشید. از جمله این ویژگی‌ها
-            می‌توان به کنتراست، رزولوشن، شدت روشنایی وامکانات مختلف دستگاه
-            پرداخت که هر کدام از آن‌ها در قیمت ویدئو پروژکتور موثر هستند.
-            <br />
-            علاوه بر مشخصات خود دستگاه، باید به دنبال فروشگاه ویدئو پروژکتوری
-            باشید که محصولات خود را با قیمت مناسب و گارانتی در اختیار شما قرار
-            می‌دهد. برای خرید می‌توانید به صورت حضوری به یک فروشگاه مراجعه کرده
-            و یا از وب سایت‌های معتبر خرید خود را انجام دهید. البته لازم به ذکر
-            است که خرید اینترنتی ویدئو پروژکتور باعث صرفه جویی در وقت شما شده و
-            به شما اجازه می‌دهد پیش از خرید، تمام امکانات و مشخصات دستگاه را در
-            سایت بررسی کرده و گزینه‌ای مناسب انتخاب کنید.
-          </span>
-          <div className="flex gap-[7px] justify-start items-center cursor-pointer">
-            <span className="text-[13px] font-[400] text-[#F57313]">
-              بیشتر بخوانید
-            </span>
-            <Image src={arrow} alt="arrow" />
-          </div>
-        </div>
-        <div className="py-[60px] px-4 lg:hidden flex flex-col gap-[10px] leading-[30px] w-[378px]">
-          <span className="font-[400] text-[13px] text-[#6F7285]">
-            خرید ویدئو پروژکتور
-            <br /> اگر به دنبال خرید پروژکتور برای کلاس درس، اتاق کنفرانس یا
-            سینمای خانگی خود هستید، باید نکات مختلفی را در نظر بگیرید تا بسته به
-            بودجه خود بهترین انتخاب ممکن را داشته باشید. از جمله این ویژگی‌ها
-            می‌توان به کنتراست، رزولوشن، شدت روشنایی وامکانات مختلف دستگاه
-            پرداخت که هر کدام از آن‌ها در قیمت ویدئو پروژکتور موثر هستند.
-            <br />
-            علاوه بر مشخصات خود دستگاه، باید به دنبال فروشگاه ویدئو پروژکتوری
-            باشید که محصولات خود را با قیمت مناسب و گارانتی در اختیار شما قرار
-            می‌دهد. برای خرید می‌توانید به صورت حضوری به یک فروشگاه مراجعه کرده
-            و یا از وب سایت‌های معتبر خرید خود را انجام دهید. البته لازم به ذکر
-            است که خرید اینترنتی ویدئو پروژکتور باعث صرفه جویی در وقت شما شده و
-            به شما اجازه می‌دهد پیش از خرید، تمام امکانات و مشخصات دستگاه را در
-            سایت بررسی کرده و گزینه‌ای مناسب انتخاب کنید.
-          </span>
-          <div className="flex gap-[7px] justify-start items-center cursor-pointer">
-            <span className="text-[13px] font-[400] text-[#F57313]">
-              بیشتر بخوانید
-            </span>
-            <Image src={arrow} alt="arrow" />
-          </div>
-        </div>
-      </>
+      {/* read more — Connected to Topic: HomepageText */}
+      <HomepageSeoText />
     </div>
   );
 }

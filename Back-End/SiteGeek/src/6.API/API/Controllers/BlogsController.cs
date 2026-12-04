@@ -198,6 +198,31 @@ public class BlogsController : ControllerBase
         return Ok(items);
     }
 
+    [HttpGet("/api/topics/{systemName}")]
+    public async Task<IActionResult> GetTopicBySystemName(string systemName)
+    {
+        if (string.IsNullOrWhiteSpace(systemName))
+            return BadRequest(new { message = "نام سیستمی صفحه نامعتبر است" });
+
+        var decoded = Uri.UnescapeDataString(systemName).Trim();
+        var topic = (await _topicRepository.GetAllAsync(
+            query => query.Where(t => t.Published && !t.IsPasswordProtected)))
+            .FirstOrDefault(t => string.Equals(t.SystemName, decoded, StringComparison.OrdinalIgnoreCase));
+
+        if (topic == null)
+            return NotFound(new { message = "صفحه مورد نظر یافت نشد" });
+
+        return Ok(new
+        {
+            id = topic.Id,
+            systemName = topic.SystemName,
+            title = topic.Title?.Trim() ?? string.Empty,
+            body = topic.Body ?? string.Empty,
+            metaTitle = topic.MetaTitle?.Trim() ?? string.Empty,
+            metaDescription = topic.MetaDescription?.Trim() ?? string.Empty
+        });
+    }
+
     private static BlogPostSummaryDto MapToSummary(Topic topic, int index)
     {
         var body = topic.Body ?? string.Empty;

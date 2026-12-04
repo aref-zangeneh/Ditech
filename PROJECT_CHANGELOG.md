@@ -127,3 +127,8 @@
 ### ۲۱. بخش «بهمون اعتماد کردن!» مطابق فیگما و متصل به بک‌اند و پنل ادمین
 - افزودن اندپوینت `GET /api/partners` در [BlogsController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/BlogsController.cs) متصل به جدول `Topic` (با پیشوند `Partner-` در `SystemName`) و سید کردن ۶ سازمان همکار (دانشگاه صنعتی شریف، ایران خودرو دیزل، دانشگاه شهید بهشتی، سازمان آموزش و پرورش استثنایی، بانک ملت، بانک ملی ایران) در PostgreSQL.
 - ایجاد هوک [usePartners.js](Front-End/Daitech/src/hooks/usePartners.js) و بازطراحی [collaboration.js](Front-End/Daitech/components/collaboration/collaboration.js) مطابق فیگما (`350:3009`) با کانتینر `max-w-[1340px]` (رفع بیرون‌زدگی کارت ششم در دسکتاپ `1440px`) و گرید واکنش‌گرا ۶ ستونه در دسکتاپ، ۳ ستونه در تبلت و ۲ ستونه در موبایل، همراه با اسکلتون بارگذاری و fallback ایمن تصویر.
+
+
+### ۲۲. اتصال بخش متن سئو و «بیشتر بخوانید» زیر «بهمون اعتماد کردن!» به بک‌اند و پنل ادمین
+- افزودن اندپوینت عمومی `GET /api/topics/{systemName}` در [BlogsController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/BlogsController.cs) و به‌روزرسانی رکورد استاندارد `HomepageText` در جدول `Topic` دیتابیس PostgreSQL با متن فارسی تخصصی «خرید ویدئو پروژکتور» (قابل ویرایش مستقیم از **پنل ادمین ← مدیریت محتوا ← صفحات (Topics) ← HomepageText**).
+- ایجاد هوک [useTopic.js](Front-End/Daitech/src/hooks/useTopic.js) و کامپوننت واکنش‌گرا و تعاملی [HomepageSeoText.js](Front-End/Daitech/components/common/HomepageSeoText.js) با کانتینر یکپارچه `max-w-[1340px] mx-auto px-4`، محو تدریجی پایین در حالت بسته، و دکمه فعال «بیشتر بخوانید / مشاهده کمتر» با چرخش نرم آیکون فلش، و جایگزینی بلوک استاتیک در [page.js](Front-End/Daitech/src/app/page.js).
