@@ -1,66 +1,154 @@
 'use client';
 
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import {Card, CardMedia, CardContent, Button} from "@mui/material";
-("./global.css");
+import Image from "next/image";
+import { Card, CardContent, Button } from "@mui/material";
+import starIcon from "../../public/images/icon/star.svg";
 
-const ProductCard = ({id, image, title, price, badge, isOutOfStock, off, offPercent, point}) => {
+const FALLBACK_IMAGE = "/images/portable-projector.png";
+
+const formatToman = (val) => {
+    const num = Number(val);
+    if (!Number.isFinite(num) || num <= 0) return "";
+    return Math.round(num).toLocaleString("fa-IR");
+};
+
+const ProductCard = ({
+    id,
+    image,
+    title,
+    price,
+    isOutOfStock,
+    callForPrice,
+    availableForPreOrder,
+    off,
+    offPercent,
+    point,
+}) => {
+    const initialImg =
+        typeof image === "string" && image.trim() ? image.trim() : FALLBACK_IMAGE;
+    const [imgSrc, setImgSrc] = useState(initialImg);
+
+    useEffect(() => {
+        setImgSrc(initialImg);
+    }, [initialImg]);
+
     const productHref = id ? `/store/${id}` : "/store";
+    const rating = Number(point);
+    const showRating = Number.isFinite(rating) && rating > 0;
+    const hasDiscount =
+        !isOutOfStock &&
+        !callForPrice &&
+        !availableForPreOrder &&
+        Number(off) > 0 &&
+        Number(price) > Number(off);
+
     return (
-        // Wrapper must allow overflow
         <div className="relative h-[360px] w-full min-w-0 rounded-2xl shadow-none! overflow-visible group yekanImp">
-            {/* Fixed card that does NOT grow */}
             <Card className="w-full h-full rounded-2xl shadow-none! transition-all duration-300">
-                {/* Absolute expanding container (floats on top) */}
-                <div
-                    className="absolute top-0 left-0 w-full h-[360px] border border-gray-200 group-hover:h-[420px] shadow-none! group-hover:shadow-[0_10px_0_#F1F1FB90]! transition-all duration-300 z-10 hover:z-11 bg-white rounded-2xl overflow-hidden shadow-lg">
-                    <div className={'h-full w-full'}>
-                        <Link href={productHref} className="block h-[224px] border-b-1 border-gray-200 relative">
-                            { offPercent &&
-                                <div className={'absolute bg-orange-500 text-white right-[20px] top-[20px] rounded-lg yekanImp flex flex-col justify-center items-center w-[48px] h-[48px] z-[12]'}>
-                                    <div className={'faNumImp h-[20px] '}>
-                                       {offPercent}%
-                                    </div>
-                                    <div className={'faNumImp text-[12px] h-[16px] font-thin'}>
+                <div className="absolute top-0 left-0 w-full h-[360px] border border-[#E6E7EF] group-hover:h-[418px] group-hover:border-[#D7D9E8] group-hover:shadow-[0_6px_0_#F1F1FB]! transition-all duration-300 z-10 group-hover:z-20 bg-white rounded-[18px] overflow-hidden">
+                    <div className="h-full w-full flex flex-col">
+                        <Link
+                            href={productHref}
+                            className="flex items-center justify-center h-[224px] shrink-0 border-b border-[#E6E7EF] relative p-4"
+                        >
+                            {/* Top-Right Discount Badge (Figma 457:1103) */}
+                            {hasDiscount && Number(offPercent) > 0 && (
+                                <div className="absolute bg-[#F57313] text-white right-[14px] top-[14px] rounded-[8px] flex flex-col justify-center items-center w-[46px] h-[46px] z-[12] leading-none">
+                                    <span className="faNumImp text-[15px] font-[600]">
+                                        {Math.round(Number(offPercent)).toLocaleString("fa-IR")}٪
+                                    </span>
+                                    <span className="text-[10px] font-[400] mt-[2px]">
                                         تخفیف
-                                    </div>
+                                    </span>
                                 </div>
-                            }
-                            <CardMedia
-                                component="img"
-                                image={image}
-                                alt={title}
-                                className="h-full object-contain mx-auto relative"
+                            )}
+
+                            {/* Top-Left Rating Badge (Figma 457:1082) */}
+                            {showRating && (
+                                <div className="absolute left-[14px] top-[14px] z-[12] flex items-center gap-[3px] bg-[#F1F1FB] px-[7px] py-[4px] rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                                    <span className="faNumImp text-[#292A33] text-[12px] leading-none pt-[1px]">
+                                        {rating.toLocaleString("fa-IR", {
+                                            minimumFractionDigits: 1,
+                                            maximumFractionDigits: 1,
+                                        })}
+                                    </span>
+                                    <Image
+                                        src={starIcon}
+                                        alt="امتیاز"
+                                        width={14}
+                                        height={14}
+                                        className="w-[14px] h-[14px]"
+                                    />
+                                </div>
+                            )}
+
+                            <img
+                                src={imgSrc}
+                                alt={title || "محصول دای‌تک"}
+                                loading="lazy"
+                                onError={() => {
+                                    if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
+                                }}
+                                className="max-h-[185px] max-w-full w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-105"
                             />
                         </Link>
-                        <CardContent
-                            className="text-center pt-0 space-y-2 flex flex-1-1 flex-col justify-between w-full h-[196px]">
-                            <Link href={productHref} className={'w-full h-fit flex-1 flex flex-col justify-between'}>
-                                <div className={'flex flex-col w-full justify-between h-auto flex-1'}>
-                                    <p  className="line-clamp-2 text-sm text-gray-800 text-[16px]  yekanImp hover:text-orange-600 transition-colors ">
-                                        {title}
-                                    </p>
-                                </div>
 
-                                <div  className="text-orange-600 line-clamp-2 text-[16px] yekanImp ">
-                                    {!off ?
-                                        `${Number(price).toLocaleString()} تومان` :
-                                        <div className={'flex flex-row gap-1 justify-center items-center'}>
-                                            <span className={'text-[12px] line-through text-gray-500'}>{`${Number(price).toLocaleString()}`}</span>
-                                            <div className={'h-[13px] w-[1px] bg-gray-300'}></div>
-                                            <span className={'faNum'}>{`${Number(off).toLocaleString()} تومان`}</span>
+                        <CardContent className="text-center !p-4 flex flex-col justify-between w-full flex-1 gap-2">
+                            <Link
+                                href={productHref}
+                                className="w-full flex flex-col justify-between gap-3 flex-1"
+                            >
+                                <p className="line-clamp-2 text-[13px] font-[400] text-[#292A33] leading-[22px] yekanImp hover:text-[#F57313] transition-colors">
+                                    {title}
+                                </p>
+
+                                <div className="flex items-center justify-center min-h-[26px]">
+                                    {availableForPreOrder ? (
+                                        <span className="text-[13px] font-[500] text-[#6F7285]">
+                                            به‌زودی
+                                        </span>
+                                    ) : isOutOfStock ? (
+                                        <span className="text-[13px] font-[500] text-[#6F7285]">
+                                            ناموجود
+                                        </span>
+                                    ) : callForPrice ? (
+                                        <span className="text-[13px] font-[500] text-[#F57313]">
+                                            تماس بگیرید
+                                        </span>
+                                    ) : hasDiscount ? (
+                                        <div className="flex flex-row gap-2 justify-center items-center flex-wrap">
+                                            <span className="faNumImp text-[12px] line-through text-[#6F7285]">
+                                                {formatToman(price)}
+                                            </span>
+                                            <div className="h-[13px] w-[1px] bg-[#E6E7EF]" />
+                                            <div className="flex items-baseline gap-1 text-[#F57313]">
+                                                <span className="faNumImp text-[15px] font-[600]">
+                                                    {formatToman(off)}
+                                                </span>
+                                                <span className="text-[11px]">تومان</span>
+                                            </div>
                                         </div>
-                                    }
+                                    ) : (
+                                        <div className="flex items-baseline gap-1 text-[#F57313]">
+                                            <span className="faNumImp text-[16px] font-[600]">
+                                                {formatToman(price)}
+                                            </span>
+                                            <span className="text-[11px]">تومان</span>
+                                        </div>
+                                    )}
                                 </div>
                             </Link>
-                            <div className={'opacity-[0] group-hover:opacity-[100%] transition-opacity w-full h-fit'}>
+
+                            <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 w-full pt-1">
                                 <Link href={productHref} className="block w-full">
                                     <Button
-                                        className={'rounded-2xl! shadow-none! w-full h-[46px] text-[13px]! yekanImp'}
+                                        className="rounded-[10px]! shadow-none! w-full h-[44px] text-[13px]! yekanImp bg-[#F57313]!"
                                         variant="contained"
                                         color="warning"
                                     >
-                                        {isOutOfStock ? "ناموجود (مشاهده)" : "مشاهده محصول"}
+                                        {isOutOfStock ? "مشاهده محصول" : "مشاهده و خرید"}
                                     </Button>
                                 </Link>
                             </div>

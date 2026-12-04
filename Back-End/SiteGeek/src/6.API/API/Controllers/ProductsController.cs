@@ -408,6 +408,11 @@ public class ProductsController : ControllerBase
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalItems / (double)pageSize));
         var paged = list.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
+        // Compute dynamic catalog facets for PLP sidebar (price slider bounds & counts)
+        var allDtos = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures)).ToList();
+        var rawMaxPrice = allDtos.Count > 0 ? allDtos.Max(p => p.EffectivePrice) : 160000000m;
+        var roundedMaxPrice = Math.Max(10000000m, Math.Ceiling(rawMaxPrice / 5000000m) * 5000000m);
+
         return Ok(new
         {
             products = paged,
@@ -417,6 +422,14 @@ public class ProductsController : ControllerBase
                 pageSize,
                 totalItems,
                 totalPages
+            },
+            facets = new
+            {
+                minPrice = 0m,
+                maxPrice = roundedMaxPrice,
+                inStockCount = allDtos.Count(p => !p.IsOutOfStock),
+                warrantyCount = allDtos.Count(p => p.HasWarranty),
+                discountedCount = allDtos.Count(p => p.OffPercent.HasValue && p.OffPercent.Value > 0)
             }
         });
     }
@@ -929,6 +942,7 @@ public class ProductsController : ControllerBase
             DisableBuyButton = p.DisableBuyButton,
             DisableWishlistButton = p.DisableWishlistButton,
             CallForPrice = p.CallForPrice,
+            AvailableForPreOrder = p.AvailableForPreOrder,
             AllowCustomerReviews = p.AllowCustomerReviews,
             Category = prodCats.TryGetValue(p.Id, out var cList) && cList.Count > 0 ? cList[0] : "پروژکتور",
             Brand = prodBrands.TryGetValue(p.Id, out var bList) && bList.Count > 0 ? bList[0] : "دای‌تک",
@@ -1051,6 +1065,8 @@ public class ProductsController : ControllerBase
         public bool DisableWishlistButton { get; set; }
         [JsonProperty("callForPrice")]
         public bool CallForPrice { get; set; }
+        [JsonProperty("availableForPreOrder")]
+        public bool AvailableForPreOrder { get; set; }
         [JsonProperty("allowCustomerReviews")]
         public bool AllowCustomerReviews { get; set; }
         [JsonProperty("category")]
