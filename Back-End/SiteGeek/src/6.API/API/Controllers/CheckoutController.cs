@@ -148,8 +148,23 @@ public class CheckoutController : ControllerBase
         var address1 = (request.Address1 ?? string.Empty).Trim();
         var zip = ToAsciiDigits(request.ZipPostalCode ?? string.Empty).Trim();
 
+        var buyerType = string.Equals(request.BuyerType?.Trim(), "legal", StringComparison.OrdinalIgnoreCase)
+            ? "legal"
+            : "individual";
+        var company = (request.Company ?? string.Empty).Trim();
+        var economicCode = ToAsciiDigits(request.EconomicCode ?? string.Empty).Trim();
+        var companyNationalId = ToAsciiDigits(request.CompanyNationalId ?? string.Empty).Trim();
+        var registrationNumber = ToAsciiDigits(request.RegistrationNumber ?? string.Empty).Trim();
+        var landlinePhone = ToAsciiDigits(request.LandlinePhone ?? string.Empty).Trim();
+
         if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(address1))
             return BadRequest(new { message = "نام گیرنده، شماره تماس و نشانی پستی الزامی است." });
+
+        if (buyerType == "legal" && string.IsNullOrWhiteSpace(company))
+            return BadRequest(new { message = "برای خریدار حقوقی، وارد کردن نام شرکت یا سازمان الزامی است." });
+
+        var address2 = BuildAddress2(request.Address2, request.Plaque, request.Unit);
+        var customAttrs = SerializeBuyerMetadata(buyerType, economicCode, companyNationalId, registrationNumber);
 
         var customer = await ResolveCustomerAsync();
         var addr = new Address
@@ -158,13 +173,15 @@ public class CheckoutController : ControllerBase
             LastName = lastName,
             Email = (request.Email ?? customer.Email ?? string.Empty).Trim(),
             PhoneNumber = phone,
+            LandlinePhone = landlinePhone,
             City = string.IsNullOrWhiteSpace(city) ? "تهران" : city,
             County = (request.Province ?? string.Empty).Trim(),
             Address1 = address1,
-            Address2 = (request.Address2 ?? string.Empty).Trim(),
+            Address2 = address2,
             ZipPostalCode = zip,
-            Company = (request.Company ?? customer.Company ?? string.Empty).Trim(),
-            NationalCode = ToAsciiDigits(request.NationalCode ?? customer.NationalCode ?? string.Empty).Trim(),
+            Company = buyerType == "legal" ? company : string.Empty,
+            NationalCode = ToAsciiDigits(request.NationalCode ?? string.Empty).Trim(),
+            CustomAttributes = customAttrs,
             CreatedOnUtc = DateTime.UtcNow
         };
 
@@ -934,19 +951,28 @@ public class CheckoutController : ControllerBase
 
     private async Task<Address> InsertCustomerAddressAsync(Customer customer, CreateAddressRequest input)
     {
+        var buyerType = string.Equals(input.BuyerType?.Trim(), "legal", StringComparison.OrdinalIgnoreCase)
+            ? "legal"
+            : "individual";
         var addr = new Address
         {
             FirstName = input.FirstName.Trim(),
             LastName = (input.LastName ?? string.Empty).Trim(),
             Email = (input.Email ?? customer.Email ?? string.Empty).Trim(),
             PhoneNumber = ToAsciiDigits(input.PhoneNumber).Trim(),
+            LandlinePhone = ToAsciiDigits(input.LandlinePhone ?? string.Empty).Trim(),
             City = string.IsNullOrWhiteSpace(input.City) ? "تهران" : input.City.Trim(),
             County = (input.Province ?? string.Empty).Trim(),
             Address1 = input.Address1.Trim(),
-            Address2 = (input.Address2 ?? string.Empty).Trim(),
+            Address2 = BuildAddress2(input.Address2, input.Plaque, input.Unit),
             ZipPostalCode = ToAsciiDigits(input.ZipPostalCode ?? string.Empty).Trim(),
-            Company = (input.Company ?? string.Empty).Trim(),
+            Company = buyerType == "legal" ? (input.Company ?? string.Empty).Trim() : string.Empty,
             NationalCode = ToAsciiDigits(input.NationalCode ?? string.Empty).Trim(),
+            CustomAttributes = SerializeBuyerMetadata(
+                buyerType,
+                ToAsciiDigits(input.EconomicCode ?? string.Empty).Trim(),
+                ToAsciiDigits(input.CompanyNationalId ?? string.Empty).Trim(),
+                ToAsciiDigits(input.RegistrationNumber ?? string.Empty).Trim()),
             CreatedOnUtc = DateTime.UtcNow
         };
         await _addressRepository.InsertAsync(addr, publishEvent: false);
@@ -1005,22 +1031,74 @@ public class CheckoutController : ControllerBase
         return sb.ToString();
     }
 
-    private static object MapAddressDto(Address a) => new
+    private static string BuildAddress2(string? address2, string? plaque, string? unit)
     {
-        id = a.Id,
-        firstName = a.FirstName ?? string.Empty,
-        lastName = a.LastName ?? string.Empty,
-        receiver = $"{a.FirstName} {a.LastName}".Trim(),
-        phoneNumber = a.PhoneNumber ?? string.Empty,
-        email = a.Email ?? string.Empty,
-        province = a.County ?? string.Empty,
-        city = a.City ?? string.Empty,
-        address1 = a.Address1 ?? string.Empty,
-        address2 = a.Address2 ?? string.Empty,
-        zipPostalCode = a.ZipPostalCode ?? string.Empty,
-        company = a.Company ?? string.Empty,
-        nationalCode = a.NationalCode ?? string.Empty
-    };
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(address2)) parts.Add(address2.Trim());
+        if (!string.IsNullOrWhiteSpace(plaque)) parts.Add($"پلاک {plaque.Trim()}");
+        if (!string.IsNullOrWhiteSpace(unit)) parts.Add($"واحد {unit.Trim()}");
+        return string.Join("، ", parts);
+    }
+
+    private static string SerializeBuyerMetadata(string buyerType, string economicCode, string companyNationalId, string registrationNumber)
+    {
+        return JsonConvert.SerializeObject(new
+        {
+            buyerType,
+            economicCode = buyerType == "legal" ? economicCode : string.Empty,
+            companyNationalId = buyerType == "legal" ? companyNationalId : string.Empty,
+            registrationNumber = buyerType == "legal" ? registrationNumber : string.Empty
+        });
+    }
+
+    private static (string BuyerType, string EconomicCode, string CompanyNationalId, string RegistrationNumber) ParseBuyerMetadata(Address a)
+    {
+        var defaultType = !string.IsNullOrWhiteSpace(a.Company) ? "legal" : "individual";
+        if (string.IsNullOrWhiteSpace(a.CustomAttributes))
+            return (defaultType, string.Empty, string.Empty, string.Empty);
+
+        try
+        {
+            var obj = JsonConvert.DeserializeObject<Dictionary<string, string>>(a.CustomAttributes);
+            if (obj != null)
+            {
+                var bt = obj.TryGetValue("buyerType", out var vBt) && !string.IsNullOrWhiteSpace(vBt) ? vBt : defaultType;
+                var ec = obj.TryGetValue("economicCode", out var vEc) ? vEc ?? string.Empty : string.Empty;
+                var cn = obj.TryGetValue("companyNationalId", out var vCn) ? vCn ?? string.Empty : string.Empty;
+                var rn = obj.TryGetValue("registrationNumber", out var vRn) ? vRn ?? string.Empty : string.Empty;
+                return (bt, ec, cn, rn);
+            }
+        }
+        catch { }
+
+        return (defaultType, string.Empty, string.Empty, string.Empty);
+    }
+
+    private static object MapAddressDto(Address a)
+    {
+        var meta = ParseBuyerMetadata(a);
+        return new
+        {
+            id = a.Id,
+            buyerType = meta.BuyerType,
+            firstName = a.FirstName ?? string.Empty,
+            lastName = a.LastName ?? string.Empty,
+            receiver = $"{a.FirstName} {a.LastName}".Trim(),
+            phoneNumber = a.PhoneNumber ?? string.Empty,
+            landlinePhone = a.LandlinePhone ?? string.Empty,
+            email = a.Email ?? string.Empty,
+            province = a.County ?? string.Empty,
+            city = a.City ?? string.Empty,
+            address1 = a.Address1 ?? string.Empty,
+            address2 = a.Address2 ?? string.Empty,
+            zipPostalCode = a.ZipPostalCode ?? string.Empty,
+            company = a.Company ?? string.Empty,
+            nationalCode = a.NationalCode ?? string.Empty,
+            economicCode = meta.EconomicCode,
+            companyNationalId = meta.CompanyNationalId,
+            registrationNumber = meta.RegistrationNumber
+        };
+    }
 
     private static string TranslateOrderStatus(int id) => id switch
     {
@@ -1092,6 +1170,20 @@ public class CheckoutController : ControllerBase
         public string Company { get; set; } = string.Empty;
         [JsonProperty("nationalCode")]
         public string NationalCode { get; set; } = string.Empty;
+        [JsonProperty("buyerType")]
+        public string BuyerType { get; set; } = "individual";
+        [JsonProperty("economicCode")]
+        public string EconomicCode { get; set; } = string.Empty;
+        [JsonProperty("companyNationalId")]
+        public string CompanyNationalId { get; set; } = string.Empty;
+        [JsonProperty("registrationNumber")]
+        public string RegistrationNumber { get; set; } = string.Empty;
+        [JsonProperty("landlinePhone")]
+        public string LandlinePhone { get; set; } = string.Empty;
+        [JsonProperty("plaque")]
+        public string Plaque { get; set; } = string.Empty;
+        [JsonProperty("unit")]
+        public string Unit { get; set; } = string.Empty;
     }
 
     public sealed class ValidateCouponRequest

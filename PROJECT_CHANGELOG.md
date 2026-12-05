@@ -147,3 +147,9 @@
   - افزودن مسیر ناوبری (Breadcrumb)، عنوان پویا و نوار ۵ کارته انتخاب سریع دسته‌بندی متصل به `GET /api/categories?topMenuOnly=true` در بالای صفحه مطابق فیگما (`457:1027`–`457:1049`).
   - افزودن هدر «فیلترها» با دکمه «حذف همه» (`457:1329`)، اسلایدر بازه قیمتی داینامیک با ارقام فارسی، چیپ فیلتر برچسب (`?tag=`)، و اسکلتون بارگذاری ۸ کارته.
   - ارتقای کارت محصول به گرید ۴ ستونه در `xl` (`1340px`) با بج امتیاز ستاره‌دار در هاور، نمایش وضعیت‌های `ناموجود` / `به‌زودی` / `تماس بگیرید`، دکمه «مشاهده و خرید» و fallback خودکار تصویر.
+
+
+### ۲۵. فرم افزودن آدرس با اطلاعات «خریدار حقیقی / خریدار حقوقی» مطابق فیگما + نصب و کانفیگ Adminer
+- **بک‌اند ([CheckoutController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/CheckoutController.cs))**: توسعه `POST /api/addresses` و `GET /api/addresses` برای پشتیبانی کامل از `buyerType` (`individual` / `legal`)، `company` (نام شرکت/سازمان)، `economicCode` (کد اقتصادی)، `companyNationalId` (شناسه ملی شرکت)، `registrationNumber` (شماره ثبت)، `nationalCode` (کد ملی)، `landlinePhone` (تلفن ثابت)، `plaque` و `unit` با ذخیره‌سازی استاندارد در ستون‌های جدول `Address` و `CustomAttributes`.
+- **فرانت‌اند ([AddressForm.js](Front-End/Daitech/components/checkout/AddressForm.js)، [AddAddressModal.js](Front-End/Daitech/components/checkout/AddAddressModal.js)، [profile/addresses.js](Front-End/Daitech/src/app/profile/addresses.js)، [cart/page.js](Front-End/Daitech/src/app/cart/page.js))**: ساخت کامپوننت یکپارچه `<AddressForm />` با سوییچ **خریدار حقیقی / خریدار حقوقی** مطابق فیگما و نمایش بج نوع خریدار + اطلاعات حقوقی روی تمام کارت‌های آدرس در پروفایل و مراحل ShipTo و BillTo سبد خرید.
+- **مدیریت دیتابیس (Adminer در [docker-compose.yml](docker-compose.yml))**: نصب و راه‌اندازی سرویس `daitech-adminer` (`adminer:latest`) متصل به شبکه `daitech-net` با پیش‌تنظیم سرور `db` و پورت `8081` (`http://localhost:8081`).

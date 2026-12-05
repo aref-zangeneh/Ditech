@@ -6,6 +6,12 @@ import {
   useCreateAddress,
   useDeleteAddress,
 } from "@/hooks/useCheckout";
+import AddressForm, {
+  EMPTY_ADDRESS_FORM,
+  validateAddressForm,
+  AddressBuyerBadge,
+  AddressLegalDetails,
+} from "../../../components/checkout/AddressForm";
 
 export default function ProfileAddresses({ user }) {
   const { data: addresses = [], isLoading } = useAddresses();
@@ -14,26 +20,29 @@ export default function ProfileAddresses({ user }) {
 
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
+    ...EMPTY_ADDRESS_FORM,
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
     phoneNumber: user?.phone || "",
-    province: "تهران",
-    city: "تهران",
-    address1: "",
-    zipPostalCode: "",
   });
   const [error, setError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (!form.firstName.trim() || !form.phoneNumber.trim() || !form.address1.trim()) {
-      setError("نام گیرنده، شماره موبایل و نشانی پستی الزامی است.");
+    const validationErr = validateAddressForm(form);
+    if (validationErr) {
+      setError(validationErr);
       return;
     }
     try {
       await createAddress.mutateAsync(form);
-      setForm((p) => ({ ...p, address1: "", zipPostalCode: "" }));
+      setForm({
+        ...EMPTY_ADDRESS_FORM,
+        firstName: user?.firstName || "",
+        lastName: user?.lastName || "",
+        phoneNumber: user?.phone || "",
+      });
       setShowForm(false);
     } catch (err) {
       setError(err?.response?.data?.message || "خطا در ثبت آدرس.");
@@ -54,72 +63,15 @@ export default function ProfileAddresses({ user }) {
       </div>
 
       {showForm && (
-        <form
+        <AddressForm
+          value={form}
+          onChange={setForm}
           onSubmit={handleSubmit}
-          className="bg-[#F9F9FD] border border-[#E6E7EF] rounded-[14px] p-4 space-y-3"
-        >
-          {error && <p className="text-xs text-red-500">{error}</p>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input
-              type="text"
-              value={form.firstName}
-              onChange={(e) => setForm((p) => ({ ...p, firstName: e.target.value }))}
-              placeholder="نام گیرنده *"
-              className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px]"
-            />
-            <input
-              type="text"
-              value={form.lastName}
-              onChange={(e) => setForm((p) => ({ ...p, lastName: e.target.value }))}
-              placeholder="نام خانوادگی"
-              className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px]"
-            />
-            <input
-              type="tel"
-              value={form.phoneNumber}
-              onChange={(e) => setForm((p) => ({ ...p, phoneNumber: e.target.value }))}
-              placeholder="شماره موبایل *"
-              className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] faNum"
-            />
-            <input
-              type="text"
-              value={form.zipPostalCode}
-              onChange={(e) => setForm((p) => ({ ...p, zipPostalCode: e.target.value }))}
-              placeholder="کد پستی"
-              className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] faNum"
-            />
-            <input
-              type="text"
-              value={form.province}
-              onChange={(e) => setForm((p) => ({ ...p, province: e.target.value }))}
-              placeholder="استان"
-              className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px]"
-            />
-            <input
-              type="text"
-              value={form.city}
-              onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
-              placeholder="شهر"
-              className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px]"
-            />
-          </div>
-          <textarea
-            rows={2}
-            value={form.address1}
-            onChange={(e) => setForm((p) => ({ ...p, address1: e.target.value }))}
-            placeholder="نشانی کامل پستی *"
-            className="w-full rounded-[10px] border border-[#E6E7EF] bg-white p-3 text-[13px]"
-          />
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={createAddress.isPending}
-              className="px-5 py-2 rounded-[10px] bg-[#F57313] text-white text-[12px] font-[500] cursor-pointer"
-            >
-              {createAddress.isPending ? "در حال ذخیره..." : "ثبت آدرس"}
-            </button>
-          </div>
-        </form>
+          isPending={createAddress.isPending}
+          error={error}
+          title="افزودن آدرس و اطلاعات خریدار"
+          submitLabel="ثبت آدرس"
+        />
       )}
 
       {isLoading ? (
@@ -135,16 +87,21 @@ export default function ProfileAddresses({ user }) {
               key={addr.id}
               className="border border-[#E6E7EF] rounded-[14px] p-4 bg-[#F9F9FD] flex items-start justify-between gap-3 text-[13px]"
             >
-              <div className="space-y-1">
-                <p className="font-[600] text-[#292A33]">
-                  {addr.receiver}{" "}
-                  <span className="font-normal text-[#6F7285] faNum">
-                    — {addr.phoneNumber}
-                  </span>
-                </p>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AddressBuyerBadge addr={addr} />
+                  <p className="font-[600] text-[#292A33]">
+                    {addr.receiver}{" "}
+                    <span className="font-normal text-[#6F7285] faNum">
+                      — {addr.phoneNumber}
+                    </span>
+                  </p>
+                </div>
+                <AddressLegalDetails addr={addr} />
                 <p className="text-[#6F7285]">
                   {addr.province ? `${addr.province}، ` : ""}
                   {addr.city}، {addr.address1}
+                  {addr.address2 ? ` (${addr.address2})` : ""}
                 </p>
                 {addr.zipPostalCode && (
                   <p className="text-[11px] text-[#6F7285] faNum">

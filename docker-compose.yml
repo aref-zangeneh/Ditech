@@ -109,6 +109,21 @@ services:
     networks:
       - daitech-net
 
+  adminer:
+    image: adminer:latest
+    container_name: daitech-adminer
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: "db"
+      ADMINER_DESIGN: "nette"
+    ports:
+      - "${ADMINER_PORT:-8081}:8080"
+    networks:
+      - daitech-net
+
 volumes:
   postgres_data:
   backend_keys:

@@ -24,6 +24,11 @@ import {
   usePlaceOrder,
   useClearCart,
 } from "@/hooks/useCheckout";
+import AddressForm, {
+  validateAddressForm,
+  AddressBuyerBadge,
+  AddressLegalDetails,
+} from "../../../components/checkout/AddressForm";
 
 const STEPS = [
   { key: "basket", num: "۱", label: "سبد خرید" },
@@ -195,8 +200,9 @@ export default function CartPage() {
   const handleSaveNewAddress = async (e) => {
     e.preventDefault();
     setErrorMsg("");
-    if (!newAddr.firstName.trim() || !newAddr.phoneNumber.trim() || !newAddr.address1.trim()) {
-      setErrorMsg("لطفاً نام تحویل‌گیرنده (Ship To)، شماره تماس و نشانی کامل پستی را وارد کنید.");
+    const vErr = validateAddressForm(newAddr);
+    if (vErr) {
+      setErrorMsg(vErr);
       return;
     }
     try {
@@ -213,20 +219,13 @@ export default function CartPage() {
   const handleSaveNewBillingAddress = async (e) => {
     e.preventDefault();
     setErrorMsg("");
-    if (
-      !newBillingAddr.firstName.trim() ||
-      !newBillingAddr.phoneNumber.trim() ||
-      !newBillingAddr.address1.trim()
-    ) {
-      setErrorMsg("لطفاً نام شخص/شرکت صورت‌حساب (Bill To)، شماره تماس و نشانی کامل را وارد کنید.");
+    const vErr = validateAddressForm(newBillingAddr);
+    if (vErr) {
+      setErrorMsg(vErr);
       return;
     }
     try {
-      const saved = await createAddress.mutateAsync({
-        ...newBillingAddr,
-        company: buyerType === "legal" ? newBillingAddr.company || buyerInfo.company : "",
-        nationalCode: newBillingAddr.nationalCode || buyerInfo.nationalCode,
-      });
+      const saved = await createAddress.mutateAsync(newBillingAddr);
       if (saved?.id) {
         setSelectedBillingAddressId(saved.id);
         setShowNewBillingForm(false);
@@ -907,7 +906,7 @@ export default function CartPage() {
                                         : "border-[#E6E7EF] bg-white hover:border-[#F57313]/50"
                                     }`}
                                   >
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                       <span
                                         className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
                                           active ? "border-[#F57313]" : "border-gray-300"
@@ -917,6 +916,7 @@ export default function CartPage() {
                                           <span className="w-1.5 h-1.5 rounded-full bg-[#F57313]" />
                                         )}
                                       </span>
+                                      <AddressBuyerBadge addr={addr} />
                                       <span className="font-[600] text-[#292A33]">
                                         {addr.receiver}
                                       </span>
@@ -924,9 +924,11 @@ export default function CartPage() {
                                         ({addr.phoneNumber})
                                       </span>
                                     </div>
+                                    <AddressLegalDetails addr={addr} className="pr-5 mt-1" />
                                     <p className="text-[#6F7285] pr-5 mt-0.5">
                                       {addr.province ? `${addr.province}، ` : ""}
                                       {addr.city}، {addr.address1}
+                                      {addr.address2 ? ` (${addr.address2})` : ""}
                                     </p>
                                   </div>
                                 );
@@ -935,93 +937,15 @@ export default function CartPage() {
                           )}
 
                           {showNewBillingForm && (
-                            <form
+                            <AddressForm
+                              value={newBillingAddr}
+                              onChange={setNewBillingAddr}
                               onSubmit={handleSaveNewBillingAddress}
-                              className="bg-white border border-[#E6E7EF] rounded-[12px] p-4 space-y-3"
-                            >
-                              <p className="text-[12px] font-[600] text-[#292A33]">
-                                ثبت آدرس جدید صورت‌حساب (Bill To)
-                              </p>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <input
-                                  type="text"
-                                  value={newBillingAddr.firstName}
-                                  onChange={(e) =>
-                                    setNewBillingAddr((p) => ({ ...p, firstName: e.target.value }))
-                                  }
-                                  placeholder="نام شخص / نماینده صورت‌حساب *"
-                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
-                                />
-                                <input
-                                  type="text"
-                                  value={newBillingAddr.lastName}
-                                  onChange={(e) =>
-                                    setNewBillingAddr((p) => ({ ...p, lastName: e.target.value }))
-                                  }
-                                  placeholder="نام خانوادگی"
-                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
-                                />
-                                <input
-                                  type="tel"
-                                  value={newBillingAddr.phoneNumber}
-                                  onChange={(e) =>
-                                    setNewBillingAddr((p) => ({ ...p, phoneNumber: e.target.value }))
-                                  }
-                                  placeholder="شماره تماس صورت‌حساب *"
-                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none faNum"
-                                />
-                                <input
-                                  type="text"
-                                  value={newBillingAddr.zipPostalCode}
-                                  onChange={(e) =>
-                                    setNewBillingAddr((p) => ({
-                                      ...p,
-                                      zipPostalCode: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="کد پستی صورت‌حساب"
-                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none faNum"
-                                />
-                                <input
-                                  type="text"
-                                  value={newBillingAddr.province}
-                                  onChange={(e) =>
-                                    setNewBillingAddr((p) => ({ ...p, province: e.target.value }))
-                                  }
-                                  placeholder="استان"
-                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
-                                />
-                                <input
-                                  type="text"
-                                  value={newBillingAddr.city}
-                                  onChange={(e) =>
-                                    setNewBillingAddr((p) => ({ ...p, city: e.target.value }))
-                                  }
-                                  placeholder="شهر"
-                                  className="h-[40px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] px-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
-                                />
-                              </div>
-                              <textarea
-                                rows={2}
-                                value={newBillingAddr.address1}
-                                onChange={(e) =>
-                                  setNewBillingAddr((p) => ({ ...p, address1: e.target.value }))
-                                }
-                                placeholder="نشانی کامل صورت‌حساب *"
-                                className="w-full rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] p-3 text-[12px] focus:bg-white focus:border-[#F57313] focus:outline-none"
-                              />
-                              <div className="flex justify-end">
-                                <button
-                                  type="submit"
-                                  disabled={createAddress.isPending}
-                                  className="px-4 py-2 rounded-[10px] bg-[#F57313] hover:bg-[#e2650c] text-white text-[12px] font-[500] cursor-pointer"
-                                >
-                                  {createAddress.isPending
-                                    ? "در حال ذخیره..."
-                                    : "ثبت و انتخاب آدرس صورت‌حساب"}
-                                </button>
-                              </div>
-                            </form>
+                              isPending={createAddress.isPending}
+                              title="ثبت آدرس و اطلاعات خریدار صورت‌حساب (Bill To)"
+                              submitLabel="ثبت و انتخاب آدرس صورت‌حساب"
+                              compact
+                            />
                           )}
                         </div>
                       )}
@@ -1063,7 +987,7 @@ export default function CartPage() {
                               }`}
                             >
                               <div className="space-y-1 text-[13px]">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                   <span
                                     className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
                                       active ? "border-[#F57313]" : "border-gray-300"
@@ -1073,6 +997,7 @@ export default function CartPage() {
                                       <span className="w-2 h-2 rounded-full bg-[#F57313]" />
                                     )}
                                   </span>
+                                  <AddressBuyerBadge addr={addr} />
                                   <span className="font-[600] text-[#292A33]">
                                     {addr.receiver}
                                   </span>
@@ -1080,9 +1005,11 @@ export default function CartPage() {
                                     ({addr.phoneNumber})
                                   </span>
                                 </div>
+                                <AddressLegalDetails addr={addr} className="pr-6" />
                                 <p className="text-[#6F7285] pr-6">
                                   {addr.province ? `${addr.province}، ` : ""}
                                   {addr.city}، {addr.address1}
+                                  {addr.address2 ? ` (${addr.address2})` : ""}
                                 </p>
                                 {addr.zipPostalCode && (
                                   <p className="text-[11px] text-[#6F7285] pr-6 faNum">
@@ -1109,86 +1036,14 @@ export default function CartPage() {
                     )}
 
                     {showNewAddressForm && (
-                      <form
+                      <AddressForm
+                        value={newAddr}
+                        onChange={setNewAddr}
                         onSubmit={handleSaveNewAddress}
-                        className="bg-[#F9F9FD] border border-[#E6E7EF] rounded-[14px] p-4 space-y-3"
-                      >
-                        <p className="text-[13px] font-[600] text-[#292A33]">ثبت نشانی جدید</p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <input
-                            type="text"
-                            value={newAddr.firstName}
-                            onChange={(e) =>
-                              setNewAddr((p) => ({ ...p, firstName: e.target.value }))
-                            }
-                            placeholder="نام گیرنده *"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] focus:outline-none focus:border-[#F57313]"
-                          />
-                          <input
-                            type="text"
-                            value={newAddr.lastName}
-                            onChange={(e) =>
-                              setNewAddr((p) => ({ ...p, lastName: e.target.value }))
-                            }
-                            placeholder="نام خانوادگی گیرنده"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] focus:outline-none focus:border-[#F57313]"
-                          />
-                          <input
-                            type="tel"
-                            value={newAddr.phoneNumber}
-                            onChange={(e) =>
-                              setNewAddr((p) => ({ ...p, phoneNumber: e.target.value }))
-                            }
-                            placeholder="شماره موبایل گیرنده *"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] focus:outline-none focus:border-[#F57313] faNum"
-                          />
-                          <input
-                            type="text"
-                            value={newAddr.zipPostalCode}
-                            onChange={(e) =>
-                              setNewAddr((p) => ({ ...p, zipPostalCode: e.target.value }))
-                            }
-                            placeholder="کد پستی (۱۰ رقمی)"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] focus:outline-none focus:border-[#F57313] faNum"
-                          />
-                          <input
-                            type="text"
-                            value={newAddr.province}
-                            onChange={(e) =>
-                              setNewAddr((p) => ({ ...p, province: e.target.value }))
-                            }
-                            placeholder="استان"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] focus:outline-none focus:border-[#F57313]"
-                          />
-                          <input
-                            type="text"
-                            value={newAddr.city}
-                            onChange={(e) =>
-                              setNewAddr((p) => ({ ...p, city: e.target.value }))
-                            }
-                            placeholder="شهر"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-white px-3 text-[13px] focus:outline-none focus:border-[#F57313]"
-                          />
-                        </div>
-                        <textarea
-                          rows={2}
-                          value={newAddr.address1}
-                          onChange={(e) =>
-                            setNewAddr((p) => ({ ...p, address1: e.target.value }))
-                          }
-                          placeholder="نشانی کامل پستی (خیابان، کوچه، پلاک، واحد) *"
-                          className="w-full rounded-[10px] border border-[#E6E7EF] bg-white p-3 text-[13px] focus:outline-none focus:border-[#F57313]"
-                        />
-                        <div className="flex justify-end">
-                          <button
-                            type="submit"
-                            disabled={createAddress.isPending}
-                            className="px-5 py-2 rounded-[10px] bg-[#F57313] hover:bg-[#e2650c] text-white text-[12px] font-[500] cursor-pointer"
-                          >
-                            {createAddress.isPending ? "در حال ذخیره..." : "ثبت و انتخاب این آدرس"}
-                          </button>
-                        </div>
-                      </form>
+                        isPending={createAddress.isPending}
+                        title="ثبت نشانی و اطلاعات خریدار (Ship To)"
+                        submitLabel="ثبت و انتخاب این آدرس"
+                      />
                     )}
                   </section>
 
