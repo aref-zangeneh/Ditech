@@ -20,7 +20,6 @@ namespace Presentation.Areas.Admin.Factories
         private readonly CurrencySettings _currencySettings;
         private readonly ICurrencyService _currencyService;
         private readonly IDateTimeHelper _dateTimeHelper;
-        private readonly IExchangeRateProvider _exchangeRateProvider;
         private readonly ILocalizationService _localizationService;
         private readonly ILocalizedModelFactory _localizedModelFactory;
         private readonly IStoreMappingSupportedModelFactory _storeMappingSupportedModelFactory;
@@ -32,7 +31,6 @@ namespace Presentation.Areas.Admin.Factories
         public CurrencyModelFactory(CurrencySettings currencySettings,
             ICurrencyService currencyService,
             IDateTimeHelper dateTimeHelper,
-            IExchangeRateProvider exchangeRateProvider,
             ILocalizationService localizationService,
             ILocalizedModelFactory localizedModelFactory,
             IStoreMappingSupportedModelFactory storeMappingSupportedModelFactory)
@@ -40,7 +38,6 @@ namespace Presentation.Areas.Admin.Factories
             _currencySettings = currencySettings;
             _currencyService = currencyService;
             _dateTimeHelper = dateTimeHelper;
-            _exchangeRateProvider = exchangeRateProvider;
             _localizationService = localizationService;
             _localizedModelFactory = localizedModelFactory;
             _storeMappingSupportedModelFactory = storeMappingSupportedModelFactory;

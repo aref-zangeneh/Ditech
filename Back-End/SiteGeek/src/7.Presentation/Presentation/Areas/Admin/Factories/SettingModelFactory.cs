@@ -815,19 +815,37 @@ namespace Presentation.Areas.Admin.Factories
         /// </returns>
         public virtual async Task<AppSettingsModel> PrepareAppSettingsModel(AppSettingsModel model = null)
         {
-            //model ??= new AppSettingsModel
-            //{
-            //    CacheConfigModel = _appSettings.CacheConfig.ToConfigModel<CacheConfigModel>(),
-            //    HostingConfigModel = _appSettings.HostingConfig.ToConfigModel<HostingConfigModel>(),
-            //    DistributedCacheConfigModel = _appSettings.DistributedCacheConfig.ToConfigModel<DistributedCacheConfigModel>(),
-            //    AzureBlobConfigModel = _appSettings.AzureBlobConfig.ToConfigModel<AzureBlobConfigModel>(),
-            //    InstallationConfigModel = _appSettings.InstallationConfig.ToConfigModel<InstallationConfigModel>(),
-            //    PluginConfigModel = _appSettings.PluginConfig.ToConfigModel<PluginConfigModel>(),
-            //    CommonConfigModel = _appSettings.CommonConfig.ToConfigModel<CommonConfigModel>()
-            //};
+            TModel TryMapConfig<TConfig, TModel>()
+                where TConfig : class, SharedKernel.Configuration.IConfig
+                where TModel : Framework.Models.BaseSiteGeekModel, Framework.Models.IConfigModel, new()
+            {
+                try
+                {
+                    var cfg = _appSettings?.Get<TConfig>();
+                    return cfg != null ? cfg.ToConfigModel<TModel>() : new TModel();
+                }
+                catch
+                {
+                    return new TModel();
+                }
+            }
 
-            model.DistributedCacheConfigModel.DistributedCacheTypeValues = await _appSettings.DistributedCacheConfig.DistributedCacheType.ToSelectListAsync();
+            model ??= new AppSettingsModel
+            {
+                CacheConfigModel = (_appSettings?.CacheConfig ?? new SharedKernel.Configuration.CacheConfig()).ToConfigModel<CacheConfigModel>(),
+                HostingConfigModel = TryMapConfig<SharedKernel.Configuration.HostingConfig, HostingConfigModel>(),
+                DistributedCacheConfigModel = (_appSettings?.DistributedCacheConfig ?? new SharedKernel.Configuration.DistributedCacheConfig()).ToConfigModel<DistributedCacheConfigModel>(),
+                AzureBlobConfigModel = TryMapConfig<SharedKernel.Configuration.AzureBlobConfig, AzureBlobConfigModel>(),
+                InstallationConfigModel = TryMapConfig<SharedKernel.Configuration.InstallationConfig, InstallationConfigModel>(),
+                PluginConfigModel = new PluginConfigModel(),
+                CommonConfigModel = (_appSettings?.CommonConfig ?? new SharedKernel.Configuration.CommonConfig()).ToConfigModel<CommonConfigModel>()
+            };
 
+            model.DistributedCacheConfigModel ??= new DistributedCacheConfigModel();
+            var distributedCacheType = (_appSettings?.DistributedCacheConfig ?? new SharedKernel.Configuration.DistributedCacheConfig()).DistributedCacheType;
+            model.DistributedCacheConfigModel.DistributedCacheTypeValues = await distributedCacheType.ToSelectListAsync();
+
+            model.EnvironmentVariables ??= new List<string>();
             model.EnvironmentVariables.AddRange(from property in model.GetType().GetProperties()
                                                 where property.Name != nameof(AppSettingsModel.EnvironmentVariables)
                                                 from pp in property.PropertyType.GetProperties()
