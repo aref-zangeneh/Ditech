@@ -49,6 +49,17 @@ export function useShippingMethods() {
   });
 }
 
+export function usePaymentMethods() {
+  return useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: async () => {
+      const res = await axiosInstance.get("/checkout/payment-methods");
+      return res.data?.paymentMethods || [];
+    },
+    staleTime: 1000 * 30,
+  });
+}
+
 export function useValidateCoupon() {
   return useMutation({
     mutationFn: async ({ code, subtotal }) => {
@@ -89,7 +100,7 @@ export function usePlaceOrder() {
   return useMutation({
     mutationFn: async (payload) => {
       const res = await axiosInstance.post("/checkout/orders", payload);
-      return res.data?.order;
+      return res.data;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["cart"] });

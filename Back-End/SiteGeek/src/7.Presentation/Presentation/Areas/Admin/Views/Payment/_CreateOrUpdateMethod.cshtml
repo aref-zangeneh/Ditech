@@ -1,0 +1,138 @@
+@using SharedKernel.Settings.Payment
+@model PaymentMethodConfig
+
+<div class="card card-default">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-info-circle mr-1"></i> اطلاعات پایه روش پرداخت</h3>
+    </div>
+    <div class="card-body">
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="Title">عنوان نمایشی در سایت <span class="text-danger">*</span></label>
+            <div class="col-md-9">
+                <input class="form-control" id="Title" name="Title" value="@Model.Title" required placeholder="مثلاً: درگاه زرین‌پال یا درگاه به‌پرداخت ملت" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="Category">دسته‌بندی روش پرداخت</label>
+            <div class="col-md-4">
+                <select class="form-control" id="Category" name="Category">
+                    <option value="online_gateway" selected="@(Model.Category == "online_gateway")">درگاه بانکی آنلاین (شتاب)</option>
+                    <option value="wallet" selected="@(Model.Category == "wallet")">کیف پول</option>
+                    <option value="installment" selected="@(Model.Category == "installment")">پرداخت اعتباری / اقساطی</option>
+                    <option value="offline" selected="@(Model.Category == "offline")">پرداخت در محل / کارت به کارت</option>
+                </select>
+            </div>
+            <label class="col-md-2 col-form-label" for="ProviderType">ارائه‌دهنده (Provider)</label>
+            <div class="col-md-3">
+                <select class="form-control" id="ProviderType" name="ProviderType">
+                    <option value="sandbox" selected="@(Model.ProviderType == "sandbox")">سندباکس تست (Sandbox)</option>
+                    <option value="zarinpal" selected="@(Model.ProviderType == "zarinpal")">زرین‌پال (ZarinPal)</option>
+                    <option value="behpardakht" selected="@(Model.ProviderType == "behpardakht")">به‌پرداخت ملت</option>
+                    <option value="saman" selected="@(Model.ProviderType == "saman")">سامان‌کیش (SEP)</option>
+                    <option value="parsian" selected="@(Model.ProviderType == "parsian")">پارسیان (PEC)</option>
+                    <option value="pasargad" selected="@(Model.ProviderType == "pasargad")">پاسارگاد (PEP)</option>
+                    <option value="idpay" selected="@(Model.ProviderType == "idpay")">آیدی‌پی (IDPay)</option>
+                    <option value="wallet" selected="@(Model.ProviderType == "wallet")">کیف پول دایتک</option>
+                    <option value="snapppay" selected="@(Model.ProviderType == "snapppay")">اسنپ‌پی (SnappPay)</option>
+                    <option value="cod" selected="@(Model.ProviderType == "cod")">پرداخت در محل (COD)</option>
+                    <option value="bank_transfer" selected="@(Model.ProviderType == "bank_transfer")">کارت به کارت / واریز بانکی</option>
+                    <option value="custom" selected="@(Model.ProviderType == "custom")">سفارشی (Custom)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="Id">شناسه یکتا (Slug)</label>
+            <div class="col-md-4">
+                <input class="form-control" dir="ltr" id="Id" name="Id" value="@Model.Id" @(string.IsNullOrEmpty(Model.Id) ? "" : "readonly") placeholder="مثلاً: zarinpal یا mellat" />
+            </div>
+            <label class="col-md-2 col-form-label" for="SystemName">نام سیستمی</label>
+            <div class="col-md-3">
+                <input class="form-control" dir="ltr" id="SystemName" name="SystemName" value="@Model.SystemName" placeholder="Payments.ZarinPal" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="Description">توضیحات برای مشتری</label>
+            <div class="col-md-9">
+                <textarea class="form-control" id="Description" name="Description" rows="2" placeholder="توضیح کوتاه زیر نام درگاه در صفحه پرداخت">@Model.Description</textarea>
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="DisplayOrder">ترتیب نمایش</label>
+            <div class="col-md-3">
+                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="DisplayOrder" name="DisplayOrder" value="@Model.DisplayOrder" />
+            </div>
+            <div class="col-md-6 d-flex align-items-center flex-wrap" style="gap: 18px;">
+                <div class="custom-control custom-switch">
+                    <input type="checkbox" class="custom-control-input" id="IsActive" name="IsActive" value="true" checked="@Model.IsActive" />
+                    <label class="custom-control-label" for="IsActive">فعال در فروشگاه</label>
+                </div>
+                <div class="custom-control custom-switch">
+                    <input type="checkbox" class="custom-control-input" id="IsSandbox" name="IsSandbox" value="true" checked="@Model.IsSandbox" />
+                    <label class="custom-control-label" for="IsSandbox">حالت سندباکس (تست)</label>
+                </div>
+                <div class="custom-control custom-switch">
+                    <input type="checkbox" class="custom-control-input" id="IsDefault" name="IsDefault" value="true" checked="@Model.IsDefault" />
+                    <label class="custom-control-label" for="IsDefault">روش پیش‌فرض</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card card-default">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-key mr-1"></i> تنظیمات اتصال به درگاه بانکی و محدودیت‌های مالی</h3>
+    </div>
+    <div class="card-body">
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="MerchantId">کد پذیرنده / ترمینال (MerchantId / TerminalId)</label>
+            <div class="col-md-9">
+                <input class="form-control" dir="ltr" id="MerchantId" name="MerchantId" value="@Model.MerchantId" placeholder="کد پذیرنده دریافتی از بانک یا زرین‌پال" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="Username">نام کاربری / کلید API</label>
+            <div class="col-md-4">
+                <input class="form-control" dir="ltr" id="Username" name="Username" value="@Model.Username" placeholder="اختیاری (برای ملت / سامان / آیدی‌پی)" />
+            </div>
+            <label class="col-md-2 col-form-label" for="Password">رمز عبور / Secret</label>
+            <div class="col-md-3">
+                <input type="password" class="form-control" dir="ltr" id="Password" name="Password" value="" placeholder="@(string.IsNullOrEmpty(Model.Password) ? "رمز درگاه" : "•••••• (برای تغییر وارد کنید)")" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="CallbackUrl">آدرس بازگشت (Callback URL)</label>
+            <div class="col-md-9">
+                <input class="form-control" dir="ltr" id="CallbackUrl" name="CallbackUrl" value="@Model.CallbackUrl" placeholder="/payment/callback/zarinpal" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="AdditionalFee">کارمزد اضافی (ریال)</label>
+            <div class="col-md-3">
+                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="AdditionalFee" name="AdditionalFee" value="@Model.AdditionalFee" />
+            </div>
+            <label class="col-md-3 col-form-label" for="MinOrderAmount">حداقل مبلغ سفارش (ریال)</label>
+            <div class="col-md-3">
+                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="MinOrderAmount" name="MinOrderAmount" value="@Model.MinOrderAmount" placeholder="اختیاری" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="MaxOrderAmount">حداکثر مبلغ سفارش (ریال)</label>
+            <div class="col-md-3">
+                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="MaxOrderAmount" name="MaxOrderAmount" value="@Model.MaxOrderAmount" placeholder="اختیاری" />
+            </div>
+            <label class="col-md-3 col-form-label" for="IconKey">آیکون نمایشی</label>
+            <div class="col-md-3">
+                <input class="form-control" dir="ltr" id="IconKey" name="IconKey" value="@Model.IconKey" placeholder="sandbox / mellat / saman / zarinpal / bank" />
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,33 @@
+@using Framework.UI
+@using SharedKernel.Settings.Payment
+@model PaymentMethodConfig
+
+@{
+    ViewBag.PageTitle = "افزودن روش پرداخت جدید";
+    Html.SetActiveMenuItemSystemName("Payment methods");
+}
+
+<form asp-action="CreateMethod" method="post">
+    @Html.AntiForgeryToken()
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            افزودن روش / درگاه پرداخت جدید
+            <small>
+                <i class="fas fa-arrow-circle-left"></i>
+                <a asp-action="Methods">بازگشت به لیست روش‌های پرداخت</a>
+            </small>
+        </h1>
+        <div class="float-right">
+            <button type="submit" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                ذخیره
+            </button>
+        </div>
+    </div>
+    <section class="content">
+        <div class="container-fluid">
+            <div asp-validation-summary="All" class="text-danger mb-2"></div>
+            @await Html.PartialAsync("_CreateOrUpdateMethod", Model)
+        </div>
+    </section>
+</form>

@@ -1,6 +1,7 @@
 using API.Security;
 using Domain.Entities.Catalog;
 using Domain.Entities.Common;
+using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
 using Domain.Entities.Discounts;
 using Domain.Entities.Orders;
@@ -8,6 +9,7 @@ using Domain.Entities.Orders.Enums;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using SharedKernel.Settings.Payment;
 using System.Text;
 using System.Xml.Linq;
 
@@ -31,6 +33,7 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<GiftCardUsageHistory> _giftCardUsageRepository;
     private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
     private readonly IRepository<CrossSellProduct> _crossSellRepository;
+    private readonly IRepository<Setting> _settingRepository;
     private readonly IConfiguration _configuration;
 
     private static readonly List<ShippingMethodOption> ShippingMethods = new()
@@ -57,6 +60,7 @@ public class CheckoutController : ControllerBase
         IRepository<GiftCardUsageHistory> giftCardUsageRepository,
         IRepository<RewardPointsHistory> rewardPointsRepository,
         IRepository<CrossSellProduct> crossSellRepository,
+        IRepository<Setting> settingRepository,
         IConfiguration configuration)
     {
         _customerRepository = customerRepository;
@@ -74,7 +78,47 @@ public class CheckoutController : ControllerBase
         _giftCardUsageRepository = giftCardUsageRepository;
         _rewardPointsRepository = rewardPointsRepository;
         _crossSellRepository = crossSellRepository;
+        _settingRepository = settingRepository;
         _configuration = configuration;
+    }
+
+    private async Task<List<PaymentMethodConfig>> LoadConfiguredPaymentMethodsAsync()
+    {
+        var allSettings = await _settingRepository.GetAllAsync(
+            q => q.Where(s => s.Name.ToLower() == PaymentMethodConfig.SettingKey && s.StoreId == 0),
+            includeDeleted: false);
+        var existing = allSettings.FirstOrDefault();
+        return PaymentMethodConfig.DeserializeOrDefault(existing?.Value)
+            .OrderBy(m => m.DisplayOrder)
+            .ThenBy(m => m.Title)
+            .ToList();
+    }
+
+    [HttpGet("/api/checkout/payment-methods")]
+    public async Task<IActionResult> GetPaymentMethods()
+    {
+        var configured = await LoadConfiguredPaymentMethodsAsync();
+        var active = configured
+            .Where(m => m.IsActive)
+            .Select(m => new
+            {
+                id = m.Id,
+                systemName = m.SystemName,
+                title = m.Title,
+                description = m.Description,
+                category = m.Category,
+                providerType = m.ProviderType,
+                isSandbox = m.IsSandbox,
+                isDefault = m.IsDefault,
+                displayOrder = m.DisplayOrder,
+                additionalFee = m.AdditionalFee,
+                minOrderAmount = m.MinOrderAmount,
+                maxOrderAmount = m.MaxOrderAmount,
+                iconKey = m.IconKey
+            })
+            .ToList();
+
+        return Ok(new { paymentMethods = active });
     }
 
     private async Task<Customer> ResolveCustomerAsync()
@@ -664,22 +708,77 @@ public class CheckoutController : ControllerBase
 
         var orderTotal = Math.Max(0m, amountBeforeGiftCard - giftCardApplied);
 
-        // Payment method & gateway
+        // Payment method & gateway (resolved dynamically from Admin -> Payment -> Methods)
+        var configuredMethods = await LoadConfiguredPaymentMethodsAsync();
+        var activeMethods = configuredMethods.Where(m => m.IsActive).ToList();
+
         var paymentMethod = (request.PaymentMethod ?? "online").Trim().ToLowerInvariant();
-        var gateway = (request.PaymentGateway ?? "behpardakht").Trim().ToLowerInvariant();
-        var (paymentSystemName, paymentStatusId, orderStatusId) = paymentMethod switch
+        var gateway = (request.PaymentGateway ?? string.Empty).Trim().ToLowerInvariant();
+
+        PaymentMethodConfig? selectedConfig = null;
+        if (paymentMethod == "online" || paymentMethod == "online_gateway")
         {
-            "cod" => ("Payments.CashOnDelivery", 10, 10),
-            "bank_transfer" => ("Payments.BankTransfer", 10, 10),
-            "wallet" => ("Payments.Wallet", 30, 20),
-            "snapppay" => ("Payments.SnappPay", 30, 20),
-            _ => gateway == "saman"
-                ? ("Payments.SamanKish", 30, 20)
-                : ("Payments.BehpardakhtMellat", 30, 20)
-        };
+            if (!string.IsNullOrWhiteSpace(gateway))
+                selectedConfig = activeMethods.FirstOrDefault(m =>
+                    m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                    m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase));
+
+            selectedConfig ??= activeMethods.FirstOrDefault(m => m.Category == "online_gateway" && m.IsDefault)
+                ?? activeMethods.FirstOrDefault(m => m.Category == "online_gateway");
+        }
+        else
+        {
+            selectedConfig = activeMethods.FirstOrDefault(m =>
+                m.Id.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase) ||
+                m.ProviderType.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase) ||
+                m.SystemName.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var paymentAdditionalFee = selectedConfig?.AdditionalFee ?? 0m;
+        var orderTotalWithFee = orderTotal + paymentAdditionalFee;
+
+        var isSandboxRedirect = selectedConfig != null &&
+            (selectedConfig.ProviderType.Equals("sandbox", StringComparison.OrdinalIgnoreCase) ||
+             (selectedConfig.Category == "online_gateway" && selectedConfig.IsSandbox));
+
+        string paymentSystemName;
+        int paymentStatusId;
+        int orderStatusId;
+
+        if (selectedConfig != null)
+        {
+            paymentSystemName = selectedConfig.SystemName;
+            if (isSandboxRedirect || selectedConfig.Category == "offline")
+            {
+                paymentStatusId = 10; // Pending (awaits sandbox verify or COD payment)
+                orderStatusId = 10;   // Pending
+            }
+            else
+            {
+                paymentStatusId = 30; // Paid
+                orderStatusId = 20;   // Processing
+            }
+        }
+        else
+        {
+            (paymentSystemName, paymentStatusId, orderStatusId) = paymentMethod switch
+            {
+                "cod" => ("Payments.CashOnDelivery", 10, 10),
+                "bank_transfer" => ("Payments.BankTransfer", 10, 10),
+                "wallet" => ("Payments.Wallet", 30, 20),
+                "snapppay" => ("Payments.SnappPay", 30, 20),
+                _ => gateway == "saman"
+                    ? ("Payments.SamanKish", 30, 20)
+                    : ("Payments.BehpardakhtMellat", 30, 20)
+            };
+        }
 
         var now = DateTime.UtcNow;
         var customOrderNumber = $"DT-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+        var sandboxToken = isSandboxRedirect ? $"SBX-{Guid.NewGuid():N}"[..16].ToUpperInvariant() : null;
+        var directTxCode = (!isSandboxRedirect && paymentStatusId == 30)
+            ? $"TX-{Random.Shared.Next(10000000, 99999999)}"
+            : null;
 
         var notesParts = new List<string>();
         if (!string.IsNullOrWhiteSpace(request.BuyerType))
@@ -705,6 +804,8 @@ public class CheckoutController : ControllerBase
             ShippingStatusId = pickupInStore ? 10 : 20,
             PaymentStatusId = paymentStatusId,
             PaymentMethodSystemName = paymentSystemName,
+            AuthorizationTransactionId = sandboxToken ?? directTxCode,
+            AuthorizationTransactionCode = directTxCode,
             CustomerCurrencyCode = "IRR",
             CurrencyRate = 1m,
             CustomerTaxDisplayTypeId = 0,
@@ -715,13 +816,13 @@ public class CheckoutController : ControllerBase
             OrderSubTotalDiscountExclTax = productDiscountTotal,
             OrderShippingInclTax = shippingCost,
             OrderShippingExclTax = shippingCost,
-            PaymentMethodAdditionalFeeInclTax = 0m,
-            PaymentMethodAdditionalFeeExclTax = 0m,
+            PaymentMethodAdditionalFeeInclTax = paymentAdditionalFee,
+            PaymentMethodAdditionalFeeExclTax = paymentAdditionalFee,
             TaxRates = string.Empty,
             OrderTax = 0m,
             OrderDiscount = couponDiscount,
             CustomerClubDiscount = clubDiscount,
-            OrderTotal = orderTotal,
+            OrderTotal = orderTotalWithFee,
             RefundedAmount = 0m,
             CheckoutAttributeDescription = string.Join(" | ", notesParts),
             CheckoutAttributesXml = string.Empty,
@@ -831,6 +932,9 @@ public class CheckoutController : ControllerBase
 
         return Ok(new
         {
+            requiresPaymentRedirect = isSandboxRedirect,
+            paymentRedirectUrl = isSandboxRedirect ? $"/payment/sandbox?orderId={order.Id}&token={sandboxToken}" : null,
+            paymentToken = sandboxToken,
             order = new
             {
                 id = order.Id,
@@ -840,13 +944,15 @@ public class CheckoutController : ControllerBase
                 orderStatus = TranslateOrderStatus(order.OrderStatusId),
                 paymentStatusId = order.PaymentStatusId,
                 paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
+                transactionCode = order.AuthorizationTransactionCode,
                 shippingStatusId = order.ShippingStatusId,
                 shippingStatus = TranslateShippingStatus(order.ShippingStatusId),
                 shippingMethod = order.ShippingMethod,
-                paymentMethod = TranslatePaymentMethod(order.PaymentMethodSystemName),
+                paymentMethod = selectedConfig?.Title ?? TranslatePaymentMethod(order.PaymentMethodSystemName),
                 subtotal = order.OrderSubtotalInclTax,
                 productDiscount = order.OrderSubTotalDiscountInclTax,
                 shippingCost = order.OrderShippingInclTax,
+                paymentAdditionalFee = order.PaymentMethodAdditionalFeeInclTax,
                 couponDiscount = order.OrderDiscount,
                 clubDiscount = order.CustomerClubDiscount,
                 giftCardDiscount = giftCardApplied,
@@ -859,6 +965,104 @@ public class CheckoutController : ControllerBase
                 items = responseItems
             }
         });
+    }
+
+    [HttpGet("/api/checkout/sandbox/{orderId:int}")]
+    public async Task<IActionResult> GetSandboxSession(int orderId, [FromQuery] string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return BadRequest(new { message = "توکن درگاه پرداخت نامعتبر است." });
+
+        var order = await _orderRepository.GetByIdAsync(orderId, includeDeleted: false);
+        if (order == null || order.Deleted)
+            return NotFound(new { message = "سفارش مورد نظر یافت نشد." });
+
+        if (!string.Equals(order.AuthorizationTransactionId, token.Trim(), StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "توکن پرداخت با سفارش مطابقت ندارد." });
+
+        var billingAddress = await _addressRepository.GetByIdAsync(order.BillingAddressId, includeDeleted: false);
+        var items = await _orderItemRepository.GetAllAsync(
+            q => q.Where(i => i.OrderId == order.Id),
+            includeDeleted: false);
+
+        var configured = await LoadConfiguredPaymentMethodsAsync();
+        var methodCfg = configured.FirstOrDefault(m =>
+            m.SystemName.Equals(order.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
+
+        return Ok(new
+        {
+            orderId = order.Id,
+            orderNumber = order.CustomOrderNumber,
+            amount = order.OrderTotal,
+            merchantName = "فروشگاه اینترنتی دای‌تک",
+            merchantId = methodCfg?.MerchantId ?? "SANDBOX-DAITECH-001",
+            gatewayTitle = methodCfg?.Title ?? TranslatePaymentMethod(order.PaymentMethodSystemName),
+            customerName = billingAddress != null ? $"{billingAddress.FirstName} {billingAddress.LastName}".Trim() : "مشتری دای‌تک",
+            itemsCount = items.Sum(i => i.Quantity),
+            paymentStatusId = order.PaymentStatusId,
+            paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
+            transactionCode = order.AuthorizationTransactionCode,
+            isPaid = order.PaymentStatusId == 30
+        });
+    }
+
+    [HttpPost("/api/checkout/sandbox/verify")]
+    public async Task<IActionResult> VerifySandboxPayment([FromBody] SandboxVerifyRequest request)
+    {
+        if (request == null || request.OrderId <= 0 || string.IsNullOrWhiteSpace(request.Token))
+            return BadRequest(new { message = "اطلاعات تایید پرداخت ناقص است." });
+
+        var order = await _orderRepository.GetByIdAsync(request.OrderId, includeDeleted: false);
+        if (order == null || order.Deleted)
+            return NotFound(new { message = "سفارش یافت نشد." });
+
+        if (!string.Equals(order.AuthorizationTransactionId, request.Token.Trim(), StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "توکن پرداخت نامعتبر است." });
+
+        var isSuccess = string.Equals(request.Status, "success", StringComparison.OrdinalIgnoreCase);
+
+        if (isSuccess)
+        {
+            if (order.PaymentStatusId != 30)
+            {
+                var refCode = $"{Random.Shared.Next(100000, 999999)}{Random.Shared.Next(1000, 9999)}";
+                order.AuthorizationTransactionCode = refCode;
+                order.AuthorizationTransactionResult = string.IsNullOrWhiteSpace(request.CardNumber)
+                    ? "Sandbox Approved"
+                    : $"Sandbox Approved (Card: {request.CardNumber.Trim()})";
+                order.PaymentStatusId = 30; // Paid
+                order.OrderStatusId = 20;   // Processing
+                order.PaidDateUtc = DateTime.UtcNow;
+                await _orderRepository.UpdateAsync(order, publishEvent: false);
+            }
+
+            return Ok(new
+            {
+                success = true,
+                message = "پرداخت با موفقیت انجام شد.",
+                orderId = order.Id,
+                orderNumber = order.CustomOrderNumber,
+                transactionCode = order.AuthorizationTransactionCode,
+                amount = order.OrderTotal,
+                paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
+                orderStatus = TranslateOrderStatus(order.OrderStatusId),
+                paymentMethod = TranslatePaymentMethod(order.PaymentMethodSystemName)
+            });
+        }
+        else
+        {
+            order.AuthorizationTransactionResult = "Sandbox Payment Cancelled / Failed";
+            await _orderRepository.UpdateAsync(order, publishEvent: false);
+
+            return Ok(new
+            {
+                success = false,
+                message = "پرداخت ناموفق بود یا توسط کاربر لغو شد.",
+                orderId = order.Id,
+                orderNumber = order.CustomOrderNumber,
+                paymentStatus = TranslatePaymentStatus(order.PaymentStatusId)
+            });
+        }
     }
 
     [HttpGet("/api/orders")]
@@ -1131,14 +1335,34 @@ public class CheckoutController : ControllerBase
 
     private static string TranslatePaymentMethod(string? sysName) => sysName switch
     {
+        "Payments.Sandbox" => "درگاه بانکی تست (سندباکس)",
         "Payments.BehpardakhtMellat" => "درگاه آنلاین به‌پرداخت ملت",
         "Payments.SamanKish" => "درگاه آنلاین سامان کیش",
+        "Payments.ZarinPal" => "درگاه آنلاین زرین‌پال",
+        "Payments.Parsian" => "درگاه آنلاین پارسیان",
+        "Payments.Pasargad" => "درگاه آنلاین پاسارگاد",
+        "Payments.IDPay" => "درگاه آنلاین آیدی‌پی",
         "Payments.Wallet" => "کیف پول دای‌تک",
         "Payments.SnappPay" => "پرداخت اقساطی اسنپ‌پی",
         "Payments.CashOnDelivery" => "پرداخت در محل",
         "Payments.BankTransfer" => "کارت به کارت / حواله بانکی",
-        _ => "پرداخت آنلاین اینترنتی"
+        _ => string.IsNullOrWhiteSpace(sysName) ? "پرداخت آنلاین اینترنتی" : sysName
     };
+
+    public sealed class SandboxVerifyRequest
+    {
+        [JsonProperty("orderId")]
+        public int OrderId { get; set; }
+
+        [JsonProperty("token")]
+        public string Token { get; set; } = string.Empty;
+
+        [JsonProperty("status")]
+        public string Status { get; set; } = "success";
+
+        [JsonProperty("cardNumber")]
+        public string? CardNumber { get; set; }
+    }
 
     public sealed record ShippingMethodOption(
         [property: JsonProperty("id")] string Id,

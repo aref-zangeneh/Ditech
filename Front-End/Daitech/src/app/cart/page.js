@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import solarDelivery from "../../../public/images/icon/solar-delivery.svg";
 import {
   useCart,
@@ -18,6 +19,7 @@ import {
   useCreateAddress,
   useDeleteAddress,
   useShippingMethods,
+  usePaymentMethods,
   useValidateCoupon,
   useValidateGiftCard,
   useCheckoutExtras,
@@ -44,6 +46,7 @@ const DELIVERY_SLOTS = [
 ];
 
 export default function CartPage() {
+  const router = useRouter();
   const { data: cartData, isLoading: cartLoading } = useCart();
   const addToCart = useAddToCart();
   const updateCartItem = useUpdateCartItem();
@@ -57,6 +60,7 @@ export default function CartPage() {
   const createAddress = useCreateAddress();
   const deleteAddress = useDeleteAddress();
   const { data: shippingMethods = [] } = useShippingMethods();
+  const { data: configuredPaymentMethods = [] } = usePaymentMethods();
   const { data: extrasData } = useCheckoutExtras();
   const validateCoupon = useValidateCoupon();
   const validateGiftCard = useValidateGiftCard();
@@ -108,9 +112,35 @@ export default function CartPage() {
   const [deliveryDate, setDeliveryDate] = useState(DELIVERY_SLOTS[0]);
   const [shippingNotes, setShippingNotes] = useState("");
 
-  // Payment, Coupon & Gift Card state (Figma Step 3)
-  const [paymentMethod, setPaymentMethod] = useState("online"); // online | wallet | snapppay | cod
-  const [paymentGateway, setPaymentGateway] = useState("behpardakht"); // behpardakht | saman
+  // Payment, Coupon & Gift Card state (Figma Step 3 - synced with Admin -> Payment -> Methods)
+  const [paymentMethod, setPaymentMethod] = useState("online");
+  const [paymentGateway, setPaymentGateway] = useState("sandbox");
+  const [paymentInitialized, setPaymentInitialized] = useState(false);
+
+  const onlineGateways = useMemo(
+    () => configuredPaymentMethods.filter((m) => m.category === "online_gateway"),
+    [configuredPaymentMethods]
+  );
+  const otherPaymentMethods = useMemo(
+    () => configuredPaymentMethods.filter((m) => m.category !== "online_gateway"),
+    [configuredPaymentMethods]
+  );
+
+  useEffect(() => {
+    if (paymentInitialized || configuredPaymentMethods.length === 0) return;
+    const defaultItem =
+      configuredPaymentMethods.find((m) => m.isDefault) || configuredPaymentMethods[0];
+    if (defaultItem) {
+      if (defaultItem.category === "online_gateway") {
+        setPaymentMethod("online");
+        setPaymentGateway(defaultItem.id);
+      } else {
+        setPaymentMethod(defaultItem.id);
+        if (onlineGateways[0]) setPaymentGateway(onlineGateways[0].id);
+      }
+      setPaymentInitialized(true);
+    }
+  }, [configuredPaymentMethods, onlineGateways, paymentInitialized]);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponMsg, setCouponMsg] = useState(null);
@@ -343,7 +373,7 @@ export default function CartPage() {
     }
 
     try {
-      const order = await placeOrder.mutateAsync({
+      const result = await placeOrder.mutateAsync({
         addressId: selectedAddressId,
         shippingAddressId: selectedAddressId,
         billingSameAsShipping,
@@ -358,7 +388,13 @@ export default function CartPage() {
         deliveryDate,
         shippingNotes,
       });
-      setCompletedOrder(order);
+
+      if (result?.requiresPaymentRedirect && result?.paymentRedirectUrl) {
+        router.push(result.paymentRedirectUrl);
+        return;
+      }
+
+      setCompletedOrder(result?.order || result);
       setStep("success");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -1120,79 +1156,73 @@ export default function CartPage() {
                   <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
                     <h2 className="text-[15px] font-[600] text-[#292A33]">نحوه پرداخت</h2>
 
-                    {/* Online Gateways */}
-                    <div
-                      onClick={() => setPaymentMethod("online")}
-                      className={`p-4 rounded-[14px] border cursor-pointer space-y-3 transition-all ${
-                        paymentMethod === "online"
-                          ? "border-[#F57313] bg-[#FFF3EB]/40"
-                          : "border-[#E6E7EF] bg-[#F9F9FD]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                            paymentMethod === "online" ? "border-[#F57313]" : "border-gray-300"
-                          }`}
-                        >
-                          {paymentMethod === "online" && (
-                            <span className="w-2 h-2 rounded-full bg-[#F57313]" />
-                          )}
-                        </span>
-                        <div>
-                          <p className="text-[13px] font-[600] text-[#292A33]">
-                            درگاه‌های پرداخت آنلاین
-                          </p>
-                          <p className="text-[11px] text-[#6F7285]">
-                            جهت پرداخت یکی از درگاه‌های زیر را انتخاب کنید
-                          </p>
+                    {/* Online Gateways (Dynamic from Admin -> Payment -> Methods) */}
+                    {onlineGateways.length > 0 && (
+                      <div
+                        onClick={() => {
+                          setPaymentMethod("online");
+                          if (!onlineGateways.some((g) => g.id === paymentGateway)) {
+                            setPaymentGateway(onlineGateways[0].id);
+                          }
+                        }}
+                        className={`p-4 rounded-[14px] border cursor-pointer space-y-3 transition-all ${
+                          paymentMethod === "online"
+                            ? "border-[#F57313] bg-[#FFF3EB]/40"
+                            : "border-[#E6E7EF] bg-[#F9F9FD]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                              paymentMethod === "online" ? "border-[#F57313]" : "border-gray-300"
+                            }`}
+                          >
+                            {paymentMethod === "online" && (
+                              <span className="w-2 h-2 rounded-full bg-[#F57313]" />
+                            )}
+                          </span>
+                          <div>
+                            <p className="text-[13px] font-[600] text-[#292A33]">
+                              درگاه‌های پرداخت آنلاین
+                            </p>
+                            <p className="text-[11px] text-[#6F7285]">
+                              جهت پرداخت یکی از درگاه‌های فعال زیر را انتخاب کنید
+                            </p>
+                          </div>
                         </div>
+
+                        {paymentMethod === "online" && (
+                          <div className="flex flex-wrap gap-3 pr-6">
+                            {onlineGateways.map((gw) => (
+                              <button
+                                key={gw.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPaymentMethod("online");
+                                  setPaymentGateway(gw.id);
+                                }}
+                                className={`px-4 py-2.5 rounded-[10px] border text-[12px] font-[500] cursor-pointer transition-all flex items-center gap-2 ${
+                                  paymentGateway === gw.id
+                                    ? "border-[#F57313] bg-white text-[#F57313] shadow-xs"
+                                    : "border-[#E6E7EF] bg-white text-[#6F7285] hover:border-[#F57313]/50"
+                                }`}
+                              >
+                                <span>{gw.title}</span>
+                                {gw.isSandbox && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-[600] bg-amber-100 text-amber-800">
+                                    سندباکس
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
+                    )}
 
-                      {paymentMethod === "online" && (
-                        <div className="flex flex-wrap gap-3 pr-6">
-                          {[
-                            { id: "behpardakht", label: "به‌پرداخت ملت" },
-                            { id: "saman", label: "سامان کیش" },
-                          ].map((gw) => (
-                            <button
-                              key={gw.id}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPaymentGateway(gw.id);
-                              }}
-                              className={`px-4 py-2.5 rounded-[10px] border text-[12px] font-[500] cursor-pointer transition-all ${
-                                paymentGateway === gw.id
-                                  ? "border-[#F57313] bg-white text-[#F57313] shadow-xs"
-                                  : "border-[#E6E7EF] bg-white text-[#6F7285] hover:border-[#F57313]/50"
-                              }`}
-                            >
-                              {gw.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Other Methods (Wallet, SnappPay, COD) */}
-                    {[
-                      {
-                        id: "wallet",
-                        title: "استفاده از کیف پول دای‌تک",
-                        desc: "پرداخت مستقیم از اعتبار حساب کاربری",
-                      },
-                      {
-                        id: "snapppay",
-                        title: "پرداخت اقساطی اسنپ‌پی",
-                        desc: "پرداخت در ۴ قسط بدون پیش‌پرداخت",
-                      },
-                      {
-                        id: "cod",
-                        title: "پرداخت در محل (ویژه تهران)",
-                        desc: "پرداخت وجه سفارش با کارت‌خوان سیار هنگام تحویل",
-                      },
-                    ].map((pm) => {
+                    {/* Other Active Payment Methods (Wallet, SnappPay, COD, etc. from Admin) */}
+                    {otherPaymentMethods.map((pm) => {
                       const active = paymentMethod === pm.id;
                       return (
                         <button
@@ -1216,7 +1246,9 @@ export default function CartPage() {
                           </span>
                           <div>
                             <p className="text-[13px] font-[600] text-[#292A33]">{pm.title}</p>
-                            <p className="text-[11px] text-[#6F7285] mt-0.5">{pm.desc}</p>
+                            {pm.description && (
+                              <p className="text-[11px] text-[#6F7285] mt-0.5">{pm.description}</p>
+                            )}
                           </div>
                         </button>
                       );

@@ -1,142 +1,273 @@
-@model Presentation.Areas.Admin.Models.Payments.PaymentMethodsModel
-@using Framework.Infrastructure
-@using Framework.Models.AdminAreaTour
-@using Framework.Models.DataTables
-@using Framework.TagHelpers.Admin
-@using Framework.TagHelpers.Shared
 @using Framework.UI
-@using Presentation.Areas.Admin.Models.Payments
+@using SharedKernel.Settings.Payment
+@model List<PaymentMethodConfig>
 
 @{
-    //page title
-    ViewBag.PageTitle = T("Admin.Configuration.Payment.Methods").Text;
-    //tour step
-    ViewBag.TourStep = TourStep.PaymentMethods;
-    //active menu item (system name)
+    ViewBag.PageTitle = "روش‌های پرداخت و درگاه‌های بانکی";
     Html.SetActiveMenuItemSystemName("Payment methods");
-}
 
-@await Html.PartialAsync("_AdminTour")
+    var totalCount = Model?.Count ?? 0;
+    var activeCount = Model?.Count(m => m.IsActive) ?? 0;
+    var onlineActiveCount = Model?.Count(m => m.IsActive && m.Category == "online_gateway") ?? 0;
+    var sandboxMethod = Model?.FirstOrDefault(m => m.ProviderType == "sandbox" || m.Id == "sandbox");
+    var sandboxActive = sandboxMethod?.IsActive == true;
+
+    string CategoryLabel(string cat) => cat switch
+    {
+        "online_gateway" => "درگاه بانکی آنلاین",
+        "wallet" => "کیف پول",
+        "installment" => "پرداخت اعتباری / اقساطی",
+        "offline" => "پرداخت در محل / کارت به کارت",
+        _ => cat
+    };
+
+    string CategoryBadge(string cat) => cat switch
+    {
+        "online_gateway" => "badge-primary",
+        "wallet" => "badge-info",
+        "installment" => "badge-warning",
+        "offline" => "badge-secondary",
+        _ => "badge-light"
+    };
+}
 
 <div class="content-header clearfix">
     <h1 class="float-left">
-        @T("Admin.Configuration.Payment.Methods")
+        <i class="fas fa-credit-card mr-1"></i>
+        روش‌های پرداخت و درگاه‌های بانکی
     </h1>
+    <div class="float-right">
+        <a asp-action="CreateMethod" class="btn btn-primary">
+            <i class="fas fa-plus-square"></i>
+            افزودن روش / درگاه پرداخت جدید
+        </a>
+        <a asp-action="MethodRestrictionStatePrevinces" class="btn btn-outline-secondary ml-1">
+            <i class="fas fa-map-marked-alt"></i>
+            محدودیت‌های پرداخت
+        </a>
+    </div>
 </div>
 
 <section class="content">
     <div class="container-fluid">
-        <div class="form-horizontal">
-            <div class="cards-group">
-                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.PaymentMethodListTop, additionalData = Model })
-                <div class="card card-default">
-                    <div class="card-body">
-                        <p>
-                            <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.PaymentMethods")" asp-add-wrapper="false"/>
-                            @T("Admin.Configuration.Payment.Methods.DownloadMorePlugins")
-                        </p>
-
-                        <div id="payment-methods-area">
-                            @await Html.PartialAsync("Table", new DataTablesModel
-                            {
-                                Name = "paymentmethods-grid",
-                                RowIdBasedOnField = nameof(PaymentMethodModel.SystemName),
-                                UrlRead = new DataUrl("Methods", "Payment", null),
-                                UrlUpdate = new DataUrl("MethodUpdate", "Payment", null),
-                                Length = Model.PaymentsMethod.PageSize,
-                                LengthMenu = Model.PaymentsMethod.AvailablePageSizes,
-                                ColumnCollection = new List<ColumnProperty>
-                                    {
-                                        new ColumnProperty(nameof(PaymentMethodModel.FriendlyName))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.FriendlyName").Text,
-                                            Editable = true,
-                                            EditType = EditType.String
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.SystemName))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.SystemName").Text,
-                                            Width = "100"
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.SupportCapture))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.SupportCapture").Text,
-                                            Width = "100",
-                                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
-                                            Render = new RenderBoolean()
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.SupportRefund))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.SupportRefund").Text,
-                                            Width = "100",
-                                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
-                                            Render = new RenderBoolean()
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.SupportPartiallyRefund))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.SupportPartiallyRefund").Text,
-                                            Width = "100",
-                                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
-                                            Render = new RenderBoolean()
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.SupportVoid))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.SupportVoid").Text,
-                                            Width = "100",
-                                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
-                                            Render = new RenderBoolean()
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.RecurringPaymentType))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.RecurringPaymentType").Text,
-                                            Width = "150"
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.DisplayOrder))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.DisplayOrder").Text,
-                                            Width = "100",
-                                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
-                                            Editable = true,
-                                            EditType = EditType.Number
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.IsActive))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Fields.IsActive").Text,
-                                            Width = "100",
-                                            ClassName = SiteGeekColumnClassDefaults.CenterAll,
-                                            Render = new RenderBoolean(),
-                                            Editable = true,
-                                            EditType = EditType.Checkbox
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.SystemName))
-                                        {
-                                            Title = T("Admin.Configuration.Payment.Methods.Configure").Text,
-                                            Width = "120",
-                                            ClassName =  SiteGeekColumnClassDefaults.Button + " column-configure",
-                                            Render = new RenderCustom("renderColumnConfigure")
-                                        },
-                                        new ColumnProperty(nameof(PaymentMethodModel.SystemName))
-                                        {
-                                            Title = T("Admin.Common.Edit").Text,
-                                            Width = "80",
-                                            ClassName =  SiteGeekColumnClassDefaults.Button + " column-edit",
-                                            Render = new RenderButtonsInlineEdit()
-                                        }
-                                    }
-                            })
-                        </div>
-                        <script>
-                        function renderColumnConfigure(data, type, row, meta) {
-                            if (row.ConfigurationUrl && row.ConfigurationUrl.length > 0) {
-                                return '<a class="btn btn-default" href="' + row.ConfigurationUrl + '"><i class="fas fa-cog"></i>@T("Admin.Configuration.Payment.Methods.Configure").Text</a>';
-                            } else {
-                                return '';
-                            }
-                        }
-                        </script>
+        <!-- KPI Summary Row -->
+        <div class="row mb-3">
+            <div class="col-md-4">
+                <div class="info-box mb-0">
+                    <span class="info-box-icon bg-info"><i class="fas fa-wallet"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">کل روش‌های تعریف‌شده</span>
+                        <span class="info-box-number">@totalCount روش</span>
                     </div>
                 </div>
-                @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.PaymentMethodListBottom, additionalData = Model })
+            </div>
+            <div class="col-md-4">
+                <div class="info-box mb-0">
+                    <span class="info-box-icon bg-success"><i class="fas fa-check-circle"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">روش‌های فعال در سایت</span>
+                        <span class="info-box-number">@activeCount روش (@onlineActiveCount درگاه آنلاین)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="info-box mb-0">
+                    <span class="info-box-icon @(sandboxActive ? "bg-warning" : "bg-secondary")"><i class="fas fa-flask"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">درگاه بانکی تست (سندباکس)</span>
+                        <span class="info-box-number">@(sandboxActive ? "فعال (آماده تست خرید)" : "غیرفعال")</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sandbox Quick-Control Banner -->
+        @if (sandboxMethod != null)
+        {
+            <div class="alert @(sandboxActive ? "alert-warning" : "alert-secondary") d-flex align-items-center justify-content-between flex-wrap" style="gap: 12px;">
+                <div>
+                    <h5 class="mb-1">
+                        <i class="fas fa-flask mr-1"></i>
+                        درگاه بانکی تست (سندباکس دایتک):
+                        @if (sandboxActive)
+                        {
+                            <span class="badge badge-success ml-1">فعال در فروشگاه</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-dark ml-1">غیرفعال</span>
+                        }
+                    </h5>
+                    <p class="mb-0" style="font-size: 13px;">
+                        این درگاه برای شبیه‌سازی پرداخت آنلاین (موفق / ناموفق) و صدور شماره تراکنش تستی طراحی شده است. هنگام راه‌اندازی نهایی سایت می‌توانید با یک کلیک آن را غیرفعال کرده و درگاه واقعی (زرین‌پال، به‌پرداخت ملت، سامان‌کیش و...) را فعال کنید.
+                    </p>
+                </div>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <form asp-action="ToggleMethod" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@sandboxMethod.Id" />
+                        <button type="submit" class="btn @(sandboxActive ? "btn-dark" : "btn-success") btn-sm">
+                            <i class="fas @(sandboxActive ? "fa-power-off" : "fa-play")"></i>
+                            @(sandboxActive ? "غیرفعال کردن سندباکس" : "فعال کردن سندباکس")
+                        </button>
+                    </form>
+                    <a asp-action="EditMethod" asp-route-id="@sandboxMethod.Id" class="btn btn-outline-dark btn-sm">
+                        <i class="fas fa-sliders-h"></i>
+                        تنظیمات سندباکس
+                    </a>
+                </div>
+            </div>
+        }
+
+        <!-- Methods Table -->
+        <div class="card card-default">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h3 class="card-title mb-0">
+                    <i class="fas fa-list mr-1"></i>
+                    لیست روش‌های پرداخت و درگاه‌ها (متصل زنده به API فروشگاه)
+                </h3>
+                <span class="text-muted" style="font-size: 12px;">
+                    API: <code>GET /api/checkout/payment-methods</code>
+                </span>
+            </div>
+            <div class="card-body p-0 table-responsive">
+                <table class="table table-hover table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 65px;" class="text-center">ترتیب</th>
+                            <th>عنوان و توضیحات</th>
+                            <th style="width: 160px;">دسته‌بندی</th>
+                            <th style="width: 145px;" class="text-center">حالت اجرا</th>
+                            <th style="width: 140px;" class="text-center">احراز هویت درگاه</th>
+                            <th style="width: 120px;" class="text-center">کارمزد اضافی</th>
+                            <th style="width: 120px;" class="text-center">وضعیت</th>
+                            <th style="width: 240px;" class="text-center">عملیات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model == null || !Model.Any())
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-4">
+                                    هیچ روش پرداختی تعریف نشده است. روی «افزودن روش / درگاه پرداخت جدید» کلیک کنید.
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model)
+                            {
+                                var hasCredentials = !string.IsNullOrWhiteSpace(item.MerchantId) || !string.IsNullOrWhiteSpace(item.Username);
+                                <tr>
+                                    <td class="text-center align-middle">
+                                        <span class="badge badge-light border">@item.DisplayOrder</span>
+                                    </td>
+                                    <td class="align-middle">
+                                        <div class="font-weight-bold">
+                                            @item.Title
+                                            @if (item.IsDefault)
+                                            {
+                                                <span class="badge badge-success ml-1"><i class="fas fa-star"></i> پیش‌فرض</span>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(item.Description))
+                                        {
+                                            <div class="text-muted" style="font-size: 12px;">@item.Description</div>
+                                        }
+                                        <div class="text-muted mt-1" style="font-size: 11px;" dir="ltr">
+                                            <code>@item.SystemName</code> • id: <code>@item.Id</code>
+                                        </div>
+                                    </td>
+                                    <td class="align-middle">
+                                        <span class="badge @CategoryBadge(item.Category)">@CategoryLabel(item.Category)</span>
+                                    </td>
+                                    <td class="text-center align-middle">
+                                        @if (item.Category == "online_gateway")
+                                        {
+                                            if (item.IsSandbox)
+                                            {
+                                                <span class="badge badge-warning">سندباکس (تست)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge badge-info">درگاه واقعی</span>
+                                            }
+                                            @if (item.ProviderType != "sandbox")
+                                            {
+                                                <form asp-action="ToggleSandboxMode" method="post" class="mt-1">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@item.Id" />
+                                                    <button type="submit" class="btn btn-link btn-xs p-0" style="font-size: 11px;">
+                                                        @(item.IsSandbox ? "تغییر به واقعی" : "تغییر به تست")
+                                                    </button>
+                                                </form>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted" style="font-size: 12px;">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-center align-middle">
+                                        @if (item.Category == "online_gateway")
+                                        {
+                                            if (hasCredentials)
+                                            {
+                                                <span class="badge badge-success"><i class="fas fa-key"></i> تنظیم شده</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge badge-light border text-muted">نیاز به کلید</span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted" style="font-size: 12px;">نیاز ندارد</span>
+                                        }
+                                    </td>
+                                    <td class="text-center align-middle">
+                                        @(item.AdditionalFee > 0 ? $"{item.AdditionalFee:N0} ریال" : "رایگان")
+                                    </td>
+                                    <td class="text-center align-middle">
+                                        <form asp-action="ToggleMethod" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-xs @(item.IsActive ? "btn-success" : "btn-outline-secondary")" title="تغییر وضعیت فعال/غیرفعال">
+                                                <i class="fas @(item.IsActive ? "fa-toggle-on" : "fa-toggle-off")"></i>
+                                                @(item.IsActive ? "فعال" : "غیرفعال")
+                                            </button>
+                                        </form>
+                                    </td>
+                                    <td class="text-center align-middle">
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            @if (!item.IsDefault)
+                                            {
+                                                <form asp-action="SetDefaultMethod" method="post" class="d-inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="id" value="@item.Id" />
+                                                    <button type="submit" class="btn btn-outline-success btn-sm" title="تنظیم به‌عنوان پیش‌فرض">
+                                                        <i class="far fa-star"></i>
+                                                    </button>
+                                                </form>
+                                            }
+                                            <a asp-action="EditMethod" asp-route-id="@item.Id" class="btn btn-default btn-sm">
+                                                <i class="fas fa-cog"></i>
+                                                تنظیمات
+                                            </a>
+                                            <form asp-action="DeleteMethod" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف روش پرداخت «@item.Title» اطمینان دارید؟');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@item.Id" />
+                                                <button type="submit" class="btn btn-danger btn-sm" title="حذف">
+                                                    <i class="far fa-trash-alt"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
