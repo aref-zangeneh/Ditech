@@ -1,0 +1,134 @@
+@model Presentation.Areas.Admin.Models.Blogs.BlogPostAdminListModel
+@using Framework.UI
+
+@{
+    ViewBag.PageTitle = "مطالب وبلاگ";
+    Html.SetActiveMenuItemSystemName("Blog posts");
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        مطالب وبلاگ
+    </h1>
+    <div class="float-right">
+        <a asp-action="Create" class="btn btn-primary">
+            <i class="fas fa-plus-square"></i>
+            افزودن مطلب جدید
+        </a>
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="card card-default">
+            <div class="card-body">
+                <form asp-action="List" method="get" class="form-inline mb-3">
+                    <div class="input-group" style="max-width: 420px; width: 100%;">
+                        <input type="text"
+                               name="q"
+                               value="@Model.SearchQuery"
+                               class="form-control"
+                               placeholder="جستجو در عنوان، برچسب یا نامک مقاله..." />
+                        <div class="input-group-append">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-search"></i>
+                                جستجو
+                            </button>
+                            @if (!string.IsNullOrWhiteSpace(Model.SearchQuery))
+                            {
+                                <a asp-action="List" class="btn btn-default">پاک کردن</a>
+                            }
+                        </div>
+                    </div>
+                </form>
+
+                @if (Model.Posts.Count == 0)
+                {
+                    <div class="alert alert-info mb-0">
+                        هیچ مطلب بلاگی یافت نشد. برای ثبت اولین مقاله روی دکمه «افزودن مطلب جدید» کلیک کنید.
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover table-striped">
+                            <thead>
+                                <tr>
+                                    <th style="width: 70px;">شناسه</th>
+                                    <th>عنوان مقاله</th>
+                                    <th style="width: 190px;">نامک (URL)</th>
+                                    <th style="width: 180px;">برچسب‌ها</th>
+                                    <th style="width: 90px;" class="text-center">ترتیب</th>
+                                    <th style="width: 110px;" class="text-center">منتخب خانه</th>
+                                    <th style="width: 100px;" class="text-center">وضعیت</th>
+                                    <th style="width: 210px;" class="text-center">عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var post in Model.Posts)
+                                {
+                                    <tr>
+                                        <td>@post.Id</td>
+                                        <td>
+                                            <strong>@post.Title</strong>
+                                            @if (!string.IsNullOrWhiteSpace(post.Excerpt))
+                                            {
+                                                <div class="text-muted small mt-1">@post.Excerpt</div>
+                                            }
+                                        </td>
+                                        <td dir="ltr" class="text-left">
+                                            <code>/blog/@post.Slug.ToLowerInvariant()</code>
+                                        </td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(post.Tags))
+                                            {
+                                                foreach (var tag in post.Tags.Split(new[] { ',', '،' }, StringSplitOptions.RemoveEmptyEntries))
+                                                {
+                                                    <span class="badge badge-info mr-1">@tag.Trim()</span>
+                                                }
+                                            }
+                                        </td>
+                                        <td class="text-center">@post.DisplayOrder</td>
+                                        <td class="text-center">
+                                            @if (post.FeaturedOnHomepage)
+                                            {
+                                                <span class="badge badge-warning">منتخب</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge badge-secondary">عادی</span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (post.Published)
+                                            {
+                                                <span class="badge badge-success">منتشر شده</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge badge-danger">پیش‌نویس</span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            <a asp-action="Edit" asp-route-id="@post.Id" class="btn btn-sm btn-info">
+                                                <i class="fas fa-pencil-alt"></i>
+                                                ویرایش
+                                            </a>
+                                            <form asp-action="Delete" asp-route-id="@post.Id" method="post" class="d-inline"
+                                                  onsubmit="return confirm('آیا از حذف این مطلب بلاگ اطمینان دارید؟');">
+                                                <button type="submit" class="btn btn-sm btn-danger">
+                                                    <i class="far fa-trash-alt"></i>
+                                                    حذف
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>

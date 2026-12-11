@@ -1,0 +1,94 @@
+@model Presentation.Areas.Admin.Models.Blogs.BlogPostAdminModel
+
+<div asp-validation-summary="All" class="text-danger mb-3"></div>
+<input asp-for="Id" type="hidden" />
+
+<div class="card card-default">
+    <div class="card-header">
+        <h3 class="card-title">اطلاعات اصلی مقاله</h3>
+    </div>
+    <div class="card-body">
+        <div class="form-group row">
+            <label asp-for="Title" class="col-md-3 col-form-label text-md-right">عنوان مقاله *</label>
+            <div class="col-md-9">
+                <input asp-for="Title" class="form-control" required placeholder="مثال: راهنمای جامع خرید ویدئو پروژکتور خانگی" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label asp-for="Slug" class="col-md-3 col-form-label text-md-right">نامک (آدرس URL)</label>
+            <div class="col-md-9">
+                <div class="input-group" dir="ltr">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text">/blog/</span>
+                    </div>
+                    <input asp-for="Slug" class="form-control" placeholder="home-cinema-guide" />
+                </div>
+                <small class="form-text text-muted">در صورت خالی بودن، به‌صورت خودکار از عنوان ساخته می‌شود. پیشوند <code>Blog-</code> به‌صورت خودکار در سیستم اعمال می‌گردد.</small>
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label asp-for="CoverImageUrl" class="col-md-3 col-form-label text-md-right">تصویر شاخص (URL)</label>
+            <div class="col-md-9">
+                <input asp-for="CoverImageUrl" id="blog-cover-input" class="form-control" dir="ltr" placeholder="/images/blog1.png" />
+                <div class="mt-2">
+                    <span class="small text-muted ml-2">انتخاب سریع:</span>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" onclick="document.getElementById('blog-cover-input').value='/images/blog1.png'">تصویر ۱</button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" onclick="document.getElementById('blog-cover-input').value='/images/blog2.png'">تصویر ۲</button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" onclick="document.getElementById('blog-cover-input').value='/images/blog3.png'">تصویر ۳</button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary" onclick="document.getElementById('blog-cover-input').value='/images/blog4.png'">تصویر ۴</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label asp-for="Excerpt" class="col-md-3 col-form-label text-md-right">خلاصه مقاله (توضیح متا)</label>
+            <div class="col-md-9">
+                <textarea asp-for="Excerpt" rows="2" class="form-control" placeholder="خلاصه کوتاه ۲ خطی برای نمایش در کارت‌های بلاگ و سئو..."></textarea>
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label asp-for="Tags" class="col-md-3 col-form-label text-md-right">برچسب‌ها</label>
+            <div class="col-md-9">
+                <input asp-for="Tags" class="form-control" placeholder="راهنمای خرید, پروژکتور خانگی, سینمای خانگی" />
+                <small class="form-text text-muted">برچسب‌ها را با کاما (<code>,</code> یا <code>،</code>) جدا کنید.</small>
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label asp-for="Body" class="col-md-3 col-form-label text-md-right">متن کامل مقاله (HTML)</label>
+            <div class="col-md-9">
+                <textarea asp-for="Body" rows="12" class="form-control" placeholder="<h2>عنوان بخش</h2><p>متن مقاله...</p>"></textarea>
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label asp-for="MetaTitle" class="col-md-3 col-form-label text-md-right">عنوان سئو (Meta Title)</label>
+            <div class="col-md-9">
+                <input asp-for="MetaTitle" class="form-control" placeholder="اختیاری — در صورت خالی بودن از عنوان مقاله استفاده می‌شود" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label for="DisplayOrder" class="col-md-3 col-form-label text-md-right">ترتیب نمایش</label>
+            <div class="col-md-3">
+                <input id="DisplayOrder" name="DisplayOrder" value="@Model.DisplayOrder" type="text" inputmode="numeric" dir="ltr" class="form-control" data-val="false" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <div class="col-md-9 offset-md-3">
+                <div class="form-check mb-2">
+                    <input asp-for="FeaturedOnHomepage" class="form-check-input" />
+                    <label asp-for="FeaturedOnHomepage" class="form-check-label">نمایش در بخش «مطالب منتخب بلاگ» صفحه اصلی</label>
+                </div>
+                <div class="form-check">
+                    <input asp-for="Published" class="form-check-input" />
+                    <label asp-for="Published" class="form-check-label">منتشر شده (قابل مشاهده در سایت)</label>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
