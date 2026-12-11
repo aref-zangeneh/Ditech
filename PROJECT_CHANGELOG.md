@@ -168,3 +168,10 @@
 ## ۲۸. افزودن و پیکربندی کامل ارز «ریال ایران (IRR)» به‌عنوان ارز اصلی فروشگاه
 - افزودن ارز **ریال ایران** (`CurrencyCode = IRR`، `Rate = 1.0000`، `DisplayLocale = fa-IR`، `CustomFormatting = #,##0 ریال`، `Published = true`، `DisplayOrder = 0`، `RoundingTypeId = 0`) در جدول `"Currency"` دیتابیس.
 - تنظیم `ریال ایران` به‌عنوان **ارز اصلی فروشگاه** (`currencysettings.primarystorecurrencyid`)، **ارز اصلی نرخ تبدیل** (`currencysettings.primaryexchangeratecurrencyid`) و **ارز پیش‌فرض زبان فارسی** (`Language.DefaultCurrencyId`) همراه با غیرفعال کردن انتشار `USD` جهت جلوگیری از تداخل نمایش ارزها.
+
+
+## ۲۹. رفع خطای DataTables Ajax در لیست سفارش‌ها (`/Admin/Order/List`)
+- مقداردهی فیلد فراموش‌شده `_paymentMethodManager = paymentMethodManager;` در سازنده [OrderModelFactory.cs](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Factories/OrderModelFactory.cs) که باعث بروز `NullReferenceException` در `PrepareOrderListModelAsync` (و همچنین صفحات جزئیات سفارش) می‌شد.
+- ایمن‌سازی کامل `PrepareOrderListModelAsync` در برابر مقادیر `null` برای `billingAddress`، `shippingAddress`، `PickupAddressId`، `customer`، `CityId` و `StateProvince` و نمایش نام خوانای روش پرداخت (`FriendlyName`) به‌جای متن موقت `"TODO - Developer interference needed"`.
+- رفع خطای `LinqException: Expression 'duh.CreatedOnUtc' is not a Field` در `DiscountService.GetAllDiscountUsageHistoryAsync` ([DiscountService.cs](Back-End/SiteGeek/src/2.Application/Application/Discounts/DiscountService.cs)) با مرتب‌سازی روی ستون موجود `Id` تا صفحه جزئیات سفارش (`/Admin/Order/Edit/{id}`) نیز بدون خطا باز شود.
+- ایمن‌سازی `PrepareOrderItemModelsAsync` در [OrderModelFactory.cs](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Factories/OrderModelFactory.cs) برای محصولات بدون گارانتی (`GuarantyId`) و رفع خطای `LinqException: Expression 's.CreatedOnUtc' is not a Field` در [ShipmentService.cs](Back-End/SiteGeek/src/2.Application/Application/Shipping/ShipmentService.cs) تا جدول مرسوله‌ها (`#shipments-grid`) در صفحه جزئیات سفارش نیز بدون خطا بارگذاری شود.

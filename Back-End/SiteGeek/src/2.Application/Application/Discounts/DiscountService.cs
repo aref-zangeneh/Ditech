@@ -753,8 +753,7 @@ public partial class DiscountService : IDiscountService
                     select duh;
 
             //order
-            query = query.OrderByDescending(historyRecord => historyRecord.CreatedOnUtc)
-                .ThenBy(historyRecord => historyRecord.Id);
+            query = query.OrderByDescending(historyRecord => historyRecord.Id);
 
             return query;
         }, pageIndex, pageSize);

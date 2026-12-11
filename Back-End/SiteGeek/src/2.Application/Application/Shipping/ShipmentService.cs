@@ -155,10 +155,10 @@ public partial class ShipmentService : IShipmentService
                 query = query.Where(s => !s.DeliveryDateUtc.HasValue);
 
             if (createdFromUtc.HasValue)
-                query = query.Where(s => createdFromUtc.Value <= s.CreatedOnUtc);
+                query = query.Where(s => s.ShippedDateUtc.HasValue && createdFromUtc.Value <= s.ShippedDateUtc.Value);
 
             if (createdToUtc.HasValue)
-                query = query.Where(s => createdToUtc.Value >= s.CreatedOnUtc);
+                query = query.Where(s => s.ShippedDateUtc.HasValue && createdToUtc.Value >= s.ShippedDateUtc.Value);
 
             query = from s in query
                     join o in _orderRepository.Table on s.OrderId equals o.Id
@@ -192,7 +192,7 @@ public partial class ShipmentService : IShipmentService
                 query = query.Distinct();
             }
 
-            query = query.OrderByDescending(s => s.CreatedOnUtc);
+            query = query.OrderByDescending(s => s.Id);
 
             return query;
         }, pageIndex, pageSize);

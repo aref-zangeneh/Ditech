@@ -207,6 +207,7 @@ namespace Presentation.Areas.Admin.Factories
             _categoryService = categoryService;
             _manufacturerService = manufacturerService;
             _stateProvinceService = stateProvinceService;
+            _paymentMethodManager = paymentMethodManager;
             _languageService = languageService;
             _guarantyService = guarantyService;
             _zoneService = zoneService;
@@ -260,6 +261,13 @@ namespace Presentation.Areas.Admin.Factories
             foreach (var orderItem in orderItems)
             {
                 var product = await _productService.GetProductByIdAsync(orderItem.ProductId);
+                if (product == null)
+                    continue;
+
+                var qty = orderItem.Quantity > 0 ? orderItem.Quantity : 1;
+                var guarantyName = product.GuarantyId.GetValueOrDefault() > 0
+                    ? (await _guarantyService.GetGuarantyByIdAsync(product.GuarantyId.Value))?.Name ?? string.Empty
+                    : string.Empty;
 
                 //fill in model values from the entity
                 var orderItemModel = new OrderItemModel
@@ -273,13 +281,13 @@ namespace Presentation.Areas.Admin.Factories
                     DownloadActivationType = product.DownloadActivationType,
                     IsDownloadActivated = orderItem.IsDownloadActivated,
                     UnitPriceInclTaxValue = orderItem.UnitPriceInclTax,
-                    UnitPriceExclTaxValue = (order.CreatedOnUtc >= changedVatDate) ? ((orderItem.UnitPriceInclTax * 100) / 110) + (orderItem.DiscountAmountInclTax / orderItem.Quantity) : ((orderItem.UnitPriceInclTax * 100) / 109) + (orderItem.DiscountAmountInclTax / orderItem.Quantity),
+                    UnitPriceExclTaxValue = (order.CreatedOnUtc >= changedVatDate) ? ((orderItem.UnitPriceInclTax * 100) / 110) + (orderItem.DiscountAmountInclTax / qty) : ((orderItem.UnitPriceInclTax * 100) / 109) + (orderItem.DiscountAmountInclTax / qty),
                     DiscountInclTaxValue = orderItem.DiscountAmountInclTax,
                     DiscountExclTaxValue = orderItem.DiscountAmountExclTax,
                     SubTotalInclTaxValue = orderItem.PriceInclTax,
                     SubTotalExclTaxValue = (order.CreatedOnUtc >= changedVatDate) ? ((orderItem.PriceInclTax * 110) / 100) - orderItem.PriceInclTax : ((orderItem.PriceInclTax * 109) / 100) - orderItem.PriceInclTax,
                     AttributeInfo = orderItem.AttributeDescription,
-                    GuarantyName = product.GuarantyId.HasValue ? (await _guarantyService.GetGuarantyByIdAsync(product.GuarantyId.Value)).Name : "",
+                    GuarantyName = guarantyName,
                     BundleParentId = orderItem.BundleParentId
                 };
 
@@ -1076,12 +1084,12 @@ namespace Presentation.Areas.Admin.Factories
                 return orders.SelectAwait(async order =>
                 {
                     var billingAddress = await _addressService.GetAddressByIdAsync(order.BillingAddressId);
-                    var shippingAddress = new Address();
-                    if (!order.PickupInStore)
+                    Address shippingAddress = null;
+                    if (!order.PickupInStore && order.ShippingAddressId.HasValue)
                     {
                         shippingAddress = await _addressService.GetAddressByIdAsync(order.ShippingAddressId.Value);
                     }
-                    else
+                    else if (order.PickupInStore && order.PickupAddressId.HasValue)
                     {
                         shippingAddress = await _addressService.GetAddressByIdAsync(order.PickupAddressId.Value);
                     }
@@ -1094,8 +1102,10 @@ namespace Presentation.Areas.Admin.Factories
                         OrderStatusId = order.OrderStatusId,
                         PaymentStatusId = order.PaymentStatusId,
                         ShippingStatusId = order.ShippingStatusId,
-                        CustomerEmail = billingAddress.Email,
-                        CustomerFullName = $"{billingAddress.FirstName} {billingAddress.LastName}",
+                        CustomerEmail = billingAddress?.Email ?? customer?.Email ?? string.Empty,
+                        CustomerFullName = billingAddress != null
+                            ? $"{billingAddress.FirstName} {billingAddress.LastName}".Trim()
+                            : (customer?.Username ?? string.Empty),
                         CustomerId = order.CustomerId,
                         CustomOrderNumber = order.CustomOrderNumber,
                         AuthorizationTransactionId = order.AuthorizationTransactionId,
@@ -1125,11 +1135,10 @@ namespace Presentation.Areas.Admin.Factories
                     //=======PaymentMethodName========
                     if (!string.IsNullOrEmpty(order.PaymentMethodSystemName))
                     {
-                        var lang = await _languageService.GetLanguageByIdAsync(languageId == 0 ? order.CustomerLanguageId : languageId);
-                        var paymentMethod = await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName);
-                        orderModel.PaymentMethodSystemName = paymentMethod != null
-                            ? "TODO - Developer interference needed"
-                            : order.PaymentMethodSystemName;
+                        var paymentMethod = _paymentMethodManager != null
+                            ? await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName)
+                            : null;
+                        orderModel.PaymentMethodSystemName = order.PaymentMethodSystemName;
 
                         if (orderModel.PaymentMethodSystemName.ToUpper() == "WALLET")
                             orderModel.PaymentMethodSystemName = await _localizationService.GetResourceAsync("wallet");
@@ -1154,26 +1163,48 @@ namespace Presentation.Areas.Admin.Factories
 
                         var billingZone = await _zoneService.GetZoneByAddressAsync(billingAddress);
                         var shippingZone = await _zoneService.GetZoneByAddressAsync(shippingAddress);
-                        orderModel.CustomerFullName = orderModel.CustomerFullName + "-" + (string.IsNullOrEmpty(shippingAddress.PhoneNumber) ? customer.Username : shippingAddress.PhoneNumber);
+                        var contactPhone = !string.IsNullOrEmpty(shippingAddress.PhoneNumber)
+                            ? shippingAddress.PhoneNumber
+                            : (billingAddress.PhoneNumber ?? customer?.Username ?? string.Empty);
+                        orderModel.CustomerFullName = string.IsNullOrEmpty(contactPhone)
+                            ? orderModel.CustomerFullName
+                            : $"{orderModel.CustomerFullName}-{contactPhone}";
+
                         // billing address
                         if (billingAddress.CityId != null)
+                        {
+                            var bCity = citys.FirstOrDefault(x => x.Id == billingAddress.CityId.Value);
+                            var bState = bCity != null ? statePrevinces.FirstOrDefault(x => x.Id == bCity.StateProvinceId) : null;
                             orderModel.OrderBillingAddress =
-                                $"{statePrevinces.FirstOrDefault(x => x.Id == citys.FirstOrDefault(x => x.Id == billingAddress.CityId).StateProvinceId).Name}-" +
-                                $"{citys.FirstOrDefault(x => x.Id == billingAddress.CityId.Value).Name}-" +
+                                $"{bState?.Name}-" +
+                                $"{bCity?.Name}-" +
                                 $"{billingZone?.Name}-" +
                                 $"{billingAddress.Address1}";
+                        }
+                        else if (!string.IsNullOrWhiteSpace(billingAddress.Address1))
+                        {
+                            orderModel.OrderBillingAddress = $"{billingAddress.City}-{billingAddress.Address1}".Trim('-');
+                        }
 
                         // shipping address
                         if (shippingAddress.CityId != null)
+                        {
+                            var sCity = citys.FirstOrDefault(x => x.Id == shippingAddress.CityId.Value);
+                            var sState = sCity != null ? statePrevinces.FirstOrDefault(x => x.Id == sCity.StateProvinceId) : null;
                             orderModel.OrderShippingAddress =
-                                $"{statePrevinces.FirstOrDefault(x => x.Id == citys.FirstOrDefault(x => x.Id == shippingAddress.CityId).StateProvinceId).Name}-" +
-                                $"{citys.FirstOrDefault(x => x.Id == shippingAddress.CityId.Value).Name}-" +
+                                $"{sState?.Name}-" +
+                                $"{sCity?.Name}-" +
                                 $"{shippingZone?.Name}-" +
                                 $"{shippingAddress.Address1}-" +
                                 $"{order.ShippingMethod}";
+                        }
+                        else if (!string.IsNullOrWhiteSpace(shippingAddress.Address1))
+                        {
+                            orderModel.OrderShippingAddress = $"{shippingAddress.City}-{shippingAddress.Address1}-{order.ShippingMethod}".Trim('-');
+                        }
                         //================================
                     }
-                    else
+                    else if (!string.IsNullOrEmpty(customer?.Username))
                     {
                         orderModel.CustomerFullName = orderModel.CustomerFullName + "-" + customer.Username;
                     }
