@@ -163,3 +163,8 @@
 ## ۲۷. رفع خطاهای ۵۰۰ در تنظیمات برنامه (AppSettings) و لیست ارزها (Currency) در پنل ادمین
 - رفع `NullReferenceException` در `SettingModelFactory.PrepareAppSettingsModel` ([SettingModelFactory.cs](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Factories/SettingModelFactory.cs)) با مقداردهی امن `AppSettingsModel` و نگاشت امن زیربخش‌های `CacheConfig`، `DistributedCacheConfig`، `CommonConfig`، `HostingConfig`، `AzureBlobConfig` و `InstallationConfig` تا صفحه `/Admin/Setting/AppSettings` بدون خطا بارگذاری شود.
 - رفع `DependencyResolutionException` روی `IExchangeRateProvider` در [CurrencyModelFactory.cs](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Factories/CurrencyModelFactory.cs) با حذف وابستگی استفاده‌نشده `IExchangeRateProvider` از سازنده تا صفحه `/Admin/Currency/List` به‌درستی اجرا شود.
+
+
+## ۲۸. افزودن و پیکربندی کامل ارز «ریال ایران (IRR)» به‌عنوان ارز اصلی فروشگاه
+- افزودن ارز **ریال ایران** (`CurrencyCode = IRR`، `Rate = 1.0000`، `DisplayLocale = fa-IR`، `CustomFormatting = #,##0 ریال`، `Published = true`، `DisplayOrder = 0`، `RoundingTypeId = 0`) در جدول `"Currency"` دیتابیس.
+- تنظیم `ریال ایران` به‌عنوان **ارز اصلی فروشگاه** (`currencysettings.primarystorecurrencyid`)، **ارز اصلی نرخ تبدیل** (`currencysettings.primaryexchangeratecurrencyid`) و **ارز پیش‌فرض زبان فارسی** (`Language.DefaultCurrencyId`) همراه با غیرفعال کردن انتشار `USD` جهت جلوگیری از تداخل نمایش ارزها.
