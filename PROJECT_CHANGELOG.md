@@ -175,3 +175,8 @@
 - ایمن‌سازی کامل `PrepareOrderListModelAsync` در برابر مقادیر `null` برای `billingAddress`، `shippingAddress`، `PickupAddressId`، `customer`، `CityId` و `StateProvince` و نمایش نام خوانای روش پرداخت (`FriendlyName`) به‌جای متن موقت `"TODO - Developer interference needed"`.
 - رفع خطای `LinqException: Expression 'duh.CreatedOnUtc' is not a Field` در `DiscountService.GetAllDiscountUsageHistoryAsync` ([DiscountService.cs](Back-End/SiteGeek/src/2.Application/Application/Discounts/DiscountService.cs)) با مرتب‌سازی روی ستون موجود `Id` تا صفحه جزئیات سفارش (`/Admin/Order/Edit/{id}`) نیز بدون خطا باز شود.
 - ایمن‌سازی `PrepareOrderItemModelsAsync` در [OrderModelFactory.cs](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Factories/OrderModelFactory.cs) برای محصولات بدون گارانتی (`GuarantyId`) و رفع خطای `LinqException: Expression 's.CreatedOnUtc' is not a Field` در [ShipmentService.cs](Back-End/SiteGeek/src/2.Application/Application/Shipping/ShipmentService.cs) تا جدول مرسوله‌ها (`#shipments-grid`) در صفحه جزئیات سفارش نیز بدون خطا بارگذاری شود.
+
+
+## ۳۰. فارسی‌سازی وضعیت پرداخت، سفارش، ارسال و فرمت «پرداخت شده - (شماره تراکنش)» در `/Admin/Order/List`
+- به‌روزرسانی `OrderController.OrderList` ([OrderController.cs](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Controllers/OrderController.cs)) جهت نمایش ستون `PaymentStatusTransactionCode` به شکل `پرداخت شده - (شماره تراکنش)` (و در صورت نبود شماره تراکنش، فقط `پرداخت شده`).
+- افزودن ترجمه‌های فارسی کامل `LocaleStringResource` (`LanguageId = 3`) برای تمام مقادیر Enumهای `PaymentStatus`، `OrderStatus` و `ShippingStatus` (از جمله `Paid` ← `پرداخت شده`) و عناوین ستون‌های جدول سفارش‌ها.

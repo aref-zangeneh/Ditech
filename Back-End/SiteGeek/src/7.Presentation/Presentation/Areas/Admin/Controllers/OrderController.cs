@@ -450,8 +450,12 @@ namespace Presentation.Areas.Admin.Controllers
                 item.OrderStatus =
                     $"{item.OrderStatus} - {(!item.IsLoggedInAsVendor ? item.ShippingStatus : "")}";
 
-                item.PaymentStatusTransactionCode =
-                    $"{item.AuthorizationTransactionCode} - {item.PaymentStatus}";
+                var txCode = !string.IsNullOrWhiteSpace(item.AuthorizationTransactionCode)
+                    ? item.AuthorizationTransactionCode
+                    : item.AuthorizationTransactionId;
+                item.PaymentStatusTransactionCode = !string.IsNullOrWhiteSpace(txCode)
+                    ? $"{item.PaymentStatus} - ({txCode})"
+                    : item.PaymentStatus;
 
                 item.BillingAddressPaymentMethod = $"{item.OrderBillingAddress} - {item.PaymentMethod}";
                 item.ShippingAddressMethod = $"{item.OrderShippingAddress} -  {item.ShippingMethod}";
