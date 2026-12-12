@@ -1,4 +1,6 @@
 using Domain.Entities.Catalog;
+using Domain.Entities.Catalog.Enums;
+using Domain.Entities.Common;
 using Domain.Entities.Festival;
 using Domain.Entities.Guaranties;
 using Domain.Interfaces.Persistence;
@@ -33,6 +35,9 @@ public class ProductsController : ControllerBase
     private readonly IRepository<ProductProductTagMapping> _productTagMappingRepository;
     private readonly IRepository<Festival> _festivalRepository;
     private readonly IRepository<FestivalItem> _festivalItemRepository;
+    private readonly IRepository<CrossSellProduct> _crossSellRepository;
+    private readonly IRepository<GenericAttribute> _genericAttributeRepository;
+    private readonly IRepository<ProductReview> _reviewRepository;
 
     public ProductsController(
         IRepository<Product> productRepository,
@@ -53,7 +58,10 @@ public class ProductsController : ControllerBase
         IRepository<ProductTag> productTagRepository,
         IRepository<ProductProductTagMapping> productTagMappingRepository,
         IRepository<Festival> festivalRepository,
-        IRepository<FestivalItem> festivalItemRepository)
+        IRepository<FestivalItem> festivalItemRepository,
+        IRepository<CrossSellProduct> crossSellRepository,
+        IRepository<GenericAttribute> genericAttributeRepository,
+        IRepository<ProductReview> reviewRepository)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -74,6 +82,9 @@ public class ProductsController : ControllerBase
         _productTagMappingRepository = productTagMappingRepository;
         _festivalRepository = festivalRepository;
         _festivalItemRepository = festivalItemRepository;
+        _crossSellRepository = crossSellRepository;
+        _genericAttributeRepository = genericAttributeRepository;
+        _reviewRepository = reviewRepository;
     }
 
     [HttpGet]
@@ -89,7 +100,8 @@ public class ProductsController : ControllerBase
         [FromQuery(Name = "max_price")] decimal? maxPrice = null,
         [FromQuery] bool? inStock = null,
         [FromQuery] bool? hasWarranty = null,
-        [FromQuery] bool? onlyDiscounted = null)
+        [FromQuery] bool? onlyDiscounted = null,
+        [FromQuery] bool? bundlesOnly = null)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 50);
@@ -102,8 +114,9 @@ public class ProductsController : ControllerBase
             q => q.Where(c => c.Published && !c.Deleted),
             includeDeleted: false)).ToList();
         var categories = allCategories.ToDictionary(c => c.Id, c => c.Name);
-        var brands = (await _manufacturerRepository.GetAllAsync(q => q, includeDeleted: false))
-            .ToDictionary(m => m.Id, m => m.Name);
+        var allManufacturers = (await _manufacturerRepository.GetAllAsync(q => q, includeDeleted: false)).ToList();
+        var brands = allManufacturers.ToDictionary(m => m.Id, m => m.Name);
+        var manufacturerById = allManufacturers.ToDictionary(m => m.Id);
 
         var allProdCatMappings = await _productCategoryRepository.GetAllAsync(q => q);
         var prodCatIds = allProdCatMappings
@@ -118,13 +131,21 @@ public class ProductsController : ControllerBase
                       .Where(n => !string.IsNullOrEmpty(n))
                       .ToList());
 
-        var prodBrands = (await _productManufacturerRepository.GetAllAsync(q => q))
+        var allProdBrandMappings = (await _productManufacturerRepository.GetAllAsync(q => q)).ToList();
+        var prodBrands = allProdBrandMappings
             .GroupBy(pm => pm.ProductId)
             .ToDictionary(
                 g => g.Key,
                 g => g.Select(x => brands.TryGetValue(x.ManufacturerId, out var n) ? n : null)
                       .Where(n => !string.IsNullOrEmpty(n))
                       .ToList());
+
+        var prodBrandImages = allProdBrandMappings
+            .GroupBy(pm => pm.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => manufacturerById.TryGetValue(x.ManufacturerId, out var m) ? ResolveBrandImage(m) : string.Empty)
+                      .FirstOrDefault(img => !string.IsNullOrWhiteSpace(img)) ?? string.Empty);
 
         var prodPictures = (await _productPictureRepository.GetAllAsync(q => q))
             .GroupBy(pp => pp.ProductId)
@@ -158,7 +179,8 @@ public class ProductsController : ControllerBase
         }
 
         var productById = workingProducts.ToDictionary(p => p.Id);
-        IEnumerable<ProductDto> filtered = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures));
+        var allDtos = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages)).ToList();
+        IEnumerable<ProductDto> filtered = allDtos;
 
         Dictionary<int, int> searchScores = null;
         if (!string.IsNullOrWhiteSpace(q))
@@ -366,6 +388,9 @@ public class ProductsController : ControllerBase
         if (onlyDiscounted == true)
             filtered = filtered.Where(p => p.OffPercent.HasValue && p.OffPercent.Value > 0);
 
+        if (bundlesOnly == true)
+            filtered = filtered.Where(p => p.IsBundle);
+
         if (!string.IsNullOrWhiteSpace(tag))
         {
             var tagFilter = ParseCsv(tag).Select(NormalizeSearchText).Where(t => !string.IsNullOrEmpty(t)).ToHashSet();
@@ -409,7 +434,6 @@ public class ProductsController : ControllerBase
         var paged = list.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
         // Compute dynamic catalog facets for PLP sidebar (price slider bounds & counts)
-        var allDtos = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures)).ToList();
         var rawMaxPrice = allDtos.Count > 0 ? allDtos.Max(p => p.EffectivePrice) : 160000000m;
         var roundedMaxPrice = Math.Max(10000000m, Math.Ceiling(rawMaxPrice / 5000000m) * 5000000m);
 
@@ -443,8 +467,9 @@ public class ProductsController : ControllerBase
 
         var categories = (await _categoryRepository.GetAllAsync(q => q, includeDeleted: false))
             .ToDictionary(c => c.Id, c => c.Name);
-        var brands = (await _manufacturerRepository.GetAllAsync(q => q, includeDeleted: false))
-            .ToDictionary(m => m.Id, m => m.Name);
+        var allManufacturers = (await _manufacturerRepository.GetAllAsync(q => q, includeDeleted: false)).ToList();
+        var brands = allManufacturers.ToDictionary(m => m.Id, m => m.Name);
+        var manufacturerById = allManufacturers.ToDictionary(m => m.Id);
 
         var prodCats = (await _productCategoryRepository.GetAllAsync(q => q.Where(x => x.ProductId == id)))
             .GroupBy(pc => pc.ProductId)
@@ -454,13 +479,20 @@ public class ProductsController : ControllerBase
                       .Where(n => !string.IsNullOrEmpty(n))
                       .ToList());
 
-        var prodBrands = (await _productManufacturerRepository.GetAllAsync(q => q.Where(x => x.ProductId == id)))
+        var prodBrandMappings = (await _productManufacturerRepository.GetAllAsync(q => q.Where(x => x.ProductId == id))).ToList();
+        var prodBrands = prodBrandMappings
             .GroupBy(pm => pm.ProductId)
             .ToDictionary(
                 g => g.Key,
                 g => g.Select(x => brands.TryGetValue(x.ManufacturerId, out var n) ? n : null)
                       .Where(n => !string.IsNullOrEmpty(n))
                       .ToList());
+        var prodBrandImages = prodBrandMappings
+            .GroupBy(pm => pm.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => manufacturerById.TryGetValue(x.ManufacturerId, out var m) ? ResolveBrandImage(m) : string.Empty)
+                      .FirstOrDefault(img => !string.IsNullOrWhiteSpace(img)) ?? string.Empty);
 
         var prodPictures = (await _productPictureRepository.GetAllAsync(q => q.Where(pp => pp.ProductId == id)))
             .GroupBy(pp => pp.ProductId)
@@ -468,7 +500,7 @@ public class ProductsController : ControllerBase
                 g => g.Key,
                 g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
 
-        var dto = MapToDto(product, prodCats, prodBrands, prodPictures);
+        var dto = MapToDto(product, prodCats, prodBrands, prodPictures, prodBrandImages);
 
         // Load Guaranty title if assigned in Admin
         if (product.GuarantyId.HasValue && product.GuarantyId.Value > 0)
@@ -587,6 +619,310 @@ public class ProductsController : ControllerBase
                     OverriddenPrice = combo.OverriddenPrice,
                     OldPrice = combo.OldPrice,
                     PictureUrl = combo.PictureId > 0 ? $"/api/pictures/{combo.PictureId}" : string.Empty
+                });
+            }
+        }
+
+        // Load Bundle / Grouped Child Products when ProductType is GroupedProduct (10)
+        if (product.ProductTypeId == (int)ProductType.GroupedProduct)
+        {
+            dto.IsBundle = true;
+
+            var childIdOrder = new List<int>();
+
+            // 1. Products explicitly grouped under this parent
+            var groupedChildren = (await _productRepository.GetAllAsync(
+                q => q.Where(p => p.ParentGroupedProductId == id && p.Published && !p.Deleted)
+                      .OrderBy(p => p.DisplayOrder).ThenBy(p => p.Id),
+                includeDeleted: false)).ToList();
+            foreach (var gc in groupedChildren)
+                if (!childIdOrder.Contains(gc.Id)) childIdOrder.Add(gc.Id);
+
+            // 2. Comma-separated RequiredProductIds configured on the bundle
+            if (!string.IsNullOrWhiteSpace(product.RequiredProductIds))
+            {
+                foreach (var rawPart in product.RequiredProductIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(rawPart, out var parsedId) && parsedId > 0 && parsedId != id && !childIdOrder.Contains(parsedId))
+                        childIdOrder.Add(parsedId);
+                }
+            }
+
+            // 3. Fallback to RelatedProductIds if neither is configured
+            if (childIdOrder.Count == 0 && relatedMappings.Count > 0)
+            {
+                foreach (var relId in relatedMappings)
+                    if (relId != id && !childIdOrder.Contains(relId)) childIdOrder.Add(relId);
+            }
+
+            if (childIdOrder.Count > 0)
+            {
+                var childProducts = (await _productRepository.GetAllAsync(
+                    q => q.Where(p => childIdOrder.Contains(p.Id) && p.Published && !p.Deleted),
+                    includeDeleted: false)).ToDictionary(p => p.Id);
+
+                var childCats = (await _productCategoryRepository.GetAllAsync(
+                    q => q.Where(x => childIdOrder.Contains(x.ProductId))))
+                    .GroupBy(pc => pc.ProductId)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.Select(x => categories.TryGetValue(x.CategoryId, out var n) ? n : null)
+                              .Where(n => !string.IsNullOrEmpty(n))
+                              .ToList());
+
+                var childBrands = (await _productManufacturerRepository.GetAllAsync(
+                    q => q.Where(x => childIdOrder.Contains(x.ProductId))))
+                    .GroupBy(pm => pm.ProductId)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.Select(x => brands.TryGetValue(x.ManufacturerId, out var n) ? n : null)
+                              .Where(n => !string.IsNullOrEmpty(n))
+                              .ToList());
+
+                var childPics = (await _productPictureRepository.GetAllAsync(
+                    q => q.Where(pp => childIdOrder.Contains(pp.ProductId))))
+                    .GroupBy(pp => pp.ProductId)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
+
+                var childSpecsRaw = (await _productSpecRepository.GetAllAsync(
+                    q => q.Where(s => childIdOrder.Contains(s.ProductId) && s.ShowOnProductPage)
+                          .OrderBy(s => s.DisplayOrder)))
+                    .ToList();
+
+                var childSpecOptionIds = childSpecsRaw.Select(s => s.SpecificationAttributeOptionId).Distinct().ToList();
+                var childSpecOptions = childSpecOptionIds.Count > 0
+                    ? (await _specOptionRepository.GetAllAsync(q => q.Where(o => childSpecOptionIds.Contains(o.Id))))
+                        .ToDictionary(o => o.Id)
+                    : new Dictionary<int, SpecificationAttributeOption>();
+
+                var childSpecAttrIds = childSpecOptions.Values.Select(o => o.SpecificationAttributeId).Distinct().ToList();
+                var childSpecAttrs = childSpecAttrIds.Count > 0
+                    ? (await _specAttributeRepository.GetAllAsync(q => q.Where(a => childSpecAttrIds.Contains(a.Id))))
+                        .ToDictionary(a => a.Id)
+                    : new Dictionary<int, SpecificationAttribute>();
+
+                var childSpecsByProduct = childSpecsRaw.GroupBy(s => s.ProductId)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
+                var childGuarantyIds = childProducts.Values
+                    .Where(cp => cp.GuarantyId.HasValue && cp.GuarantyId.Value > 0)
+                    .Select(cp => cp.GuarantyId!.Value)
+                    .Distinct()
+                    .ToList();
+                var childGuarantyMap = childGuarantyIds.Count > 0
+                    ? (await _guarantyRepository.GetAllAsync(
+                        q => q.Where(g => childGuarantyIds.Contains(g.Id) && !g.IsDeleted)))
+                        .ToDictionary(g => g.Id, g => g.Name)
+                    : new Dictionary<int, string>();
+
+                decimal individualSum = 0m;
+
+                foreach (var cid in childIdOrder)
+                {
+                    if (!childProducts.TryGetValue(cid, out var cp)) continue;
+
+                    var cpImg = childPics.TryGetValue(cp.Id, out var cpPicList) && cpPicList.Count > 0
+                        ? cpPicList[0]
+                        : (!string.IsNullOrWhiteSpace(cp.AdminComment) && cp.AdminComment.StartsWith("/")
+                            ? cp.AdminComment
+                            : "/images/blog1.png");
+
+                    var cpSpecs = new List<ProductSpecDto>();
+                    if (childSpecsByProduct.TryGetValue(cp.Id, out var specList))
+                    {
+                        foreach (var sp in specList)
+                        {
+                            string sName = string.Empty;
+                            string sVal = sp.CustomValue ?? string.Empty;
+                            if (childSpecOptions.TryGetValue(sp.SpecificationAttributeOptionId, out var opt))
+                            {
+                                if (string.IsNullOrWhiteSpace(sVal)) sVal = opt.Name;
+                                if (childSpecAttrs.TryGetValue(opt.SpecificationAttributeId, out var sa)) sName = sa.Name;
+                            }
+                            if (!string.IsNullOrWhiteSpace(sName) && !string.IsNullOrWhiteSpace(sVal))
+                                cpSpecs.Add(new ProductSpecDto { Name = sName, Value = sVal, Highlight = sp.Highlight });
+                        }
+                    }
+
+                    individualSum += cp.Price;
+
+                    dto.BundleItems.Add(new BundleItemDto
+                    {
+                        Id = cp.Id,
+                        Sku = cp.Sku ?? string.Empty,
+                        Title = cp.Name,
+                        Image = cpImg,
+                        Price = cp.OldPrice > cp.Price && cp.Price > 0 ? cp.OldPrice : cp.Price,
+                        EffectivePrice = cp.Price,
+                        Brand = childBrands.TryGetValue(cp.Id, out var cb) && cb.Count > 0 ? cb[0] : "دای‌تک",
+                        Category = childCats.TryGetValue(cp.Id, out var cc) && cc.Count > 0 ? cc[0] : "پروژکتور",
+                        WarrantyTitle = cp.GuarantyId.HasValue && cp.GuarantyId.Value > 0
+                            ? (childGuarantyMap.TryGetValue(cp.GuarantyId.Value, out var gName) && !string.IsNullOrWhiteSpace(gName)
+                                ? gName
+                                : "گارانتی خدمات ۲۴ ماهه دای‌تک")
+                            : "تضمین سلامت فیزیکی کالا",
+                        IsOutOfStock = cp.StockQuantity <= 0,
+                        Specifications = cpSpecs
+                    });
+                }
+
+                if (individualSum > product.Price && product.Price > 0)
+                    dto.BundleSavings = individualSum - product.Price;
+                else if (product.OldPrice > product.Price && product.Price > 0)
+                    dto.BundleSavings = product.OldPrice - product.Price;
+            }
+        }
+
+        // Resolve Active Festival / Discount Countdown End Date
+        var nowUtc = DateTime.UtcNow;
+        var prodFestivalItems = (await _festivalItemRepository.GetAllAsync(
+            q => q.Where(fi => fi.ItemId == id))).ToList();
+        if (prodFestivalItems.Count > 0)
+        {
+            var fIds = prodFestivalItems.Select(fi => fi.FestivalId).Distinct().ToList();
+            var activeFest = (await _festivalRepository.GetAllAsync(
+                q => q.Where(f => fIds.Contains(f.Id) && f.Published && !f.Deleted),
+                includeDeleted: false))
+                .Where(f => (f.StartDate == default || f.StartDate <= nowUtc) && (f.EndDate == default || f.EndDate > nowUtc))
+                .OrderBy(f => f.EndDate)
+                .FirstOrDefault();
+
+            if (activeFest != null)
+            {
+                dto.FestivalName = activeFest.Name ?? "تخفیف ویژه";
+                if (activeFest.EndDate > nowUtc)
+                {
+                    var endUtc = DateTime.SpecifyKind(activeFest.EndDate, DateTimeKind.Utc);
+                    dto.SpecialPriceEndDateUtc = endUtc;
+                    dto.DiscountEndDateUtc = endUtc;
+                }
+            }
+        }
+
+        if (!dto.DiscountEndDateUtc.HasValue && product.AvailableEndDateTimeUtc.HasValue && product.AvailableEndDateTimeUtc.Value > nowUtc)
+        {
+            var endUtc = DateTime.SpecifyKind(product.AvailableEndDateTimeUtc.Value, DateTimeKind.Utc);
+            dto.SpecialPriceEndDateUtc = endUtc;
+            dto.DiscountEndDateUtc = endUtc;
+        }
+        else if (!dto.DiscountEndDateUtc.HasValue && dto.OffPercent.HasValue && dto.OffPercent.Value > 0)
+        {
+            // Synchronized 48-hour promo window for discounted items without an explicit Festival end date
+            var endUtc = DateTime.SpecifyKind(nowUtc.Date.AddDays(2), DateTimeKind.Utc);
+            dto.SpecialPriceEndDateUtc = endUtc;
+            dto.DiscountEndDateUtc = endUtc;
+        }
+
+        // Load Custom Highlights & Gift Metadata from GenericAttribute
+        var productMetaAttrs = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == "Product" && a.EntityId == id))).ToList();
+
+        var highlightsAttr = productMetaAttrs.FirstOrDefault(a => a.Key == "Highlights");
+        if (highlightsAttr != null && !string.IsNullOrWhiteSpace(highlightsAttr.Value))
+        {
+            try
+            {
+                var parsed = JsonConvert.DeserializeObject<List<string>>(highlightsAttr.Value);
+                if (parsed != null && parsed.Count > 0)
+                    dto.Highlights = parsed.Where(s => !string.IsNullOrWhiteSpace(s)).Take(4).ToList();
+            }
+            catch { }
+        }
+        if (dto.Highlights.Count == 0)
+        {
+            dto.Highlights = BuildDefaultHighlights(dto);
+        }
+
+        var giftAttr = productMetaAttrs.FirstOrDefault(a => a.Key == "GiftInfo");
+        if (giftAttr != null && !string.IsNullOrWhiteSpace(giftAttr.Value))
+        {
+            try
+            {
+                var giftObj = JsonConvert.DeserializeObject<ProductGiftInfo>(giftAttr.Value);
+                if (giftObj != null)
+                {
+                    dto.HasGift = giftObj.HasGift;
+                    dto.GiftTitle = giftObj.Title ?? string.Empty;
+                    dto.GiftImage = giftObj.Image ?? string.Empty;
+                }
+            }
+            catch { }
+        }
+        else if (dto.HasWarranty && !dto.IsBundle)
+        {
+            dto.HasGift = true;
+            dto.GiftTitle = "به‌همراه هدیه ویژه دای‌تک";
+            dto.GiftImage = "/images/portable-projector.png";
+        }
+
+        // Load Satisfaction Counts (GenericAttribute votes + baseline approved reviews)
+        var satVotes = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == "ProductSatisfaction" && a.EntityId == id))).ToList();
+        var voteLikes = satVotes.Count(v => string.Equals(v.Value, "like", StringComparison.OrdinalIgnoreCase));
+        var voteDislikes = satVotes.Count(v => string.Equals(v.Value, "dislike", StringComparison.OrdinalIgnoreCase));
+
+        var prodReviews = (await _reviewRepository.GetAllAsync(
+            q => q.Where(r => r.ProductId == id && r.IsApproved))).ToList();
+        var reviewPositive = prodReviews.Count(r => r.Rating >= 4);
+        var reviewNegative = prodReviews.Count(r => r.Rating <= 2);
+        var baselineSatisfied = Math.Max(reviewPositive, product.ApprovedTotalReviews > 0 ? Math.Max(1, (int)Math.Round(dto.Point * 4)) : 12);
+
+        dto.SatisfiedCount = baselineSatisfied + voteLikes;
+        dto.DissatisfiedCount = reviewNegative + voteDislikes;
+
+        // Load Quick Accessories (CrossSellProduct -> RelatedProduct -> complementary in-stock catalog items)
+        var crossSellIds = (await _crossSellRepository.GetAllAsync(
+            q => q.Where(cs => cs.ProductId1 == id)))
+            .Select(cs => cs.ProductId2)
+            .Where(pid => pid != id)
+            .Distinct()
+            .ToList();
+
+        var accIdOrder = new List<int>();
+        foreach (var cid in crossSellIds) if (!accIdOrder.Contains(cid)) accIdOrder.Add(cid);
+        foreach (var rid in relatedMappings) if (rid != id && !accIdOrder.Contains(rid)) accIdOrder.Add(rid);
+
+        var allPublishedForAcc = (await _productRepository.GetAllAsync(
+            q => q.Where(p => p.Published && !p.Deleted && p.StockQuantity > 0 && p.Id != id),
+            includeDeleted: false)).ToList();
+        var pubAccMap = allPublishedForAcc.ToDictionary(p => p.Id);
+
+        foreach (var p in allPublishedForAcc.OrderByDescending(x => x.DisplayOrder).ThenByDescending(x => x.Id))
+        {
+            if (accIdOrder.Count >= 6) break;
+            if (!accIdOrder.Contains(p.Id)) accIdOrder.Add(p.Id);
+        }
+
+        var selectedAccIds = accIdOrder.Where(aid => pubAccMap.ContainsKey(aid)).Take(6).ToList();
+        if (selectedAccIds.Count > 0)
+        {
+            var accPics = (await _productPictureRepository.GetAllAsync(
+                q => q.Where(pp => selectedAccIds.Contains(pp.ProductId))))
+                .GroupBy(pp => pp.ProductId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
+
+            foreach (var aid in selectedAccIds)
+            {
+                var ap = pubAccMap[aid];
+                var aHasDisc = ap.OldPrice > ap.Price && ap.Price > 0;
+                var aOffPct = aHasDisc ? (int?)Math.Round((double)((ap.OldPrice - ap.Price) / ap.OldPrice * 100m)) : null;
+                var aImg = accPics.TryGetValue(ap.Id, out var aPicList) && aPicList.Count > 0
+                    ? aPicList[0]
+                    : (!string.IsNullOrWhiteSpace(ap.AdminComment) && ap.AdminComment.StartsWith("/") ? ap.AdminComment : "/images/blog1.png");
+
+                dto.QuickAccessories.Add(new QuickAccessoryDto
+                {
+                    Id = ap.Id,
+                    Title = ap.Name,
+                    Image = aImg,
+                    Price = aHasDisc ? ap.OldPrice : ap.Price,
+                    EffectivePrice = ap.Price,
+                    OffPercent = aOffPct,
+                    IsOutOfStock = ap.StockQuantity <= 0
                 });
             }
         }
@@ -819,7 +1155,7 @@ public class ProductsController : ControllerBase
                 new { name = "برند", value = brandName },
                 new { name = "دسته‌بندی", value = catNames[0] },
                 new { name = "گارانتی", value = p.GuarantyId.HasValue && p.GuarantyId.Value > 0 ? "۲۴ ماهه دای‌تک" : "تضمین اصالت" },
-                new { name = "وضعیت انبار", value = p.StockQuantity > 0 ? $"موجود ({p.StockQuantity} عدد)" : "ناموجود" }
+                new { name = "وضعیت انبار", value = p.StockQuantity > 0 ? "موجود در انبار" : "ناموجود" }
             };
             foreach (var d in defaults)
             {
@@ -895,11 +1231,37 @@ public class ProductsController : ControllerBase
             ? new List<string>()
             : raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
+    private static List<string> BuildDefaultHighlights(ProductDto dto)
+    {
+        var items = new List<string>();
+        foreach (var s in dto.Specifications.Where(x => x.Highlight).Take(3))
+        {
+            items.Add($"{s.Name}: {s.Value}");
+        }
+        if (items.Count < 4)
+        {
+            var defaults = new[]
+            {
+                dto.IsBundle ? "مجموعه کامل و هماهنگ آماده راه‌اندازی" : $"ارائه‌شده از برند معتبر {dto.Brand}",
+                dto.HasWarranty ? dto.WarrantyTitle : "تضمین اصالت و سلامت فیزیکی کالا",
+                "مشاوره تخصصی رایگان پیش از خرید",
+                "ارسال سریع و ایمن به سراسر کشور"
+            };
+            foreach (var d in defaults)
+            {
+                if (items.Count >= 4) break;
+                if (!items.Contains(d)) items.Add(d);
+            }
+        }
+        return items;
+    }
+
     private static ProductDto MapToDto(
         Product p,
         Dictionary<int, List<string>> prodCats,
         Dictionary<int, List<string>> prodBrands,
-        Dictionary<int, List<string>> prodPictures)
+        Dictionary<int, List<string>> prodPictures,
+        Dictionary<int, string>? prodBrandImages = null)
     {
         var hasDiscount = p.OldPrice > p.Price && p.Price > 0;
         var offPercent = hasDiscount
@@ -917,6 +1279,10 @@ public class ProductsController : ControllerBase
         var images = prodPictures.TryGetValue(p.Id, out var picList) && picList.Count > 0
             ? picList
             : new List<string> { fallbackImage };
+
+        var computedClubPoints = p.CustomerClubPoint > 0
+            ? p.CustomerClubPoint
+            : (p.Price > 0 ? Math.Max(5, (int)(p.Price / 1_000_000m)) : 0);
 
         return new ProductDto
         {
@@ -945,9 +1311,13 @@ public class ProductsController : ControllerBase
             AvailableForPreOrder = p.AvailableForPreOrder,
             AllowCustomerReviews = p.AllowCustomerReviews,
             Category = prodCats.TryGetValue(p.Id, out var cList) && cList.Count > 0 ? cList[0] : "پروژکتور",
+            Categories = prodCats.TryGetValue(p.Id, out var allCats) && allCats.Count > 0 ? allCats : new List<string> { "پروژکتور" },
             Brand = prodBrands.TryGetValue(p.Id, out var bList) && bList.Count > 0 ? bList[0] : "دای‌تک",
+            BrandImage = prodBrandImages != null && prodBrandImages.TryGetValue(p.Id, out var bImg) ? bImg : string.Empty,
             Point = rating,
             ReviewsCount = p.ApprovedTotalReviews,
+            IsBundle = p.ProductTypeId == (int)ProductType.GroupedProduct,
+            CustomerClubPoint = computedClubPoints,
             CreatedOnUtc = p.CreatedOnUtc
         };
     }
@@ -1071,12 +1441,44 @@ public class ProductsController : ControllerBase
         public bool AllowCustomerReviews { get; set; }
         [JsonProperty("category")]
         public string Category { get; set; } = string.Empty;
+        [JsonProperty("categories")]
+        public List<string> Categories { get; set; } = new();
         [JsonProperty("brand")]
         public string Brand { get; set; } = string.Empty;
+        [JsonProperty("brandImage")]
+        public string BrandImage { get; set; } = string.Empty;
         [JsonProperty("point")]
         public double Point { get; set; }
         [JsonProperty("reviewsCount")]
         public int ReviewsCount { get; set; }
+        [JsonProperty("satisfiedCount")]
+        public int SatisfiedCount { get; set; }
+        [JsonProperty("dissatisfiedCount")]
+        public int DissatisfiedCount { get; set; }
+        [JsonProperty("festivalName")]
+        public string FestivalName { get; set; } = string.Empty;
+        [JsonProperty("specialPriceEndDateUtc")]
+        public DateTime? SpecialPriceEndDateUtc { get; set; }
+        [JsonProperty("discountEndDateUtc")]
+        public DateTime? DiscountEndDateUtc { get; set; }
+        [JsonProperty("hasGift")]
+        public bool HasGift { get; set; }
+        [JsonProperty("giftTitle")]
+        public string GiftTitle { get; set; } = string.Empty;
+        [JsonProperty("giftImage")]
+        public string GiftImage { get; set; } = string.Empty;
+        [JsonProperty("highlights")]
+        public List<string> Highlights { get; set; } = new();
+        [JsonProperty("quickAccessories")]
+        public List<QuickAccessoryDto> QuickAccessories { get; set; } = new();
+        [JsonProperty("isBundle")]
+        public bool IsBundle { get; set; }
+        [JsonProperty("customerClubPoint")]
+        public int CustomerClubPoint { get; set; }
+        [JsonProperty("bundleSavings")]
+        public decimal BundleSavings { get; set; }
+        [JsonProperty("bundleItems")]
+        public List<BundleItemDto> BundleItems { get; set; } = new();
         [JsonProperty("specifications")]
         public List<ProductSpecDto> Specifications { get; set; } = new();
         [JsonProperty("relatedProductIds")]
@@ -1087,6 +1489,60 @@ public class ProductsController : ControllerBase
         public List<ProductAttributeCombinationDto> Combinations { get; set; } = new();
         [JsonProperty("createdOnUtc")]
         public DateTime CreatedOnUtc { get; set; }
+    }
+
+    public sealed class BundleItemDto
+    {
+        [JsonProperty("id")]
+        public int Id { get; set; }
+        [JsonProperty("sku")]
+        public string Sku { get; set; } = string.Empty;
+        [JsonProperty("title")]
+        public string Title { get; set; } = string.Empty;
+        [JsonProperty("image")]
+        public string Image { get; set; } = string.Empty;
+        [JsonProperty("price")]
+        public decimal Price { get; set; }
+        [JsonProperty("effectivePrice")]
+        public decimal EffectivePrice { get; set; }
+        [JsonProperty("brand")]
+        public string Brand { get; set; } = string.Empty;
+        [JsonProperty("category")]
+        public string Category { get; set; } = string.Empty;
+        [JsonProperty("warrantyTitle")]
+        public string WarrantyTitle { get; set; } = string.Empty;
+        [JsonProperty("isOutOfStock")]
+        public bool IsOutOfStock { get; set; }
+        [JsonProperty("specifications")]
+        public List<ProductSpecDto> Specifications { get; set; } = new();
+    }
+
+    public sealed class QuickAccessoryDto
+    {
+        [JsonProperty("id")]
+        public int Id { get; set; }
+        [JsonProperty("title")]
+        public string Title { get; set; } = string.Empty;
+        [JsonProperty("image")]
+        public string Image { get; set; } = string.Empty;
+        [JsonProperty("price")]
+        public decimal Price { get; set; }
+        [JsonProperty("effectivePrice")]
+        public decimal EffectivePrice { get; set; }
+        [JsonProperty("offPercent")]
+        public int? OffPercent { get; set; }
+        [JsonProperty("isOutOfStock")]
+        public bool IsOutOfStock { get; set; }
+    }
+
+    private sealed class ProductGiftInfo
+    {
+        [JsonProperty("hasGift")]
+        public bool HasGift { get; set; }
+        [JsonProperty("title")]
+        public string? Title { get; set; }
+        [JsonProperty("image")]
+        public string? Image { get; set; }
     }
 
     public sealed class ProductAttributeDto

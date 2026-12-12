@@ -57,4 +57,24 @@ public class StoreInformationSettings : ISettings
     /// </summary>
     public string InstagramLink { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets a value of Telegram channel/account URL of the site
+    /// </summary>
+    public string TelegramLink { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value of WhatsApp support URL of the site
+    /// </summary>
+    public string WhatsAppLink { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value of LinkedIn page URL of the site
+    /// </summary>
+    public string LinkedInLink { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value of Aparat channel URL of the site
+    /// </summary>
+    public string AparatLink { get; set; } = string.Empty;
+
 }

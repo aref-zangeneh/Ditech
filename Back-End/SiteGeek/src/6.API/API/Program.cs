@@ -35,9 +35,9 @@ else
     });
 }
 
-// Configure CORS for Front-End
+// Configure CORS for Front-End (supports both main :3000 and NimaChanges :3001)
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? new[] { "http://localhost:3000", "http://127.0.0.1:3000" };
+    ?? new[] { "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://127.0.0.1:3001" };
 
 builder.Services.AddCors(options =>
 {

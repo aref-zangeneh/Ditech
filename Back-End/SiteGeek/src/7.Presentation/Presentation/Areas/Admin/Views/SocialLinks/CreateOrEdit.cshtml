@@ -1,0 +1,115 @@
+@using Framework.UI
+@using SharedKernel.Settings.Social
+@model SocialLinkConfig
+
+@{
+    var isEdit = ViewBag.IsEdit == true;
+    ViewBag.PageTitle = isEdit ? "ویرایش شبکه اجتماعی" : "افزودن شبکه اجتماعی جدید";
+    Html.SetActiveMenuItemSystemName("Social networks");
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        @ViewBag.PageTitle
+        <small>
+            <i class="fas fa-arrow-circle-left"></i>
+            <a asp-action="Index">بازگشت به لیست شبکه‌های اجتماعی</a>
+        </small>
+    </h1>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <form asp-action="@(isEdit ? "Edit" : "Create")" method="post">
+            @Html.AntiForgeryToken()
+            <div class="card card-default">
+                <div class="card-body">
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label">پلتفرم (آیکون)</label>
+                        <div class="col-md-9">
+                            <select asp-for="Platform" class="form-control">
+                                <option value="instagram">اینستاگرام (Instagram)</option>
+                                <option value="telegram">تلگرام (Telegram)</option>
+                                <option value="whatsapp">واتساپ (WhatsApp)</option>
+                                <option value="twitter">توییتر / X (Twitter)</option>
+                                <option value="youtube">یوتیوب (YouTube)</option>
+                                <option value="linkedin">لینکدین (LinkedIn)</option>
+                                <option value="aparat">آپارات (Aparat)</option>
+                                <option value="facebook">فیسبوک (Facebook)</option>
+                                <option value="email">ایمیل (Email)</option>
+                                <option value="custom">سایر / سفارشی</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label">شناسه یکتا (Slug)</label>
+                        <div class="col-md-9">
+                            @if (isEdit)
+                            {
+                                <input asp-for="Id" class="form-control" readonly dir="ltr" />
+                            }
+                            else
+                            {
+                                <input asp-for="Id" class="form-control" placeholder="مثلاً instagram یا telegram-support" dir="ltr" />
+                            }
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label">عنوان نمایشی (فارسی)</label>
+                        <div class="col-md-9">
+                            <input asp-for="Title" class="form-control" placeholder="مثلاً اینستاگرام دای‌تک" required />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label">لینک کامل (URL)</label>
+                        <div class="col-md-9">
+                            <input asp-for="Url" class="form-control" placeholder="https://instagram.com/daitech.ir" dir="ltr" required />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label">نام کاربری / شناسه نمایشی (اختیاری)</label>
+                        <div class="col-md-9">
+                            <input asp-for="Handle" class="form-control" placeholder="مثلاً @@daitech.ir" dir="ltr" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label">ترتیب نمایش</label>
+                        <div class="col-md-3">
+                            <input asp-for="DisplayOrder" type="number" class="form-control" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label">محل و وضعیت نمایش</label>
+                        <div class="col-md-9 pt-2">
+                            <div class="form-check form-check-inline">
+                                <input asp-for="IsActive" class="form-check-input" />
+                                <label asp-for="IsActive" class="form-check-label">فعال در سایت</label>
+                            </div>
+                            <div class="form-check form-check-inline ml-3">
+                                <input asp-for="ShowInFooter" class="form-check-input" />
+                                <label asp-for="ShowInFooter" class="form-check-label">نمایش در فوتر</label>
+                            </div>
+                            <div class="form-check form-check-inline ml-3">
+                                <input asp-for="ShowInLogin" class="form-check-input" />
+                                <label asp-for="ShowInLogin" class="form-check-label">نمایش در صفحه ورود</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="far fa-save"></i>
+                        ذخیره شبکه اجتماعی
+                    </button>
+                    <a asp-action="Index" class="btn btn-default ml-2">انصراف</a>
+                </div>
+            </div>
+        </form>
+    </div>
+</section>

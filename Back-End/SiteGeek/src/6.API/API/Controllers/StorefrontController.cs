@@ -1,6 +1,10 @@
 using API.Security;
 using Domain.Entities.Catalog;
+using Domain.Entities.Catalog.Enums;
+using Domain.Entities.Common;
+using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
+using Domain.Entities.Guaranties;
 using Domain.Entities.Media;
 using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
@@ -23,6 +27,11 @@ public class StorefrontController : ControllerBase
     private readonly IRepository<ProductPicture> _productPictureRepository;
     private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
+    private readonly IRepository<GenericAttribute> _genericAttributeRepository;
+    private readonly IRepository<ProductReviewHelpfulness> _reviewHelpfulnessRepository;
+    private readonly IRepository<Guaranty> _guarantyRepository;
+    private readonly IRepository<CrossSellProduct> _crossSellRepository;
+    private readonly IRepository<Setting> _settingRepository;
     private readonly IConfiguration _configuration;
 
     public StorefrontController(
@@ -35,6 +44,11 @@ public class StorefrontController : ControllerBase
         IRepository<ProductPicture> productPictureRepository,
         IRepository<ProductAttributeValue> productAttributeValueRepository,
         IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
+        IRepository<GenericAttribute> genericAttributeRepository,
+        IRepository<ProductReviewHelpfulness> reviewHelpfulnessRepository,
+        IRepository<Guaranty> guarantyRepository,
+        IRepository<CrossSellProduct> crossSellRepository,
+        IRepository<Setting> settingRepository,
         IConfiguration configuration)
     {
         _customerRepository = customerRepository;
@@ -46,6 +60,11 @@ public class StorefrontController : ControllerBase
         _productPictureRepository = productPictureRepository;
         _productAttributeValueRepository = productAttributeValueRepository;
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
+        _genericAttributeRepository = genericAttributeRepository;
+        _reviewHelpfulnessRepository = reviewHelpfulnessRepository;
+        _guarantyRepository = guarantyRepository;
+        _crossSellRepository = crossSellRepository;
+        _settingRepository = settingRepository;
         _configuration = configuration;
     }
 
@@ -267,11 +286,24 @@ public class StorefrontController : ControllerBase
                 q => q.Where(v => allAttrValueIds.Contains(v.Id)))).ToDictionary(v => v.Id)
             : new Dictionary<int, ProductAttributeValue>();
 
+        var guarantyIds = products.Values
+            .Where(p => p.GuarantyId.HasValue && p.GuarantyId.Value > 0)
+            .Select(p => p.GuarantyId!.Value)
+            .Distinct()
+            .ToList();
+        var guarantyMap = guarantyIds.Count > 0
+            ? (await _guarantyRepository.GetAllAsync(
+                q => q.Where(g => guarantyIds.Contains(g.Id) && !g.IsDeleted)))
+                .ToDictionary(g => g.Id, g => g.Name)
+            : new Dictionary<int, string>();
+
         var items = new List<object>();
+        var lineTotalsByProduct = new List<(int ProductId, decimal LineTotal)>();
         decimal totalPrice = 0;
         decimal totalOriginalPrice = 0;
         decimal totalDiscount = 0;
         int totalItems = 0;
+        int estimatedClubPoints = 0;
 
         foreach (var item in cartItems)
         {
@@ -304,10 +336,23 @@ public class StorefrontController : ControllerBase
             var stockQty = matchedCombo != null ? matchedCombo.StockQuantity : p.StockQuantity;
             var sku = !string.IsNullOrWhiteSpace(matchedCombo?.Sku) ? matchedCombo.Sku : p.Sku;
 
-            totalPrice += unitPrice * item.Quantity;
+            var lineTotal = unitPrice * item.Quantity;
+            totalPrice += lineTotal;
             totalOriginalPrice += oldPrice * item.Quantity;
             totalDiscount += (oldPrice - unitPrice) * item.Quantity;
             totalItems += item.Quantity;
+            lineTotalsByProduct.Add((p.Id, lineTotal));
+
+            var perUnitPoints = p.CustomerClubPoint > 0
+                ? p.CustomerClubPoint
+                : (unitPrice > 0 ? Math.Max(5, (int)(unitPrice / 1_000_000m)) : 0);
+            estimatedClubPoints += perUnitPoints * item.Quantity;
+
+            var warrantyTitle = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
+                ? (guarantyMap.TryGetValue(p.GuarantyId.Value, out var gName) && !string.IsNullOrWhiteSpace(gName)
+                    ? gName
+                    : "گارانتی خدمات ۲۴ ماهه دای‌تک")
+                : "تضمین سلامت فیزیکی کالا";
 
             items.Add(new
             {
@@ -322,11 +367,21 @@ public class StorefrontController : ControllerBase
                 effectivePrice = unitPrice,
                 quantity = item.Quantity,
                 stockQuantity = stockQty,
-                warrantyTitle = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
-                    ? "گارانتی خدمات ۲۴ ماهه دای‌تک"
-                    : "تضمین سلامت فیزیکی کالا",
-                lineTotal = unitPrice * item.Quantity
+                isBundle = p.ProductTypeId == (int)ProductType.GroupedProduct,
+                warrantyTitle,
+                lineTotal
             });
+        }
+
+        // Cross-sell / multi-product 5% extra discount on the complementary (lower-priced) line item
+        var distinctProductCount = lineTotalsByProduct.Select(x => x.ProductId).Distinct().Count();
+        var upsellDiscountPercent = 5;
+        var upsellDiscountEligible = distinctProductCount >= 2;
+        decimal upsellExtraDiscount = 0m;
+        if (upsellDiscountEligible)
+        {
+            var complementaryLine = lineTotalsByProduct.Min(x => x.LineTotal);
+            upsellExtraDiscount = Math.Round(complementaryLine * 0.05m, 0, MidpointRounding.AwayFromZero);
         }
 
         return Ok(new
@@ -335,7 +390,11 @@ public class StorefrontController : ControllerBase
             totalItems,
             totalOriginalPrice,
             totalPrice,
-            totalDiscount
+            totalDiscount,
+            upsellDiscountPercent,
+            upsellDiscountEligible,
+            upsellExtraDiscount,
+            estimatedClubPoints
         });
     }
 
@@ -383,6 +442,68 @@ public class StorefrontController : ControllerBase
         public List<int> SelectedAttributeValueIds { get; set; } = new();
     }
 
+    private async Task<(string AttributesXml, decimal EffectivePrice, int AvailableStock)> ResolveProductVariantAsync(
+        Product product,
+        List<int>? selectedAttributeValueIds)
+    {
+        var selectedIds = (selectedAttributeValueIds ?? new List<int>()).Distinct().OrderBy(x => x).ToList();
+        var attributesXml = string.Empty;
+        decimal effectivePrice = product.Price;
+        int availableStock = product.StockQuantity;
+
+        if (selectedIds.Count > 0)
+        {
+            var selectedValues = (await _productAttributeValueRepository.GetAllAsync(
+                q => q.Where(v => selectedIds.Contains(v.Id)))).ToList();
+
+            if (selectedValues.Count > 0)
+            {
+                var doc = new XElement("Attributes",
+                    selectedValues
+                        .GroupBy(v => v.ProductAttributeMappingId)
+                        .OrderBy(g => g.Key)
+                        .Select(g => new XElement("ProductAttribute",
+                            new XAttribute("ID", g.Key),
+                            g.Select(v => new XElement("ProductAttributeValue", new XElement("Value", v.Id))))));
+                attributesXml = doc.ToString(SaveOptions.DisableFormatting);
+
+                foreach (var v in selectedValues)
+                {
+                    effectivePrice += v.PriceAdjustmentUsePercentage
+                        ? product.Price * v.PriceAdjustment / 100m
+                        : v.PriceAdjustment;
+                }
+
+                var combos = await _productAttributeCombinationRepository.GetAllAsync(
+                    q => q.Where(c => c.ProductId == product.Id));
+                var matchedCombo = combos.FirstOrDefault(c =>
+                {
+                    if (string.IsNullOrWhiteSpace(c.AttributesXml)) return false;
+                    try
+                    {
+                        var comboIds = XDocument.Parse(c.AttributesXml)
+                            .Descendants("Value")
+                            .Select(e => int.TryParse(e.Value?.Trim(), out var v) ? v : -1)
+                            .Where(v => v > 0)
+                            .OrderBy(v => v)
+                            .ToList();
+                        return comboIds.SequenceEqual(selectedIds);
+                    }
+                    catch { return false; }
+                });
+
+                if (matchedCombo != null)
+                {
+                    if (matchedCombo.OverriddenPrice.HasValue && matchedCombo.OverriddenPrice.Value > 0)
+                        effectivePrice = matchedCombo.OverriddenPrice.Value;
+                    availableStock = matchedCombo.StockQuantity;
+                }
+            }
+        }
+
+        return (attributesXml, effectivePrice, availableStock);
+    }
+
     [HttpPost("/api/cart/items")]
     public async Task<IActionResult> AddToCart([FromBody] AddCartItemRequest request)
     {
@@ -396,59 +517,8 @@ public class StorefrontController : ControllerBase
         if (product.DisableBuyButton || product.CallForPrice)
             return BadRequest(new { message = "امکان خرید آنلاین این محصول توسط مدیر غیرفعال شده است" });
 
-        var selectedIds = (request.SelectedAttributeValueIds ?? new List<int>()).Distinct().OrderBy(x => x).ToList();
-        var attributesXml = string.Empty;
-        decimal effectivePrice = product.Price;
-        int availableStock = product.StockQuantity;
-
-        if (selectedIds.Count > 0)
-        {
-            var selectedValues = (await _productAttributeValueRepository.GetAllAsync(
-                q => q.Where(v => selectedIds.Contains(v.Id)))).ToList();
-
-            var doc = new XElement("Attributes",
-                selectedValues
-                    .GroupBy(v => v.ProductAttributeMappingId)
-                    .OrderBy(g => g.Key)
-                    .Select(g => new XElement("ProductAttribute",
-                        new XAttribute("ID", g.Key),
-                        g.Select(v => new XElement("ProductAttributeValue", new XElement("Value", v.Id))))));
-            attributesXml = doc.ToString(SaveOptions.DisableFormatting);
-
-            // Calculate price adjustment from attribute values
-            foreach (var v in selectedValues)
-            {
-                effectivePrice += v.PriceAdjustmentUsePercentage
-                    ? product.Price * v.PriceAdjustment / 100m
-                    : v.PriceAdjustment;
-            }
-
-            // Check if a ProductAttributeCombination overrides price & stock
-            var combos = await _productAttributeCombinationRepository.GetAllAsync(
-                q => q.Where(c => c.ProductId == product.Id));
-            var matchedCombo = combos.FirstOrDefault(c =>
-            {
-                if (string.IsNullOrWhiteSpace(c.AttributesXml)) return false;
-                try
-                {
-                    var comboIds = XDocument.Parse(c.AttributesXml)
-                        .Descendants("Value")
-                        .Select(e => int.TryParse(e.Value?.Trim(), out var v) ? v : -1)
-                        .Where(v => v > 0)
-                        .OrderBy(v => v)
-                        .ToList();
-                    return comboIds.SequenceEqual(selectedIds);
-                }
-                catch { return false; }
-            });
-
-            if (matchedCombo != null)
-            {
-                if (matchedCombo.OverriddenPrice.HasValue && matchedCombo.OverriddenPrice.Value > 0)
-                    effectivePrice = matchedCombo.OverriddenPrice.Value;
-                availableStock = matchedCombo.StockQuantity;
-            }
-        }
+        var (attributesXml, effectivePrice, availableStock) =
+            await ResolveProductVariantAsync(product, request.SelectedAttributeValueIds);
 
         if (availableStock <= 0)
             return BadRequest(new { message = "این تنوع محصول در حال حاضر ناموجود است" });
@@ -490,6 +560,77 @@ public class StorefrontController : ControllerBase
         return await GetCart();
     }
 
+    public sealed class BatchAddCartItemsRequest
+    {
+        [JsonProperty("items")]
+        public List<AddCartItemRequest> Items { get; set; } = new();
+    }
+
+    [HttpPost("/api/cart/items/batch")]
+    public async Task<IActionResult> AddBatchToCart([FromBody] BatchAddCartItemsRequest request)
+    {
+        if (request?.Items == null || request.Items.Count == 0)
+            return BadRequest(new { message = "لیست کالاهای انتخابی خالی است" });
+
+        var customer = await GetOrCreateGuestCustomerAsync();
+        var now = DateTime.UtcNow;
+        var addedCount = 0;
+
+        foreach (var entry in request.Items.Take(20))
+        {
+            if (entry == null || entry.ProductId <= 0)
+                continue;
+
+            var product = await _productRepository.GetByIdAsync(entry.ProductId, includeDeleted: false);
+            if (product == null || !product.Published || product.DisableBuyButton || product.CallForPrice)
+                continue;
+
+            var (attributesXml, effectivePrice, availableStock) =
+                await ResolveProductVariantAsync(product, entry.SelectedAttributeValueIds);
+
+            if (availableStock <= 0)
+                continue;
+
+            var qty = Math.Max(1, entry.Quantity);
+            var existing = (await _cartRepository.GetAllAsync(
+                q => q.Where(i =>
+                    i.CustomerId == customer.Id &&
+                    i.ProductId == entry.ProductId &&
+                    i.ShoppingCartTypeId == (int)ShoppingCartType.ShoppingCart &&
+                    (i.AttributesXml ?? string.Empty) == attributesXml))).FirstOrDefault();
+
+            if (existing != null)
+            {
+                existing.Quantity = Math.Min(availableStock, existing.Quantity + qty);
+                existing.CurrentPrice = effectivePrice;
+                existing.UpdatedOnUtc = now;
+                await _cartRepository.UpdateAsync(existing, publishEvent: false);
+            }
+            else
+            {
+                await _cartRepository.InsertAsync(new ShoppingCartItem
+                {
+                    StoreId = 1,
+                    ShoppingCartTypeId = (int)ShoppingCartType.ShoppingCart,
+                    CustomerId = customer.Id,
+                    ProductId = entry.ProductId,
+                    AttributesXml = attributesXml,
+                    Quantity = Math.Min(availableStock, qty),
+                    CurrentPrice = effectivePrice,
+                    CreatedOnUtc = now,
+                    UpdatedOnUtc = now
+                }, publishEvent: false);
+            }
+
+            addedCount++;
+        }
+
+        if (addedCount == 0)
+            return BadRequest(new { message = "هیچ کالای قابل خریدی در لیست انتخابی یافت نشد" });
+
+        return await GetCart();
+    }
+
     public sealed class UpdateCartItemRequest
     {
         [JsonProperty("quantity")]
@@ -510,6 +651,22 @@ public class StorefrontController : ControllerBase
         }
         else
         {
+            var product = await _productRepository.GetByIdAsync(item.ProductId, includeDeleted: false);
+            var maxStock = product?.StockQuantity ?? 0;
+
+            var valueIds = ExtractAttributeValueIds(item.AttributesXml);
+            if (product != null && valueIds.Count > 0)
+            {
+                var combos = await _productAttributeCombinationRepository.GetAllAsync(
+                    q => q.Where(c => c.ProductId == product.Id));
+                var matchedCombo = combos.FirstOrDefault(c => ExtractAttributeValueIds(c.AttributesXml).SequenceEqual(valueIds));
+                if (matchedCombo != null)
+                    maxStock = matchedCombo.StockQuantity;
+            }
+
+            if (maxStock > 0 && request.Quantity > maxStock)
+                return BadRequest(new { message = "تعداد انتخابی بیشتر از موجودی انبار است" });
+
             item.Quantity = request.Quantity;
             item.UpdatedOnUtc = DateTime.UtcNow;
             await _cartRepository.UpdateAsync(item, publishEvent: false);
@@ -535,12 +692,19 @@ public class StorefrontController : ControllerBase
     #region Product Reviews
 
     [HttpGet("/api/products/{productId:int}/reviews")]
-    public async Task<IActionResult> GetProductReviews(int productId)
+    public async Task<IActionResult> GetProductReviews(int productId, [FromQuery] string sort = "newest")
     {
+        var customer = await GetOrCreateGuestCustomerAsync();
         var reviews = (await _reviewRepository.GetAllAsync(
-            q => q.Where(r => r.ProductId == productId && r.IsApproved)
-                  .OrderByDescending(r => r.Id)))
+            q => q.Where(r => r.ProductId == productId && r.IsApproved)))
             .ToList();
+
+        reviews = (sort ?? "newest").Trim().ToLowerInvariant() switch
+        {
+            "helpful" => reviews.OrderByDescending(r => r.HelpfulYesTotal).ThenByDescending(r => r.Id).ToList(),
+            "oldest" => reviews.OrderBy(r => r.CreatedOnUtc).ThenBy(r => r.Id).ToList(),
+            _ => reviews.OrderByDescending(r => r.CreatedOnUtc).ThenByDescending(r => r.Id).ToList()
+        };
 
         var customerIds = reviews.Select(r => r.CustomerId).Distinct().ToList();
         var customers = customerIds.Count > 0
@@ -549,12 +713,22 @@ public class StorefrontController : ControllerBase
                 .ToDictionary(c => c.Id)
             : new Dictionary<int, Customer>();
 
+        var reviewIds = reviews.Select(r => r.Id).ToHashSet();
+        var customerVotes = reviewIds.Count > 0
+            ? (await _reviewHelpfulnessRepository.GetAllAsync(
+                q => q.Where(h => h.CustomerId == customer.Id && reviewIds.Contains(h.ProductReviewId))))
+                .ToDictionary(h => h.ProductReviewId, h => h.WasHelpful)
+            : new Dictionary<int, bool>();
+
         var result = reviews.Select(r =>
         {
             customers.TryGetValue(r.CustomerId, out var c);
+            var fullName = c != null ? $"{c.Firstname} {c.Lastname}".Trim() : string.Empty;
             var author = !string.IsNullOrWhiteSpace(r.Title)
                 ? r.Title
-                : (!string.IsNullOrWhiteSpace(c?.Username) ? c.Username : "کاربر دای‌تک");
+                : (!string.IsNullOrWhiteSpace(fullName)
+                    ? fullName
+                    : (!string.IsNullOrWhiteSpace(c?.Username) ? c.Username : "کاربر دای‌تک"));
 
             return new
             {
@@ -565,6 +739,7 @@ public class StorefrontController : ControllerBase
                 rating = r.Rating,
                 helpfulYesTotal = r.HelpfulYesTotal,
                 helpfulNoTotal = r.HelpfulNoTotal,
+                userVotedHelpful = customerVotes.TryGetValue(r.Id, out var wasHelpful) && wasHelpful,
                 createdOnUtc = r.CreatedOnUtc
             };
         }).ToList();
@@ -584,6 +759,10 @@ public class StorefrontController : ControllerBase
         public string Text { get; set; } = string.Empty;
         [JsonProperty("rating")]
         public int Rating { get; set; } = 5;
+        [JsonProperty("replyToReviewId")]
+        public int? ReplyToReviewId { get; set; }
+        [JsonProperty("replyToAuthor")]
+        public string? ReplyToAuthor { get; set; }
     }
 
     [HttpPost("/api/products/{productId:int}/reviews")]
@@ -603,14 +782,24 @@ public class StorefrontController : ControllerBase
         var rating = Math.Clamp(request.Rating, 1, 5);
         var now = DateTime.UtcNow;
 
+        var fallbackAuthor = $"{customer.Firstname} {customer.Lastname}".Trim();
+        if (string.IsNullOrWhiteSpace(fallbackAuthor))
+            fallbackAuthor = !string.IsNullOrWhiteSpace(customer.Username) ? customer.Username : "کاربر دای‌تک";
+
+        var reviewText = request.Text.Trim();
+        if (!string.IsNullOrWhiteSpace(request.ReplyToAuthor) && !reviewText.StartsWith("در پاسخ به", StringComparison.Ordinal))
+        {
+            reviewText = $"در پاسخ به {request.ReplyToAuthor.Trim()}: {reviewText}";
+        }
+
         var review = new ProductReview
         {
             CustomerId = customer.Id,
             ProductId = productId,
             StoreId = 1,
             IsApproved = true,
-            Title = string.IsNullOrWhiteSpace(request.Author) ? "کاربر دای‌تک" : request.Author.Trim(),
-            ReviewText = request.Text.Trim(),
+            Title = string.IsNullOrWhiteSpace(request.Author) ? fallbackAuthor : request.Author.Trim(),
+            ReviewText = reviewText,
             ReplyText = string.Empty,
             Rating = rating,
             HelpfulYesTotal = 0,
@@ -634,6 +823,7 @@ public class StorefrontController : ControllerBase
             rating = review.Rating,
             helpfulYesTotal = review.HelpfulYesTotal,
             helpfulNoTotal = review.HelpfulNoTotal,
+            userVotedHelpful = false,
             createdOnUtc = review.CreatedOnUtc
         });
     }
@@ -651,18 +841,321 @@ public class StorefrontController : ControllerBase
         if (review == null || review.ProductId != productId)
             return NotFound(new { message = "دیدگاه یافت نشد" });
 
-        if (request?.IsHelpful != false)
-            review.HelpfulYesTotal += 1;
-        else
-            review.HelpfulNoTotal += 1;
+        var customer = await GetOrCreateGuestCustomerAsync();
+        var wantsHelpful = request?.IsHelpful != false;
 
+        var existingVote = (await _reviewHelpfulnessRepository.GetAllAsync(
+            q => q.Where(h => h.ProductReviewId == reviewId && h.CustomerId == customer.Id)))
+            .FirstOrDefault();
+
+        bool userVotedHelpful;
+        if (existingVote != null)
+        {
+            if (existingVote.WasHelpful == wantsHelpful)
+            {
+                // Toggle off existing vote
+                await _reviewHelpfulnessRepository.DeleteAsync(existingVote, publishEvent: false);
+                userVotedHelpful = false;
+            }
+            else
+            {
+                existingVote.WasHelpful = wantsHelpful;
+                await _reviewHelpfulnessRepository.UpdateAsync(existingVote, publishEvent: false);
+                userVotedHelpful = wantsHelpful;
+            }
+        }
+        else
+        {
+            await _reviewHelpfulnessRepository.InsertAsync(new ProductReviewHelpfulness
+            {
+                ProductReviewId = reviewId,
+                CustomerId = customer.Id,
+                WasHelpful = wantsHelpful,
+                CreatedOnUtc = DateTime.UtcNow
+            }, publishEvent: false);
+            userVotedHelpful = wantsHelpful;
+        }
+
+        // Recompute accurate totals from ProductReviewHelpfulness
+        var allVotes = (await _reviewHelpfulnessRepository.GetAllAsync(
+            q => q.Where(h => h.ProductReviewId == reviewId))).ToList();
+        review.HelpfulYesTotal = allVotes.Count(v => v.WasHelpful);
+        review.HelpfulNoTotal = allVotes.Count(v => !v.WasHelpful);
         await _reviewRepository.UpdateAsync(review, publishEvent: false);
 
         return Ok(new
         {
             id = review.Id,
             helpfulYesTotal = review.HelpfulYesTotal,
-            helpfulNoTotal = review.HelpfulNoTotal
+            helpfulNoTotal = review.HelpfulNoTotal,
+            userVotedHelpful
+        });
+    }
+
+    #endregion
+
+    #region Product Satisfaction & Dissatisfaction Feedback
+
+    private async Task<(int SatisfiedCount, int DissatisfiedCount, string? UserVote)> ComputeProductSatisfactionAsync(
+        Product product, int customerId)
+    {
+        var satVotes = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == "ProductSatisfaction" && a.EntityId == product.Id)))
+            .ToList();
+
+        var voteLikes = satVotes.Count(v => string.Equals(v.Value, "like", StringComparison.OrdinalIgnoreCase));
+        var voteDislikes = satVotes.Count(v => string.Equals(v.Value, "dislike", StringComparison.OrdinalIgnoreCase));
+
+        var myVoteAttr = satVotes.FirstOrDefault(v => v.Key == $"vote:{customerId}");
+        var userVote = myVoteAttr != null && (myVoteAttr.Value == "like" || myVoteAttr.Value == "dislike")
+            ? myVoteAttr.Value
+            : null;
+
+        var approvedReviews = (await _reviewRepository.GetAllAsync(
+            q => q.Where(r => r.ProductId == product.Id && r.IsApproved))).ToList();
+        var reviewPositive = approvedReviews.Count(r => r.Rating >= 4);
+        var reviewNegative = approvedReviews.Count(r => r.Rating <= 2);
+        var rating = product.ApprovedTotalReviews > 0
+            ? Math.Round((double)product.ApprovedRatingSum / product.ApprovedTotalReviews, 1)
+            : 4.5;
+        var baselineSatisfied = Math.Max(reviewPositive, product.ApprovedTotalReviews > 0 ? Math.Max(1, (int)Math.Round(rating * 4)) : 12);
+
+        return (baselineSatisfied + voteLikes, reviewNegative + voteDislikes, userVote);
+    }
+
+    [HttpGet("/api/products/{productId:int}/satisfaction")]
+    public async Task<IActionResult> GetProductSatisfaction(int productId)
+    {
+        var product = await _productRepository.GetByIdAsync(productId, includeDeleted: false);
+        if (product == null || !product.Published)
+            return NotFound(new { message = "محصول مورد نظر یافت نشد" });
+
+        var customer = await GetOrCreateGuestCustomerAsync();
+        var (satisfiedCount, dissatisfiedCount, userVote) = await ComputeProductSatisfactionAsync(product, customer.Id);
+
+        return Ok(new
+        {
+            productId,
+            satisfiedCount,
+            dissatisfiedCount,
+            userVote
+        });
+    }
+
+    public sealed class SatisfactionVoteRequest
+    {
+        [JsonProperty("action")]
+        public string Action { get; set; } = "like";
+    }
+
+    [HttpPost("/api/products/{productId:int}/satisfaction")]
+    public async Task<IActionResult> VoteProductSatisfaction(int productId, [FromBody] SatisfactionVoteRequest request)
+    {
+        var product = await _productRepository.GetByIdAsync(productId, includeDeleted: false);
+        if (product == null || !product.Published)
+            return NotFound(new { message = "محصول مورد نظر یافت نشد" });
+
+        var customer = await GetOrCreateGuestCustomerAsync();
+        var action = (request?.Action ?? "like").Trim().ToLowerInvariant();
+        if (action != "like" && action != "dislike" && action != "clear")
+            return BadRequest(new { message = "عملیات رضایت‌سنجی نامعتبر است" });
+
+        var voteKey = $"vote:{customer.Id}";
+        var existing = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == "ProductSatisfaction" && a.EntityId == productId && a.Key == voteKey)))
+            .FirstOrDefault();
+
+        if (action == "clear" || (existing != null && string.Equals(existing.Value, action, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (existing != null)
+                await _genericAttributeRepository.DeleteAsync(existing, publishEvent: false);
+        }
+        else if (existing != null)
+        {
+            existing.Value = action;
+            existing.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
+            await _genericAttributeRepository.UpdateAsync(existing, publishEvent: false);
+        }
+        else
+        {
+            await _genericAttributeRepository.InsertAsync(new GenericAttribute
+            {
+                EntityId = productId,
+                KeyGroup = "ProductSatisfaction",
+                Key = voteKey,
+                Value = action,
+                StoreId = 1,
+                CreatedOrUpdatedDateUtc = DateTime.UtcNow,
+                CreatedOnUtc = DateTime.UtcNow
+            }, publishEvent: false);
+        }
+
+        var (satisfiedCount, dissatisfiedCount, userVote) = await ComputeProductSatisfactionAsync(product, customer.Id);
+        return Ok(new
+        {
+            productId,
+            satisfiedCount,
+            dissatisfiedCount,
+            userVote
+        });
+    }
+
+    public sealed class DissatisfactionReportRequest
+    {
+        [JsonProperty("reason")]
+        public string Reason { get; set; } = string.Empty;
+        [JsonProperty("author")]
+        public string? Author { get; set; }
+    }
+
+    [HttpPost("/api/products/{productId:int}/dissatisfaction")]
+    public async Task<IActionResult> SubmitDissatisfactionFeedback(int productId, [FromBody] DissatisfactionReportRequest request)
+    {
+        if (request == null || string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(new { message = "لطفاً دلیل نارضایتی خود را بنویسید." });
+
+        var product = await _productRepository.GetByIdAsync(productId, includeDeleted: false);
+        if (product == null || !product.Published)
+            return NotFound(new { message = "محصول مورد نظر یافت نشد" });
+
+        var customer = await GetOrCreateGuestCustomerAsync();
+        var now = DateTime.UtcNow;
+
+        var authorName = !string.IsNullOrWhiteSpace(request.Author)
+            ? request.Author.Trim()
+            : ($"{customer.Firstname} {customer.Lastname}".Trim() is { Length: > 0 } full
+                ? full
+                : (!string.IsNullOrWhiteSpace(customer.Phone) ? customer.Phone : "کاربر دای‌تک"));
+
+        var payload = JsonConvert.SerializeObject(new
+        {
+            customerId = customer.Id,
+            productId,
+            productTitle = product.Name,
+            author = authorName,
+            reason = request.Reason.Trim(),
+            createdOnUtc = now
+        });
+
+        var feedbackRecord = new GenericAttribute
+        {
+            EntityId = productId,
+            KeyGroup = "ProductDissatisfaction",
+            Key = $"feedback:{customer.Id}:{now.Ticks}",
+            Value = payload,
+            StoreId = 1,
+            CreatedOrUpdatedDateUtc = now,
+            CreatedOnUtc = now
+        };
+        await _genericAttributeRepository.InsertAsync(feedbackRecord, publishEvent: false);
+
+        // Mark customer's satisfaction vote as dislike
+        var voteKey = $"vote:{customer.Id}";
+        var existingVote = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == "ProductSatisfaction" && a.EntityId == productId && a.Key == voteKey)))
+            .FirstOrDefault();
+        if (existingVote != null)
+        {
+            existingVote.Value = "dislike";
+            existingVote.CreatedOrUpdatedDateUtc = now;
+            await _genericAttributeRepository.UpdateAsync(existingVote, publishEvent: false);
+        }
+        else
+        {
+            await _genericAttributeRepository.InsertAsync(new GenericAttribute
+            {
+                EntityId = productId,
+                KeyGroup = "ProductSatisfaction",
+                Key = voteKey,
+                Value = "dislike",
+                StoreId = 1,
+                CreatedOrUpdatedDateUtc = now,
+                CreatedOnUtc = now
+            }, publishEvent: false);
+        }
+
+        var (satisfiedCount, dissatisfiedCount, userVote) = await ComputeProductSatisfactionAsync(product, customer.Id);
+        return Ok(new
+        {
+            ok = true,
+            id = feedbackRecord.Id,
+            productId,
+            satisfiedCount,
+            dissatisfiedCount,
+            userVote,
+            message = "پیام شما با موفقیت ثبت شد"
+        });
+    }
+
+    #endregion
+
+    #region Storefront Homepage Config
+
+    [HttpGet("/api/storefront/home-config")]
+    public async Task<IActionResult> GetHomeConfig()
+    {
+        var settings = (await _settingRepository.GetAllAsync(q => q)).ToList();
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in settings)
+        {
+            if (!string.IsNullOrWhiteSpace(s.Name) && !map.ContainsKey(s.Name))
+                map[s.Name] = s.Value ?? string.Empty;
+        }
+
+        object? TryParseJson(string key)
+        {
+            if (!map.TryGetValue(key, out var raw) || string.IsNullOrWhiteSpace(raw))
+                return null;
+            try { return JsonConvert.DeserializeObject<object>(raw); }
+            catch { return null; }
+        }
+
+        var promoBanners = TryParseJson("daitech.home.promobanners") ?? new object[]
+        {
+            new
+            {
+                id = "screens-accessories",
+                badge = "پرده نمایش و لوازم جانبی",
+                title = "کیفیت تصویرت رو دو برابر کن!",
+                subtitle = "انواع پرده نمایش برقی، دستی و پایه سقفی اورجینال",
+                image = "/images/parde_namayesh.png",
+                href = "/store",
+                theme = "light"
+            },
+            new
+            {
+                id = "corporate-sales",
+                badge = "فروش سازمانی و دانشگاهی",
+                title = "تجهیز حرفه‌ای سالن کنفرانس و کلاس درس",
+                subtitle = "فاکتور رسمی، مشاوره نصب و شرایط ویژه سازمان‌ها",
+                image = "/images/salon_projector.png",
+                href = "/page/CorporateSales",
+                theme = "dark"
+            }
+        };
+
+        var fullWidthBanner = TryParseJson("daitech.home.fullwidthbanner") ?? new
+        {
+            badge = "تضمین اصالت + گارانتی ۲۴ ماهه دای‌تک",
+            title = "پیشنهادهای شگفت‌انگیز ویدئو پروژکتور با ارسال سریع به سراسر ایران",
+            ctaLabel = "مشاهده تخفیف‌ها",
+            image = "/images/khanegi_projector.png",
+            href = "/store?discounted=true"
+        };
+
+        var categoryRows = TryParseJson("daitech.home.categoryrows") ?? new object[]
+        {
+            new { sliderId = "educational", title = "پرفروش‌های آموزشی", category = "پروژکتور اداری", bannerSrc = "/images/banner-educational.png", bannerAlt = "پروژکتور آموزشی", href = "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%A7%D8%AF%D8%A7%D8%B1%DB%8C" },
+            new { sliderId = "salon", title = "پرفروش‌های سالنی", category = "پروژکتور سالنی", bannerSrc = "/images/banner-salon.png", bannerAlt = "پروژکتور سالنی", href = "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%B3%D8%A7%D9%84%D9%86%DB%8C" },
+            new { sliderId = "home", title = "پرفروش‌های خانگی", category = "پروژکتور خانگی", bannerSrc = "/images/banner-home.png", bannerAlt = "پروژکتور خانگی", href = "/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%AE%D8%A7%D9%86%DA%AF%DB%8C" },
+            new { sliderId = "accessories", title = "لوازم جانبی", category = "لوازم جانبی", bannerSrc = "/images/banner-accessories.png", bannerAlt = "لوازم جانبی", href = "/store?category=%D9%84%D9%88%D8%A7%D8%B2%D9%85%20%D8%AC%D8%A7%D9%86%D8%A8%DB%8C" }
+        };
+
+        return Ok(new
+        {
+            promoBanners,
+            fullWidthBanner,
+            categoryRows
         });
     }
 

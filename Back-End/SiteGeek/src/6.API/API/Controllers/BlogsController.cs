@@ -4,6 +4,7 @@ using Domain.Entities.Topics;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using SharedKernel.Settings.Social;
 using System.Text.RegularExpressions;
 
 namespace API.Controllers;
@@ -282,6 +283,39 @@ public class BlogsController : ControllerBase
                 .Select(t => (object)new { title = t.Title.Trim(), href = MapTopicHref(t.SystemName) })
         );
 
+        var configuredSocials = settingsMap.TryGetValue(SocialLinkConfig.SettingKey, out var rawSocialJson) &&
+                                !string.IsNullOrWhiteSpace(rawSocialJson)
+            ? SocialLinkConfig.DeserializeOrDefault(rawSocialJson)
+            : SocialLinkConfig.CreateDefaults();
+
+        var footerSocialLinks = configuredSocials
+            .Where(s => s.IsActive && s.ShowInFooter && !string.IsNullOrWhiteSpace(s.Url))
+            .OrderBy(s => s.DisplayOrder)
+            .ThenBy(s => s.Title)
+            .Select(s => new
+            {
+                id = s.Id,
+                platform = s.Platform,
+                title = s.Title,
+                url = s.Url,
+                handle = s.Handle,
+                displayOrder = s.DisplayOrder
+            })
+            .ToList();
+
+        string ResolveSocialUrl(string platform, string legacyKey)
+        {
+            var matched = configuredSocials
+                .Where(s => s.IsActive && s.ShowInFooter && !string.IsNullOrWhiteSpace(s.Url) &&
+                            string.Equals(s.Platform, platform, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.DisplayOrder)
+                .FirstOrDefault();
+            if (matched != null) return matched.Url;
+
+            var legacy = GetSetting(legacyKey);
+            return SocialLinkConfig.IsBoilerplateUrl(legacy) ? string.Empty : legacy;
+        }
+
         return Ok(new
         {
             store = new
@@ -297,21 +331,25 @@ public class BlogsController : ControllerBase
             },
             features = new[]
             {
-                new { key = "faq", title = "درمورد ثبت سفارش سوالی داری؟", subtitle = "اینجا جوابتو پیدا کن!", href = "/page/Faq" },
-                new { key = "support", title = "پشتیبانی ۷ روزه ۲۴ ساعته", subtitle = phoneDisplay, href = telHref },
-                new { key = "shipping", title = "ارسال و تحویل سریع", subtitle = "زیاد منتظر نمی‌مونی!", href = "/page/ShippingInfo" },
-                new { key = "authenticity", title = "تضمین اصالت محصولات", subtitle = "با خیال راحت خرید کن!", href = "/aboutUs" }
+                new { key = "faq", title = "درمورد ثبت سفارش سوالی داری؟", subtitle = "اینجا جوابتو پیدا کن!", href = "/page/Faq", hasChevron = true },
+                new { key = "support", title = "پشتیبانی ۷ روزه ۲۴ ساعته", subtitle = phoneDisplay, href = telHref, hasChevron = false },
+                new { key = "shipping", title = "ارسال و تحویل سریع", subtitle = "زیاد منتظر نمی‌مونی!", href = "/page/ShippingInfo", hasChevron = false },
+                new { key = "authenticity", title = "تضمین اصالت محصولات", subtitle = "با خیال راحت خرید کن!", href = "/aboutUs", hasChevron = false }
             },
             column1 = new { title = "دای‌تک", links = col1Links },
             column2 = new { title = "دسترسی سریع", links = col2Links },
             socials = new
             {
-                instagram = GetSetting("storeinformationsettings.instagramlink"),
-                telegram = GetSetting("storeinformationsettings.telegramlink"),
-                whatsapp = GetSetting("storeinformationsettings.whatsapplink"),
-                twitter = GetSetting("storeinformationsettings.twitterlink"),
-                youtube = GetSetting("storeinformationsettings.youtubelink")
-            }
+                instagram = ResolveSocialUrl("instagram", "storeinformationsettings.instagramlink"),
+                telegram = ResolveSocialUrl("telegram", "storeinformationsettings.telegramlink"),
+                whatsapp = ResolveSocialUrl("whatsapp", "storeinformationsettings.whatsapplink"),
+                twitter = ResolveSocialUrl("twitter", "storeinformationsettings.twitterlink"),
+                youtube = ResolveSocialUrl("youtube", "storeinformationsettings.youtubelink"),
+                linkedin = ResolveSocialUrl("linkedin", "storeinformationsettings.linkedinlink"),
+                aparat = ResolveSocialUrl("aparat", "storeinformationsettings.aparatlink"),
+                facebook = ResolveSocialUrl("facebook", "storeinformationsettings.facebooklink")
+            },
+            socialLinks = footerSocialLinks
         });
     }
 
