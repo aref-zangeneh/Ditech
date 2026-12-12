@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import noFav from "../../../public/images/no-favorite.png";
 import { useWishlist, useToggleWishlist } from "@/hooks/useStorefront";
+import { formatPrice } from "@/lib/formatPrice";
 
 export default function Favorite() {
   const { data, isLoading } = useWishlist();
@@ -50,7 +51,7 @@ export default function Favorite() {
               </Link>
 
               <div className="text-center text-[#F57313] font-[600] text-sm faNum">
-                {Number(item.effectivePrice || item.price).toLocaleString()} تومان
+                {formatPrice(item.effectivePrice || item.price)} تومان
               </div>
 
               <div className="flex items-center gap-2 pt-2">

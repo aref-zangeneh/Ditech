@@ -10,6 +10,7 @@ import {
   useUpdateCartItem,
   useRemoveCartItem,
 } from "@/hooks/useStorefront";
+import { formatPrice } from "@/lib/formatPrice";
 
 const CartMenu = ({ setCartHover }) => {
   const { data: cartData, isLoading } = useCart();
@@ -38,8 +39,15 @@ const CartMenu = ({ setCartHover }) => {
             در حال بارگذاری...
           </p>
         ) : items.length === 0 ? (
-          <div className="py-6 text-center space-y-2">
-            <p className="text-[13px] text-[#6F7285]">سبد خرید شما خالی است.</p>
+          <div className="py-6 text-center flex flex-col items-center gap-3">
+            <Image
+              src="/images/empty-cart.png"
+              alt="سبد خرید خالی"
+              width={72}
+              height={72}
+              className="w-[72px] h-[72px] object-contain"
+            />
+            <p className="text-[13px] font-[500] text-[#292A33]">سبد خریدت هنوز خالیه!</p>
             <Link
               href="/store"
               onClick={() => setCartHover(false)}
@@ -77,7 +85,7 @@ const CartMenu = ({ setCartHover }) => {
                         <p className="text-[11px] text-[#6F7285]">{item.variantLabel}</p>
                       )}
                       <p className="text-[12px] text-[#F57313] font-[600] faNum mt-0.5">
-                        {Number(item.effectivePrice || 0).toLocaleString()} تومان
+                        {formatPrice(item.effectivePrice || 0)} تومان
                       </p>
                     </div>
                   </div>
@@ -89,7 +97,7 @@ const CartMenu = ({ setCartHover }) => {
                       onClick={() =>
                         item.quantity <= 1
                           ? removeItem.mutate(item.id)
-                          : updateItem.mutate({ itemId: item.id, quantity: item.quantity - 1 })
+                          : updateItem.mutate({ id: item.id, quantity: item.quantity - 1 })
                       }
                       className="border border-[#E6E7EF] hover:border-red-300 p-1.5 bg-[#F1F1FB] rounded-[8px] cursor-pointer"
                       title={item.quantity <= 1 ? "حذف" : "کاهش تعداد"}
@@ -109,7 +117,7 @@ const CartMenu = ({ setCartHover }) => {
                       type="button"
                       disabled={updateItem.isPending}
                       onClick={() =>
-                        updateItem.mutate({ itemId: item.id, quantity: item.quantity + 1 })
+                        updateItem.mutate({ id: item.id, quantity: item.quantity + 1 })
                       }
                       className="border border-[#E6E7EF] hover:border-[#F57313] p-1.5 bg-[#F1F1FB] rounded-[8px] cursor-pointer"
                       title="افزایش تعداد"
@@ -124,7 +132,7 @@ const CartMenu = ({ setCartHover }) => {
             <div className="border-t border-[#E6E7EF] pt-3 flex items-center justify-between text-[13px]">
               <span className="text-[#6F7285]">مبلغ قابل پرداخت:</span>
               <span className="font-[700] text-[#F57313] faNum">
-                {totalPrice.toLocaleString()} تومان
+                {formatPrice(totalPrice)} تومان
               </span>
             </div>
 

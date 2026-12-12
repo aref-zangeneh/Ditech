@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import axiosInstance from "@/lib/axios";
+import { formatPrice } from "@/lib/formatPrice";
 
 function SandboxGatewayContent() {
   const searchParams = useSearchParams();
@@ -179,7 +180,7 @@ function SandboxGatewayContent() {
               <div className="flex items-center justify-between">
                 <span className="text-[#6F7285]">مبلغ پرداخت‌شده:</span>
                 <span className="font-[700] text-[#292A33]">
-                  {Number(result.amount).toLocaleString("fa-IR")} ریال
+                  {formatPrice(result.amount)} تومان
                 </span>
               </div>
             )}
@@ -206,7 +207,7 @@ function SandboxGatewayContent() {
               </button>
             )}
             <Link
-              href="/profile"
+              href="/profile?tab=orders"
               className="px-6 py-2.5 rounded-[12px] bg-[#292A33] text-white text-[13px] font-[600]"
             >
               مشاهده سفارش‌های من
@@ -360,12 +361,12 @@ function SandboxGatewayContent() {
             </div>
             <div className="flex justify-between">
               <span className="text-[#6F7285]">تعداد اقلام:</span>
-              <span className="font-[600] text-[#292A33]">{session?.itemsCount} عدد</span>
+              <span className="font-[600] text-[#292A33]">{formatPrice(session?.itemsCount || 0)} عدد</span>
             </div>
             <div className="pt-3 border-t border-[#E6E7EF] flex items-center justify-between">
               <span className="font-[600] text-[#292A33]">مبلغ قابل پرداخت:</span>
               <span className="text-[16px] font-[800] text-[#F57313]">
-                {Number(session?.amount || 0).toLocaleString("fa-IR")} ریال
+                {formatPrice(session?.amount || 0)} تومان
               </span>
             </div>
           </div>

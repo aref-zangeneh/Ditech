@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import CategorySlider from "../../components/categorySlider/categorySlider";
 import DiscountSlider from "../../components/discountSlider/discountSlider";
 import MainBanner from "../../components/mainBanner/MainBanner";
@@ -11,6 +12,10 @@ import TwoCategory from "../../components/twoCategory/twoCategory";
 import CategoryPic from "../../components/categoryPic/categoryPic";
 import ProductSlider from "../../components/productSlider/productSlider";
 import HomepageSeoText from "../../components/common/HomepageSeoText";
+import {
+  HomeDualPromoBanners,
+  HomeFullWidthPromoBanner,
+} from "../../components/common/HomePromoBanners";
 
 export default function Home() {
   return (
@@ -28,17 +33,48 @@ export default function Home() {
 
       <Brands />
 
-      {/* 2 empty banner */}
-      <>
-        <div className="lg:flex hidden justify-between items-center gap-4 mx-[280px] my-6">
-          <div className="bg-[#DADADA] rounded-[20px] h-[130px] w-[662px]"></div>
-          <div className="bg-[#DADADA] rounded-[20px] h-[130px] w-[662px]"></div>
-        </div>
-        <div className="flex flex-col gap-[10px] lg:hidden justify-between items-center px-4 my-6">
-          <div className="bg-[#DADADA] rounded-[10px] h-[83px] w-[390px]"></div>
-          <div className="bg-[#DADADA] rounded-[10px] h-[83px] w-[390px]"></div>
-        </div>
-      </>
+      {/* پرفروش‌های آموزشی — Matches Figma 350:2585 */}
+      <ProductSlider
+        title="پرفروش‌های آموزشی"
+        href="/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%A7%D8%AF%D8%A7%D8%B1%DB%8C"
+        bannerSrc="/images/banner-educational.png"
+        bannerAlt="پروژکتور آموزشی"
+        sliderId="educational"
+        category="پروژکتور اداری"
+      />
+
+      {/* 2 Promo Banners — Backed by /api/storefront/home-config */}
+      <HomeDualPromoBanners />
+
+      {/* پرفروش‌های سالنی — Matches Figma 350:2678 */}
+      <ProductSlider
+        title="پرفروش‌های سالنی"
+        href="/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%B3%D8%A7%D9%84%D9%86%DB%8C"
+        bannerSrc="/images/banner-salon.png"
+        bannerAlt="پروژکتور سالنی"
+        sliderId="salon"
+        category="پروژکتور سالنی"
+      />
+
+      {/* پرفروش‌های خانگی — Matches Figma 350:2761 */}
+      <ProductSlider
+        title="پرفروش‌های خانگی"
+        href="/store?category=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1%20%D8%AE%D8%A7%D9%86%DA%AF%DB%8C"
+        bannerSrc="/images/banner-home.png"
+        bannerAlt="پروژکتور خانگی"
+        sliderId="home"
+        category="پروژکتور خانگی"
+      />
+
+      {/* لوازم جانبی — Matches Figma 350:2842 */}
+      <ProductSlider
+        title="لوازم جانبی"
+        href="/store?category=%D9%84%D9%88%D8%A7%D8%B2%D9%85%20%D8%AC%D8%A7%D9%86%D8%A8%DB%8C"
+        bannerSrc="/images/banner-accessories.png"
+        bannerAlt="لوازم جانبی"
+        sliderId="accessories"
+        category="لوازم جانبی"
+      />
 
       {/* calling — Matches Figma Desktop 361:107 & Mobile 973:8836 */}
       <section
@@ -84,9 +120,8 @@ export default function Home() {
 
       <TwoCategory />
 
-      <div className="flex justify-between items-center gap-4 lg:mx-[280px] lg:px-0 px-4 lg:my-6 pt-[20px] lg:py-0">
-        <div className="bg-[#DADADA] rounded-[20px] h-[130px] w-full"></div>
-      </div>
+      {/* Full-Width Promo Banner — Backed by /api/storefront/home-config */}
+      <HomeFullWidthPromoBanner />
 
       <Blogs />
 

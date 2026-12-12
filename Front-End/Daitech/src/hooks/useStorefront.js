@@ -47,6 +47,21 @@ export const useAddToCart = () => {
     },
     onSuccess: (data) => {
       queryClient.setQueryData(["cart"], data);
+      queryClient.invalidateQueries({ queryKey: ["checkout-extras"] });
+    },
+  });
+};
+
+export const useBatchAddToCart = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (items) => {
+      const res = await axios.post("/cart/items/batch", { items });
+      return res.data;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(["cart"], data);
+      queryClient.invalidateQueries({ queryKey: ["checkout-extras"] });
     },
   });
 };
@@ -54,12 +69,14 @@ export const useAddToCart = () => {
 export const useUpdateCartItem = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, quantity }) => {
-      const res = await axios.patch(`/cart/items/${id}`, { quantity });
+    mutationFn: async ({ id, itemId, quantity }) => {
+      const targetId = id ?? itemId;
+      const res = await axios.patch(`/cart/items/${targetId}`, { quantity });
       return res.data;
     },
     onSuccess: (data) => {
       queryClient.setQueryData(["cart"], data);
+      queryClient.invalidateQueries({ queryKey: ["checkout-extras"] });
     },
   });
 };
@@ -73,15 +90,18 @@ export const useRemoveCartItem = () => {
     },
     onSuccess: (data) => {
       queryClient.setQueryData(["cart"], data);
+      queryClient.invalidateQueries({ queryKey: ["checkout-extras"] });
     },
   });
 };
 
-export const useProductReviews = (productId) =>
+export const useProductReviews = (productId, sort = "newest") =>
   useQuery({
-    queryKey: ["product-reviews", productId],
+    queryKey: ["product-reviews", productId, sort],
     queryFn: async () => {
-      const res = await axios.get(`/products/${productId}/reviews`);
+      const res = await axios.get(`/products/${productId}/reviews`, {
+        params: { sort },
+      });
       return res.data;
     },
     enabled: Boolean(productId),
@@ -91,17 +111,20 @@ export const useProductReviews = (productId) =>
 export const useSubmitReview = (productId) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ author, text, rating }) => {
+    mutationFn: async ({ author, text, rating = 5, replyToReviewId, replyToAuthor }) => {
       const res = await axios.post(`/products/${productId}/reviews`, {
         author,
         text,
         rating,
+        replyToReviewId,
+        replyToAuthor,
       });
       return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["product-reviews", productId] });
       queryClient.invalidateQueries({ queryKey: ["product", productId] });
+      queryClient.invalidateQueries({ queryKey: ["product-satisfaction", productId] });
     },
   });
 };
@@ -121,3 +144,62 @@ export const useVoteReview = (productId) => {
     },
   });
 };
+
+export const useProductSatisfaction = (productId) =>
+  useQuery({
+    queryKey: ["product-satisfaction", productId],
+    queryFn: async () => {
+      const res = await axios.get(`/products/${productId}/satisfaction`);
+      return res.data;
+    },
+    enabled: Boolean(productId),
+    staleTime: 1000 * 30,
+  });
+
+export const useVoteProductSatisfaction = (productId) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (action = "like") => {
+      const res = await axios.post(`/products/${productId}/satisfaction`, { action });
+      return res.data;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(["product-satisfaction", productId], data);
+      queryClient.invalidateQueries({ queryKey: ["product", productId] });
+    },
+  });
+};
+
+export const useSubmitDissatisfaction = (productId) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ reason, author }) => {
+      const res = await axios.post(`/products/${productId}/dissatisfaction`, {
+        reason,
+        author,
+      });
+      return res.data;
+    },
+    onSuccess: (data) => {
+      if (data && typeof data.satisfiedCount === "number") {
+        queryClient.setQueryData(["product-satisfaction", productId], {
+          productId: data.productId,
+          satisfiedCount: data.satisfiedCount,
+          dissatisfiedCount: data.dissatisfiedCount,
+          userVote: data.userVote,
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: ["product", productId] });
+    },
+  });
+};
+
+export const useHomeConfig = () =>
+  useQuery({
+    queryKey: ["home-config"],
+    queryFn: async () => {
+      const res = await axios.get("/storefront/home-config");
+      return res.data;
+    },
+    staleTime: 1000 * 60 * 5,
+  });

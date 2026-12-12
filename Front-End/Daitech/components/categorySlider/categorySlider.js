@@ -65,11 +65,11 @@ const CategorySlider = () => {
                 nextEl: ".custom-prev-category",
               }}
               spaceBetween={16}
-              slidesPerView={2.2}
+              slidesPerView={Math.min(2.2, categories.length)}
               breakpoints={{
-                480: { slidesPerView: 3, spaceBetween: 16 },
-                768: { slidesPerView: 4.5, spaceBetween: 18 },
-                1024: { slidesPerView: 6, spaceBetween: 18 },
+                480: { slidesPerView: Math.min(3, categories.length), spaceBetween: 16 },
+                768: { slidesPerView: Math.min(4, categories.length), spaceBetween: 18 },
+                1024: { slidesPerView: Math.min(6, categories.length), spaceBetween: 18 },
                 1280: { slidesPerView: Math.min(7, categories.length), spaceBetween: 20 },
               }}
               className="categorySwiper"
@@ -78,7 +78,7 @@ const CategorySlider = () => {
                 <SwiperSlide key={cat.id}>
                   <Link
                     href={`/store?category=${encodeURIComponent(cat.name)}`}
-                    className="group flex flex-col justify-between items-center h-[190px] lg:h-[225px] rounded-[20px] border border-[#E6E7EF] bg-white hover:bg-[#F57313] hover:border-[#F57313] overflow-hidden transition-all duration-300 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-md"
+                    className="w-full group flex flex-col justify-between items-center h-[190px] lg:h-[225px] rounded-[20px] border border-[#E6E7EF] bg-white hover:bg-[#F57313] hover:border-[#F57313] overflow-hidden transition-all duration-300 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:shadow-md"
                   >
                     {/* Title — Exact Figma 350:2292 */}
                     <div className="pt-6 lg:pt-8 px-3 text-center z-10">

@@ -8,6 +8,7 @@ import resize from "../../public/images/icon/resize.svg";
 import maximize from "../../public/images/icon/maximize.svg";
 import lamp from "../../public/images/icon/lamp.svg";
 import colors from "../../public/images/icon/hugeicons_colors.svg";
+import { formatPrice } from "@/lib/formatPrice";
 
 const SPEC_ICONS = [resize, maximize, lamp, colors];
 
@@ -59,9 +60,9 @@ const DiscountCard = ({ offer }) => {
         {/* Top Row: Image (Right) + Timer, Tags, Title, Price (Left) — Exact Figma 369:2717 */}
         <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-stretch">
           {/* Product Image + Orange % Badge */}
-          <div className="relative w-full sm:w-[170px] h-[165px] flex items-center justify-center shrink-0">
+          <div className="relative w-full sm:w-[170px] h-[165px] flex items-center justify-center shrink-0 overflow-hidden">
             {offer.offPercent > 0 && (
-              <div className="absolute top-0 right-0 bg-[#F57313] text-white rounded-[10px] w-[42px] h-[42px] flex flex-col items-center justify-center faNumImp">
+              <div className="absolute top-0 right-0 z-20 bg-[#F57313] text-white rounded-[10px] w-[42px] h-[42px] flex flex-col items-center justify-center faNumImp pointer-events-none">
                 <span className="text-[13px] font-bold leading-none">
                   {offer.offPercent}%
                 </span>
@@ -71,7 +72,7 @@ const DiscountCard = ({ offer }) => {
             <img
               src={offer.image || "/images/blog1.png"}
               alt={offer.title}
-              className="!max-h-[150px] !max-w-[150px] !w-auto !h-auto object-contain group-hover:scale-105 transition-transform duration-300"
+              className="relative z-0 !max-h-[150px] !max-w-[150px] !w-auto !h-auto object-contain rounded-[10px] group-hover:scale-105 transition-transform duration-300"
             />
           </div>
 
@@ -107,7 +108,7 @@ const DiscountCard = ({ offer }) => {
             </div>
 
             {/* Title */}
-            <h3 className="text-[13px] font-[500] text-[#292A33] group-hover:text-[#F57313] transition-colors line-clamp-2 min-h-[38px] leading-[20px]">
+            <h3 className="text-[13px] font-[600] text-[#292A33] group-hover:text-[#F57313] transition-colors line-clamp-2 min-h-[38px] leading-[20px]">
               {offer.title}
             </h3>
 
@@ -115,7 +116,7 @@ const DiscountCard = ({ offer }) => {
             <div className="flex items-center justify-end gap-2.5 flex-wrap faNum">
               {hasDiscount && (
                 <span className="text-[13px] text-[#6F7285] line-through">
-                  {oldPrice.toLocaleString()}
+                  {formatPrice(oldPrice)}
                 </span>
               )}
               {hasDiscount && (
@@ -123,7 +124,7 @@ const DiscountCard = ({ offer }) => {
               )}
               <div className="flex items-baseline gap-1 text-[#F57313]">
                 <span className="text-[20px] font-[600]">
-                  {price.toLocaleString()}
+                  {formatPrice(price)}
                 </span>
                 <span className="text-[11px] font-[400]">تومان</span>
               </div>
@@ -151,8 +152,10 @@ const DiscountCard = ({ offer }) => {
               <span className="text-[10px] text-[#6F7285] truncate max-w-full">
                 {spec.name}
               </span>
-              <span className="text-[12px] font-[500] text-[#292A33] truncate max-w-full faNum">
-                {spec.value}
+              <span className="text-[12px] font-[500] text-[#292A33] truncate max-w-full">
+                {spec.name === "وضعیت انبار" && typeof spec.value === "string" && spec.value.startsWith("موجود")
+                  ? "موجود در انبار"
+                  : spec.value}
               </span>
             </div>
           ))}

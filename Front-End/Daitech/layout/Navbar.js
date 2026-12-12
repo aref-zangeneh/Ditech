@@ -3,10 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
-import axios from "axios";
+import axiosInstance from "@/lib/axios";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useCart } from "@/hooks/useStorefront";
 import { useCategories, flattenCategories } from "@/hooks/useCategories";
+import { formatPrice } from "@/lib/formatPrice";
 import logo from "../public/images/daitech_logo.png";
 import login from "../public/images/icon/login.svg";
 import cart from "../public/images/icon/cart.svg";
@@ -44,11 +45,7 @@ const Navbar = () => {
   const { data: catTree = [] } = useCategories({ topMenuOnly: true });
   const mobileCategories = flattenCategories(catTree);
   const cartCount = cartData?.totalItems || 0;
-  const [isHovered, setIsHovered] = useState(false);
-  const [brandHover, setBrandHover] = useState(false);
-  const [moreHover, setMoreHover] = useState(false);
-  const [cartHover, setCartHover] = useState(false);
-  const [profileHover, setProfileHover] = useState(false);
+  const [activeMenu, setActiveMenu] = useState(null);
   const [focused, setFocused] = useState(false);
   const [sideBarMenu, setSideBarMenu] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -83,23 +80,25 @@ const Navbar = () => {
   useEffect(() => {
     if (!focused && !mobileSearchOpen) return;
 
+    const controller = new AbortController();
     let cancelled = false;
+    setIsSearching(true);
     const timer = setTimeout(async () => {
-      setIsSearching(true);
       try {
-        const res = await axios.get("/api/products", {
+        const res = await axiosInstance.get("/products", {
           params: {
             q: searchQuery.trim() || undefined,
             page: 1,
             pageSize: 6,
           },
+          signal: controller.signal,
         });
         if (!cancelled) {
           setSearchResults(res.data?.products || []);
           setSearchTotal(res.data?.pagination?.totalItems || 0);
         }
-      } catch {
-        if (!cancelled) {
+      } catch (err) {
+        if (!cancelled && err?.name !== "CanceledError" && err?.code !== "ERR_CANCELED") {
           setSearchResults([]);
           setSearchTotal(0);
         }
@@ -110,6 +109,7 @@ const Navbar = () => {
 
     return () => {
       cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [searchQuery, focused, mobileSearchOpen]);
@@ -138,8 +138,11 @@ const Navbar = () => {
 
   return (
     <>
-      <div className="relative lg:block hidden">
-        <nav className="max-w-[1340px] flex flex-col gap-[12px] mx-auto px-4 mt-5 mb-[15px]">
+      <div
+        className="relative lg:block hidden border-b border-[#E6E7EF]/70 bg-white z-40"
+        onMouseLeave={() => setActiveMenu(null)}
+      >
+        <nav className="relative max-w-[1340px] flex flex-col gap-[10px] mx-auto px-4 pt-5 pb-1">
           <div className="flex items-center justify-between gap-6 w-full">
             <div className="flex gap-[24px] items-center relative flex-1 min-w-0">
               <Link href="/" className="shrink-0">
@@ -228,7 +231,9 @@ const Navbar = () => {
                         >
                           <span className="text-[13px] text-[#F57313] font-[500]">
                             {searchQuery.trim()
-                              ? `مشاهده همه نتایج (${searchTotal})`
+                              ? isSearching
+                                ? "در حال جستجو..."
+                                : `مشاهده همه نتایج (${Number(searchTotal).toLocaleString("fa-IR")})`
                               : "مشاهده فروشگاه"}
                           </span>
                           <Image src={arrowOrange} alt="arrowOrange" />
@@ -290,7 +295,7 @@ const Navbar = () => {
                                     </div>
                                   </div>
                                   <span className="text-[12px] font-[600] text-[#F57313] whitespace-nowrap faNum shrink-0">
-                                    {price > 0 ? `${price.toLocaleString()} تومان` : "تماس بگیرید"}
+                                    {price > 0 ? `${formatPrice(price)} تومان` : "تماس بگیرید"}
                                   </span>
                                 </Link>
                               );
@@ -304,41 +309,64 @@ const Navbar = () => {
               </div>
             </div>
             <div className="flex gap-3 items-center justify-end shrink-0">
-              <Link
-                href="/cart"
-                className="relative text-[#292A33] border-[1px] border-solid hover:bg-[#F1F1FB] border-[#E6E7EF] py-[10px] px-[12px] rounded-[10px] cursor-pointer"
-                onMouseEnter={() => setCartHover(true)}
+              <div
+                className="relative"
+                onMouseEnter={() => setActiveMenu("cart")}
+                onMouseLeave={() => setActiveMenu(null)}
               >
-                <Image src={cart} alt="cart" />
-                {cartCount > 0 && (
-                  <span className="absolute -top-2 -right-2 min-w-[20px] h-[20px] px-1 rounded-full bg-[#F57313] text-white text-[11px] font-[700] flex items-center justify-center faNum">
-                    {cartCount}
-                  </span>
-                )}
-              </Link>
-              {currentUser ? (
-                <Link href="/profile">
-                  <Button
-                    variant="outlined"
-                    startIcon={<Image src={user} alt="user" width={16} height={16} className="ml-2" />}
-                    sx={{
-                      color: "#F57313",
-                      fontFamily: "Yekan Bakh",
-                      border: "1px solid #F57313",
-                      backgroundColor: "#FFF3EB",
-                      padding: "10px 14px",
-                      borderRadius: "10px",
-                      whiteSpace: "nowrap",
-                      "&:hover": {
-                        border: "1px solid #F57313",
-                        backgroundColor: "#FFE6D5",
-                      },
-                    }}
-                    onMouseEnter={() => setProfileHover(true)}
-                  >
-                    {currentUser.fullName || currentUser.phone || currentUser.email || "پروفایل من"}
-                  </Button>
+                <Link
+                  href="/cart"
+                  className="relative inline-flex text-[#292A33] border-[1px] border-solid hover:bg-[#F1F1FB] border-[#E6E7EF] py-[10px] px-[12px] rounded-[10px] cursor-pointer"
+                >
+                  <Image src={cart} alt="cart" />
+                  {cartCount > 0 && (
+                    <span className="absolute -top-2 -right-2 min-w-[20px] h-[20px] px-1 rounded-full bg-[#F57313] text-white text-[11px] font-[700] flex items-center justify-center faNum">
+                      {cartCount}
+                    </span>
+                  )}
                 </Link>
+                {activeMenu === "cart" && (
+                  <div className="absolute top-full left-0 pt-2 z-50">
+                    <CartMenu setCartHover={(v) => setActiveMenu(v ? "cart" : null)} />
+                  </div>
+                )}
+              </div>
+              {currentUser ? (
+                <div
+                  className="relative"
+                  onMouseEnter={() => setActiveMenu("profile")}
+                  onMouseLeave={() => setActiveMenu(null)}
+                >
+                  <Link href="/profile">
+                    <Button
+                      variant="outlined"
+                      startIcon={<Image src={user} alt="user" width={16} height={16} className="ml-2" />}
+                      sx={{
+                        color: "#F57313",
+                        fontFamily: "Yekan Bakh",
+                        border: "1px solid #F57313",
+                        backgroundColor: "#FFF3EB",
+                        padding: "10px 14px",
+                        borderRadius: "10px",
+                        whiteSpace: "nowrap",
+                        "&:hover": {
+                          border: "1px solid #F57313",
+                          backgroundColor: "#FFE6D5",
+                        },
+                      }}
+                    >
+                      {currentUser.fullName || currentUser.phone || currentUser.email || "پروفایل من"}
+                    </Button>
+                  </Link>
+                  {activeMenu === "profile" && (
+                    <div className="absolute top-full left-0 pt-2 z-50">
+                      <ProfileMenu
+                        setProfileHover={(v) => setActiveMenu(v ? "profile" : null)}
+                        user={currentUser}
+                      />
+                    </div>
+                  )}
+                </div>
               ) : (
                 <Link href="/login">
                   <Button
@@ -363,71 +391,113 @@ const Navbar = () => {
             <div className="flex items-center gap-[22px] whitespace-nowrap">
               <Link
                 href="/store"
-                className="flex items-center gap-[7px] py-[10px] cursor-pointer"
-                onMouseEnter={() => setIsHovered(true)}
+                className={`flex items-center gap-[7px] py-[12px] cursor-pointer transition-colors ${
+                  activeMenu === "category" ? "text-[#F57313]" : "text-[#292A33] hover:text-[#F57313]"
+                }`}
+                onMouseEnter={() => setActiveMenu("category")}
               >
                 <Image src={projector} alt="projector" width={24} height={24} />
-                <span className="text-[13px] font-[400] text-[ #292A33] ">
+                <span className="text-[13px] font-[500]">
                   دسته‌بندی محصولات
                 </span>
                 <Image src={arrowDown} alt="arrowDown" />
               </Link>
-              <span className="mt-[15px] border-solid border-r-[2px] w-[12px] h-[12px] border-[#E6E7EF] "></span>
-              <Link
-                href="/brands"
-                className="flex items-center gap-[5px] py-[10px] cursor-pointer hover:text-[#F57313]"
-                onMouseEnter={() => {
-                  setBrandHover(true);
-                  setIsHovered(false);
-                }}
+              <span className="border-solid border-r-[2px] h-[14px] border-[#E6E7EF]" />
+              <div
+                className="relative"
+                onMouseEnter={() => setActiveMenu("brand")}
+                onMouseLeave={() => setActiveMenu(null)}
               >
-                <Image src={widget2} alt="widget2" width={24} height={24} />
-                <span className="text-[13px] font-[400] text-[#292A33] hover:text-[#F57313]">
-                  برندها
-                </span>
-                <Image src={arrowDown} alt="arrowDown" />
-              </Link>
+                <Link
+                  href="/brands"
+                  className={`flex items-center gap-[5px] py-[12px] cursor-pointer transition-colors ${
+                    activeMenu === "brand" ? "text-[#F57313]" : "text-[#292A33] hover:text-[#F57313]"
+                  }`}
+                >
+                  <Image src={widget2} alt="widget2" width={24} height={24} />
+                  <span className="text-[13px] font-[400]">
+                    برندها
+                  </span>
+                  <Image src={arrowDown} alt="arrowDown" />
+                </Link>
+                {activeMenu === "brand" && (
+                  <div className="absolute top-full right-0 pt-0 z-50">
+                    <BrandMenu setBrandHover={(v) => setActiveMenu(v ? "brand" : null)} />
+                  </div>
+                )}
+              </div>
               <Link
                 href="/store?discounted=true"
-                className="flex items-center gap-[5px] py-[10px] cursor-pointer hover:text-[#F57313]"
+                onMouseEnter={() => setActiveMenu(null)}
+                className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
               >
                 <Image src={ticket} alt="ticket" width={24} height={24} />
-                <span className="text-[13px] font-[400] text-[#292A33] hover:text-[#F57313]">
+                <span className="text-[13px] font-[400]">
                   تخفیف‌های شگفت‌انگیز
                 </span>
               </Link>
-              <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
-                <span className="text-[13px] font-[400] text-[ #292A33] ">
+              <Link
+                href="/aboutUs"
+                onMouseEnter={() => setActiveMenu(null)}
+                className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
+              >
+                <span className="text-[13px] font-[400]">
                   گارانتی محصولات
                 </span>
-              </div>
-              <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
-                <span className="text-[13px] font-[400] text-[ #292A33] ">
+              </Link>
+              <Link
+                href="/page/CorporateSales"
+                onMouseEnter={() => setActiveMenu(null)}
+                className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
+              >
+                <span className="text-[13px] font-[400]">
                   خرید سازمانی
                 </span>
-              </div>
-              <div className="flex items-center gap-[5px] py-[10px] cursor-pointer">
-                <span className="text-[13px] font-[400] text-[ #292A33] ">
+              </Link>
+              <Link
+                href="/store?category=%D8%A8%D8%B1%D8%AF%20%D9%87%D9%88%D8%B4%D9%85%D9%86%D8%AF"
+                onMouseEnter={() => setActiveMenu(null)}
+                className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
+              >
+                <span className="text-[13px] font-[400]">
                   برد هوشمند
                 </span>
-              </div>
+              </Link>
               <div
-                className="flex items-center gap-[7px] py-[10px] cursor-pointer"
-                onMouseEnter={() => setMoreHover(true)}
+                className="relative"
+                onMouseEnter={() => setActiveMenu("more")}
+                onMouseLeave={() => setActiveMenu(null)}
               >
-                <Image src={dot} alt="dot" />
-                <span className="text-[13px] font-[400] text-[ #292A33] ">
-                  سایر
-                </span>
-                <Image src={arrowDown} alt="arrowDown" />
+                <div
+                  className={`flex items-center gap-[7px] py-[12px] cursor-pointer transition-colors ${
+                    activeMenu === "more" ? "text-[#F57313]" : "text-[#292A33] hover:text-[#F57313]"
+                  }`}
+                >
+                  <Image src={dot} alt="dot" />
+                  <span className="text-[13px] font-[400]">
+                    سایر
+                  </span>
+                  <Image src={arrowDown} alt="arrowDown" />
+                </div>
+                {activeMenu === "more" && (
+                  <div className="absolute top-full right-0 pt-0 z-50">
+                    <MoreMenu setMoreHover={(v) => setActiveMenu(v ? "more" : null)} />
+                  </div>
+                )}
               </div>
             </div>
-            <div className="flex gap-[5px] justify-center items-center">
-              <span className="text-[13px] font-[400] text-[#292A33] ">
+            <div
+              className="flex gap-[5px] justify-center items-center"
+              onMouseEnter={() => setActiveMenu(null)}
+            >
+              <span className="text-[13px] font-[400] text-[#292A33]">
                 پشتیبانی و مشاوره خرید
               </span>
-              <div className="bg-[#FFF3EB] text-nowrap flex items-center justify-center gap-[5px] py-[6px] px-[11px] rounded-[130px]">
-                <span className="font-[600] text-[13px] text-center text-[#F57313]">
+              <a
+                href="tel:02191314014"
+                className="bg-[#FFF3EB] hover:bg-[#FFE6D5] transition-colors text-nowrap flex items-center justify-center gap-[5px] py-[6px] px-[11px] rounded-[130px]"
+              >
+                <span dir="ltr" className="font-[600] text-[13px] text-center text-[#F57313]">
                   ۰۲۱-۹۱۳۱۴۰۱۴
                 </span>
                 <Image
@@ -436,27 +506,17 @@ const Navbar = () => {
                   width={24}
                   height={24}
                 />
-              </div>
+              </a>
             </div>
           </div>
-        </nav>
-        <div className="absolute z-40 ">
-          {isHovered && <ProductCategory setIsHovered={setIsHovered} />}
-        </div>
-        <div className="absolute z-40 right-[420px]">
-          {brandHover && <BrandMenu setBrandHover={setBrandHover} />}
-        </div>
-        <div className="absolute z-40 left-[470px]">
-          {moreHover && <MoreMenu setMoreHover={setMoreHover} />}
-        </div>
-        <div className="absolute z-40 left-[310px]">
-          {cartHover && <CartMenu setCartHover={setCartHover} />}
-        </div>
-        <div className="absolute z-40 left-[310px]">
-          {profileHover && currentUser && (
-            <ProfileMenu setProfileHover={setProfileHover} user={currentUser} />
+
+          {/* Full-width Category Mega Menu anchored directly under nav */}
+          {activeMenu === "category" && (
+            <div className="absolute top-full inset-x-0 px-4 z-50">
+              <ProductCategory setIsHovered={(v) => setActiveMenu(v ? "category" : null)} />
+            </div>
           )}
-        </div>
+        </nav>
       </div>
       <div className="lg:hidden flex flex-col p-4 w-full gap-3">
         <div className="flex justify-between items-center gap-4 w-full">
@@ -539,7 +599,9 @@ const Navbar = () => {
                     >
                       <span className="text-[#292A33] truncate">{p.title}</span>
                       <span className="text-[#F57313] font-[600] faNum shrink-0 mr-2">
-                        {Number(p.effectivePrice || p.price || 0).toLocaleString()} تومان
+                        {Number(p.effectivePrice || p.price || 0) > 0
+                          ? `${formatPrice(p.effectivePrice || p.price)} تومان`
+                          : "تماس بگیرید"}
                       </span>
                     </Link>
                   ))

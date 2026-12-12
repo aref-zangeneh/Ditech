@@ -1,99 +1,120 @@
-'use client';
+"use client";
 
-import {
-    Accordion,
-    AccordionSummary,
-    AccordionDetails,
-    Slider,
-} from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import React, { useState } from "react";
+import { formatPrice } from "@/lib/formatPrice";
+
+const STEP = 1000000;
 
 const PriceRangeSlider = ({ min = 0, max, maxBound = 160000000, onChange }) => {
-    const safeMaxBound = Number.isFinite(Number(maxBound)) && Number(maxBound) > 0
-        ? Number(maxBound)
-        : 160000000;
-    const safeMin = Math.max(0, Math.min(Number(min) || 0, safeMaxBound));
-    const safeMax = max === undefined || max === null || Number(max) <= 0
-        ? safeMaxBound
-        : Math.max(safeMin, Math.min(Number(max), safeMaxBound));
+  const [open, setOpen] = useState(true);
 
-    const handleSlider = (_, val) => {
-        onChange({ min: val[0], max: val[1] });
-    };
+  const safeMaxBound =
+    Number.isFinite(Number(maxBound)) && Number(maxBound) > 0
+      ? Number(maxBound)
+      : 160000000;
+  const safeMin = Math.max(0, Math.min(Number(min) || 0, safeMaxBound));
+  const safeMax =
+    max === undefined || max === null || Number(max) <= 0
+      ? safeMaxBound
+      : Math.max(safeMin, Math.min(Number(max), safeMaxBound));
 
-    return (
-        <Accordion
-            disableGutters
-            elevation={0}
-            square={false}
-            className="!rounded-xl !bg-white !shadow-[0_4px_12px_rgba(0,0,0,0.03)] !border !border-[#E6E7EF]"
-            sx={{
-                '&::before': {
-                    display: 'none',
-                },
-            }}
+  const minPct = (safeMin / safeMaxBound) * 100;
+  const maxPct = (safeMax / safeMaxBound) * 100;
+
+  const handleMinChange = (e) => {
+    const nextMin = Math.min(Number(e.target.value), safeMax);
+    onChange({ min: nextMin, max: safeMax });
+  };
+
+  const handleMaxChange = (e) => {
+    const nextMax = Math.max(Number(e.target.value), safeMin);
+    onChange({ min: safeMin, max: nextMax });
+  };
+
+  return (
+    <div className="bg-white border border-[#E6E7EF] rounded-[14px] overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full px-4 py-3.5 flex items-center justify-between text-[13px] font-[500] text-[#292A33] cursor-pointer hover:text-[#F57313] transition-colors"
+      >
+        <span>بازه قیمتی</span>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={`text-[#6F7285] transition-transform duration-200 ${open ? "rotate-180" : ""}`}
         >
-            <AccordionSummary
-                expandIcon={<ExpandMoreIcon />}
-                className="!text-sm !font-medium !text-[#292A33] yekanImp"
-            >
-                بازه قیمتی
-            </AccordionSummary>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
 
-            <AccordionDetails className="space-y-4">
-                <div className="px-1">
-                    <Slider
-                        value={[safeMin, safeMax]}
-                        min={0}
-                        max={safeMaxBound}
-                        step={1000000}
-                        onChange={handleSlider}
-                        valueLabelDisplay="off"
-                        sx={{
-                            height: 8,
-                            padding: '13px 0',
-                            '& .MuiSlider-track': {
-                                border: 'none',
-                                backgroundColor: 'white',
-                                height: 24,
-                                boxShadow: '0px 4px 9.1px 0px #0000001A',
-                            },
-                            '& .MuiSlider-rail': {
-                                borderRadius: 100,
-                                opacity: 1,
-                                height: 44,
-                                backgroundColor: '#f3f3fc',
-                            },
-                            '& .MuiSlider-thumb': {
-                                height: 24,
-                                width: 24,
-                                backgroundColor: '#F57313',
-                                boxShadow: '0 2px 4px rgba(0,0,0,0.15)',
-                                '&:hover': {
-                                    boxShadow: '0 0 0 8px rgba(245,115,19,0.2)',
-                                },
-                            },
-                        }}
-                    />
-                </div>
+      {open && (
+        <div className="px-4 pb-4 space-y-3">
+          {/* Pure Cross-Browser Dual Range Slider (Chrome, Safari, Firefox, Samsung Internet) */}
+          <div dir="ltr" className="relative h-[36px] flex items-center select-none">
+            {/* Background Pill Rail */}
+            <div className="absolute inset-x-0 h-[32px] rounded-full bg-[#F1F1FB]" />
 
-                <div className="flex flex-col justify-between items-center text-sm text-[#292A33] w-full">
-                    <div className="border-b border-b-[#E6E7EF] py-2 w-full flex flex-row justify-between items-center">
-                        <div className="text-xs text-[#6F7285] yekanImp">از</div>
-                        <div className="font-[600] text-[#292A33] text-[14px] faNumImp">
-                            {safeMin.toLocaleString('fa-IR')} <span className="text-[11px] font-[400] text-[#6F7285] yekanImp">تومان</span>
-                        </div>
-                    </div>
-                    <div className="py-2 w-full flex flex-row justify-between items-center">
-                        <div className="text-xs text-[#6F7285] yekanImp">تا</div>
-                        <div className="font-[600] text-[#292A33] text-[14px] faNumImp">
-                            {safeMax.toLocaleString('fa-IR')} <span className="text-[11px] font-[400] text-[#6F7285] yekanImp">تومان</span>
-                        </div>
-                    </div>
-                </div>
-            </AccordionDetails>
-        </Accordion>
-    );
+            {/* Active White Track */}
+            <div
+              className="absolute h-[20px] rounded-full bg-white shadow-[0_2px_8px_rgba(41,42,51,0.08)]"
+              style={{
+                left: `${minPct}%`,
+                width: `${Math.max(0, maxPct - minPct)}%`,
+              }}
+            />
+
+            {/* Min Range Input */}
+            <input
+              type="range"
+              aria-label="حداقل قیمت"
+              min={0}
+              max={safeMaxBound}
+              step={STEP}
+              value={safeMin}
+              onChange={handleMinChange}
+              className="dual-range-input absolute inset-0 w-full h-full m-0 appearance-none bg-transparent pointer-events-none z-20"
+            />
+
+            {/* Max Range Input */}
+            <input
+              type="range"
+              aria-label="حداکثر قیمت"
+              min={0}
+              max={safeMaxBound}
+              step={STEP}
+              value={safeMax}
+              onChange={handleMaxChange}
+              className="dual-range-input absolute inset-0 w-full h-full m-0 appearance-none bg-transparent pointer-events-none z-30"
+            />
+          </div>
+
+          <div className="divide-y divide-[#E6E7EF] text-[13px]">
+            <div className="py-2 flex items-center justify-between">
+              <span className="text-[12px] text-[#6F7285]">از</span>
+              <span className="font-[600] text-[#292A33]">
+                {formatPrice(safeMin)}{" "}
+                <span className="text-[11px] font-[400] text-[#6F7285]">تومان</span>
+              </span>
+            </div>
+            <div className="py-2 flex items-center justify-between">
+              <span className="text-[12px] text-[#6F7285]">تا</span>
+              <span className="font-[600] text-[#292A33]">
+                {formatPrice(safeMax)}{" "}
+                <span className="text-[11px] font-[400] text-[#6F7285]">تومان</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default PriceRangeSlider;

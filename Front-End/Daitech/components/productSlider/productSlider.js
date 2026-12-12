@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -11,42 +11,82 @@ import { Navigation } from "swiper/modules";
 import leftArrow from "../../public/images/icon/left-arrow-orange.svg";
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
-import banner from "../../public/images/new-product-banner.png";
 import ProductCard from "../productCard/productCard";
 import { useProducts } from "@/hooks/useProducts";
 
-const ProductSlider = () => {
-  const { data, isLoading, isError } = useProducts({
+const ProductSlider = ({
+  title = "جدیدترین محصولات",
+  href = "/store?sort=latest",
+  bannerSrc = "/images/new-product-banner.png",
+  bannerAlt = "تازه‌های دای‌تک",
+  sliderId = "newest",
+  category = "",
+  sort = "latest",
+}) => {
+  const [prevBtn, setPrevBtn] = useState(null);
+  const [nextBtn, setNextBtn] = useState(null);
+
+  const {
+    data: primaryData,
+    isLoading: primaryLoading,
+    isError: primaryError,
+  } = useProducts({
     page: 1,
-    pageSize: 10,
+    pageSize: 12,
+    sort,
+    filters: category ? { category: [category] } : {},
+  });
+
+  const { data: allData, isLoading: allLoading } = useProducts({
+    page: 1,
+    pageSize: 12,
     sort: "latest",
     filters: {},
   });
 
-  const products = Array.isArray(data?.products) ? data.products : [];
+  const primaryProducts = Array.isArray(primaryData?.products)
+    ? primaryData.products
+    : [];
+  const allProducts = Array.isArray(allData?.products) ? allData.products : [];
 
-  if (!isLoading && (isError || products.length === 0)) {
+  // Always keep category's matching products first, then fill up to 8 unique products so every row is full and scrollable
+  const products = useMemo(() => {
+    if (!category) return primaryProducts;
+    if (primaryProducts.length >= 6) return primaryProducts;
+
+    const seen = new Set(primaryProducts.map((p) => p.id));
+    const extras = allProducts.filter((p) => !seen.has(p.id));
+    return [...primaryProducts, ...extras].slice(0, 8);
+  }, [category, primaryProducts, allProducts]);
+
+  const isLoading = primaryLoading || (Boolean(category) && primaryProducts.length < 6 && allLoading);
+
+  if (!isLoading && (primaryError && allProducts.length === 0)) {
+    return null;
+  }
+
+  if (!isLoading && products.length === 0) {
     return null;
   }
 
   return (
     <section
       className="w-full max-w-[1340px] mx-auto px-4 yekanImp"
-      aria-label="جدیدترین محصولات"
+      aria-label={title}
     >
       <div className="flex flex-col gap-5 lg:gap-6">
-        {/* Section Header (Matches Figma 350:2460 & 972:8285) */}
+        {/* Section Header */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 lg:gap-4">
             <div className="flex items-center gap-2.5">
               <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
               <h2 className="font-[600] text-[16px] lg:text-[18px] text-[#292A33] whitespace-nowrap">
-                جدیدترین محصولات
+                {title}
               </h2>
             </div>
 
             <Link
-              href="/store?sort=latest"
+              href={href}
               className="bg-[#FFF3EB] hover:bg-[#FFE6D5] py-[6px] px-[11px] rounded-[130px] flex items-center gap-[5px] transition-colors shrink-0"
             >
               <span className="font-[400] text-[11px] lg:text-[13px] text-[#F57313] whitespace-nowrap">
@@ -65,16 +105,18 @@ const ProductSlider = () => {
           {/* Desktop Slider Controls */}
           <div className="hidden lg:flex items-center gap-1.5">
             <button
+              ref={setPrevBtn}
               type="button"
-              aria-label="محصول جدید قبلی"
-              className="custom-next-newest w-[40px] h-[40px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors"
+              aria-label={`${title} قبلی`}
+              className={`custom-next-${sliderId} w-[40px] h-[40px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors disabled:opacity-40`}
             >
               <Image src={arrowRight} alt="قبلی" />
             </button>
             <button
+              ref={setNextBtn}
               type="button"
-              aria-label="محصول جدید بعدی"
-              className="custom-prev-newest w-[40px] h-[40px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors"
+              aria-label={`${title} بعدی`}
+              className={`custom-prev-${sliderId} w-[40px] h-[40px] bg-[#F1F1FB] hover:bg-[#FFF3EB] flex justify-center items-center rounded-[10px] cursor-pointer transition-colors disabled:opacity-40`}
             >
               <Image src={arrowLeft} alt="بعدی" />
             </button>
@@ -105,16 +147,16 @@ const ProductSlider = () => {
           </>
         ) : (
           <>
-            {/* Desktop Layout (lg+) — Fixed Right Banner + 3/4-Card Slider */}
+            {/* Desktop Layout (lg+) — Fixed Right Banner + Scrollable 3/4-Card Slider */}
             <div className="hidden lg:flex items-start gap-4">
               <Link
-                href="/store?sort=latest"
+                href={href}
                 className="block w-[255px] h-[360px] rounded-[20px] overflow-hidden shrink-0 hover:opacity-95 transition-opacity"
-                aria-label="تازه‌های دای‌تک — مشاهده جدیدترین محصولات"
+                aria-label={`${bannerAlt} — ${title}`}
               >
                 <Image
-                  src={banner}
-                  alt="تازه‌های دای‌تک"
+                  src={bannerSrc}
+                  alt={bannerAlt}
                   width={255}
                   height={360}
                   className="w-full h-full object-cover"
@@ -125,11 +167,12 @@ const ProductSlider = () => {
                 <Swiper
                   modules={[Navigation]}
                   navigation={{
-                    nextEl: ".custom-prev-newest",
-                    prevEl: ".custom-next-newest",
+                    prevEl: prevBtn,
+                    nextEl: nextBtn,
                   }}
                   slidesPerView={3}
                   spaceBetween={16}
+                  grabCursor
                   breakpoints={{
                     1024: { slidesPerView: 3, spaceBetween: 16 },
                     1280: { slidesPerView: 4, spaceBetween: 16 },
@@ -137,7 +180,7 @@ const ProductSlider = () => {
                   className="productSwiper w-full"
                 >
                   {products.map((product) => (
-                    <SwiperSlide key={product.id}>
+                    <SwiperSlide key={`${sliderId}-${product.id}`}>
                       <ProductCard product={product} />
                     </SwiperSlide>
                   ))}
@@ -145,7 +188,7 @@ const ProductSlider = () => {
               </div>
             </div>
 
-            {/* Mobile & Tablet Layout (< lg) — Banner as First Slide + Smooth Horizontal Scroll (Matches Figma 972:8284) */}
+            {/* Mobile & Tablet Layout (< lg) — Banner as First Slide + Smooth Horizontal Scroll */}
             <div className="block lg:hidden">
               <Swiper
                 slidesPerView="auto"
@@ -154,13 +197,13 @@ const ProductSlider = () => {
               >
                 <SwiperSlide className="!w-[174px] sm:!w-[190px]">
                   <Link
-                    href="/store?sort=latest"
+                    href={href}
                     className="block w-full h-[271px] rounded-[12px] overflow-hidden"
-                    aria-label="تازه‌های دای‌تک — مشاهده جدیدترین محصولات"
+                    aria-label={`${bannerAlt} — ${title}`}
                   >
                     <Image
-                      src={banner}
-                      alt="تازه‌های دای‌تک"
+                      src={bannerSrc}
+                      alt={bannerAlt}
                       width={190}
                       height={271}
                       className="!w-full !h-full !object-cover"
@@ -170,7 +213,7 @@ const ProductSlider = () => {
 
                 {products.map((product) => (
                   <SwiperSlide
-                    key={product.id}
+                    key={`${sliderId}-m-${product.id}`}
                     className="!w-[174px] sm:!w-[195px]"
                   >
                     <ProductCard product={product} />
