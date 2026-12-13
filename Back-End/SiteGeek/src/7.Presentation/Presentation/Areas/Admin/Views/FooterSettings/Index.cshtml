@@ -1,0 +1,435 @@
+@model SharedKernel.Settings.Storefront.FooterConfig
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "تنظیمات فوتر سایت (داینامیک)";
+    SiteGeekHtml.SetActiveMenuItemSystemName("FooterSettings");
+    var initialJson = (string?)ViewBag.FooterConfigJson ?? Model.Serialize();
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        تنظیمات فوتر سایت (مدیریت داینامیک بخش‌ها، متن‌ها و لینک‌ها)
+    </h1>
+    <div class="float-right" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="/Admin/SocialLinks" class="btn btn-outline-secondary">
+            <i class="fas fa-share-alt"></i>
+            مدیریت شبکه‌های اجتماعی
+        </a>
+        <form asp-action="Reset" method="post" style="display:inline;" onsubmit="return confirm('آیا مطمئن هستید که می‌خواهید فوتر به حالت پیش‌فرض دای‌تک بازگردد؟');">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-danger">
+                <i class="fas fa-undo"></i>
+                بازگردانی پیش‌فرض
+            </button>
+        </form>
+        <button type="button" id="btn-save-footer-top" class="btn btn-primary" style="background:#F57313;border-color:#F57313;">
+            <i class="far fa-save"></i>
+            ذخیره تنظیمات فوتر
+        </button>
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <form asp-action="Index" method="post" id="footer-settings-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="configJson" id="footer-config-json" />
+
+            <!-- 1. General Store Info, About Text, Phone, Badges & Copyright -->
+            <div class="card card-default">
+                <div class="card-header">
+                    <h3 class="card-title"><i class="fas fa-store text-warning ml-2"></i>متن معرفی، پشتیبانی، نمادها و کپی‌رایت فوتر</h3>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4 form-group">
+                            <label>نام برند / فروشگاه</label>
+                            <input type="text" class="form-control" id="f-storeName" />
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label>عنوان دکمه پشتیبانی</label>
+                            <input type="text" class="form-control" id="f-supportLabel" />
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label>شماره تلفن پشتیبانی</label>
+                            <input type="text" class="form-control" id="f-supportPhone" dir="ltr" />
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>متن معرفی دای‌تک زیر لوگو در فوتر</label>
+                        <textarea class="form-control" id="f-aboutDescription" rows="3"></textarea>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-4 form-group">
+                            <label>عنوان بخش شبکه‌های اجتماعی</label>
+                            <input type="text" class="form-control" id="f-socialHeading" />
+                        </div>
+                        <div class="col-md-5 form-group">
+                            <label>متن خط اول کپی‌رایت</label>
+                            <input type="text" class="form-control" id="f-copyrightLine1" />
+                        </div>
+                        <div class="col-md-3 form-group">
+                            <label>متن خط دوم کپی‌رایت</label>
+                            <input type="text" class="form-control" id="f-copyrightLine2" />
+                        </div>
+                    </div>
+
+                    <div class="row pt-2 border-top">
+                        <div class="col-md-6 form-group">
+                            <div class="custom-control custom-switch mb-2">
+                                <input type="checkbox" class="custom-control-input" id="f-showEnamad" />
+                                <label class="custom-control-label" for="f-showEnamad">نمایش نماد اعتماد الکترونیکی (اینماد)</label>
+                            </div>
+                            <input type="text" class="form-control form-control-sm" id="f-enamadHref" dir="ltr" placeholder="لینک صفحه تاییدیه اینماد (اختیاری)" />
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <div class="custom-control custom-switch mb-2">
+                                <input type="checkbox" class="custom-control-input" id="f-showSamandehi" />
+                                <label class="custom-control-label" for="f-showSamandehi">نمایش نشان ملی ثبت (ساماندهی)</label>
+                            </div>
+                            <input type="text" class="form-control form-control-sm" id="f-samandehiHref" dir="ltr" placeholder="لینک صفحه تاییدیه ساماندهی (اختیاری)" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Dynamic Footer Sections (Columns + Texts + Links) -->
+            <div class="card card-default">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <h3 class="card-title"><i class="fas fa-columns text-warning ml-2"></i>بخش‌ها (ستون‌ها)، متن‌ها و لینک‌های فوتر</h3>
+                    <button type="button" class="btn btn-sm btn-success" id="btn-add-section">
+                        <i class="fas fa-plus"></i>
+                        افزودن بخش جدید به فوتر
+                    </button>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small mb-3">
+                        می‌توانید هر تعداد بخش (ستون) جدید به فوتر اضافه کنید، برای هر بخش عنوان و متن توضیحی دلخواه بنویسید و لینک‌های داخلی یا خارجی دلخواه با ترتیب مشخص تعریف کنید.
+                    </p>
+                    <div id="footer-sections-container"></div>
+                </div>
+            </div>
+
+            <!-- 3. Top Service Highlight Features Bar -->
+            <div class="card card-default">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <h3 class="card-title"><i class="fas fa-award text-warning ml-2"></i>نوار مزایا و خدمات بالای فوتر</h3>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="btn-add-feature">
+                        <i class="fas fa-plus"></i>
+                        افزودن آیتم جدید
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div id="footer-features-container"></div>
+                </div>
+            </div>
+
+            <div class="text-left pb-4">
+                <button type="submit" class="btn btn-primary btn-lg" style="background:#F57313;border-color:#F57313;">
+                    <i class="far fa-save"></i>
+                    ذخیره تمام تنظیمات فوتر
+                </button>
+            </div>
+        </form>
+    </div>
+</section>
+
+<script>
+(function () {
+    const state = @Html.Raw(initialJson);
+    state.sections = Array.isArray(state.sections) ? state.sections : [];
+    state.features = Array.isArray(state.features) ? state.features : [];
+
+    function esc(val) {
+        return String(val ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function bindGeneralFields() {
+        document.getElementById('f-storeName').value = state.storeName || '';
+        document.getElementById('f-supportLabel').value = state.supportLabel || '';
+        document.getElementById('f-supportPhone').value = state.supportPhone || '';
+        document.getElementById('f-aboutDescription').value = state.aboutDescription || '';
+        document.getElementById('f-socialHeading').value = state.socialHeading || '';
+        document.getElementById('f-copyrightLine1').value = state.copyrightLine1 || '';
+        document.getElementById('f-copyrightLine2').value = state.copyrightLine2 || '';
+        document.getElementById('f-showEnamad').checked = !!state.showEnamad;
+        document.getElementById('f-enamadHref').value = state.enamadHref || '';
+        document.getElementById('f-showSamandehi').checked = !!state.showSamandehi;
+        document.getElementById('f-samandehiHref').value = state.samandehiHref || '';
+    }
+
+    function syncGeneralFromDom() {
+        state.storeName = document.getElementById('f-storeName').value;
+        state.supportLabel = document.getElementById('f-supportLabel').value;
+        state.supportPhone = document.getElementById('f-supportPhone').value;
+        state.aboutDescription = document.getElementById('f-aboutDescription').value;
+        state.socialHeading = document.getElementById('f-socialHeading').value;
+        state.copyrightLine1 = document.getElementById('f-copyrightLine1').value;
+        state.copyrightLine2 = document.getElementById('f-copyrightLine2').value;
+        state.showEnamad = document.getElementById('f-showEnamad').checked;
+        state.enamadHref = document.getElementById('f-enamadHref').value;
+        state.showSamandehi = document.getElementById('f-showSamandehi').checked;
+        state.samandehiHref = document.getElementById('f-samandehiHref').value;
+    }
+
+    function renderSections() {
+        const host = document.getElementById('footer-sections-container');
+        if (!state.sections.length) {
+            host.innerHTML = '<div class="alert alert-light border text-center">هنوز بخشی ثبت نشده است. روی «افزودن بخش جدید به فوتر» کلیک کنید.</div>';
+            return;
+        }
+
+        host.innerHTML = state.sections.map((sec, sIdx) => {
+            const links = Array.isArray(sec.links) ? sec.links : [];
+            const linksRows = links.map((lnk, lIdx) => `
+                <tr data-sidx="${sIdx}" data-lidx="${lIdx}">
+                    <td style="width:28%;">
+                        <input type="text" class="form-control form-control-sm lnk-title" value="${esc(lnk.title)}" placeholder="عنوان لینک (مثلاً درباره ما)" />
+                    </td>
+                    <td style="width:36%;">
+                        <input type="text" class="form-control form-control-sm lnk-href" dir="ltr" value="${esc(lnk.href)}" placeholder="/aboutUs یا https://..." />
+                    </td>
+                    <td style="width:12%;" class="text-center">
+                        <input type="checkbox" class="lnk-newtab" ${lnk.openInNewTab ? 'checked' : ''} title="باز شدن در تب جدید" />
+                    </td>
+                    <td style="width:10%;" class="text-center">
+                        <input type="checkbox" class="lnk-active" ${lnk.isActive !== false ? 'checked' : ''} title="فعال" />
+                    </td>
+                    <td style="width:14%;" class="text-center">
+                        <button type="button" class="btn btn-xs btn-outline-secondary btn-lnk-up" title="بالا"><i class="fas fa-arrow-up"></i></button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary btn-lnk-down" title="پایین"><i class="fas fa-arrow-down"></i></button>
+                        <button type="button" class="btn btn-xs btn-outline-danger btn-lnk-del" title="حذف لینک"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+
+            return `
+                <div class="card card-outline card-warning mb-3 footer-section-card" data-sidx="${sIdx}">
+                    <div class="card-header d-flex flex-wrap align-items-center justify-content-between" style="gap:8px;">
+                        <div class="d-flex align-items-center" style="gap:10px;">
+                            <span class="badge badge-warning">بخش ${sIdx + 1}</span>
+                            <strong>${esc(sec.title || 'بخش بدون عنوان')}</strong>
+                            <label class="mb-0 mr-3 small text-muted" style="cursor:pointer;">
+                                <input type="checkbox" class="sec-active" ${sec.isActive !== false ? 'checked' : ''} /> فعال
+                            </label>
+                        </div>
+                        <div class="d-flex align-items-center" style="gap:6px;">
+                            <button type="button" class="btn btn-xs btn-outline-secondary btn-sec-up" title="انتقال به قبل"><i class="fas fa-arrow-up"></i></button>
+                            <button type="button" class="btn btn-xs btn-outline-secondary btn-sec-down" title="انتقال به بعد"><i class="fas fa-arrow-down"></i></button>
+                            <button type="button" class="btn btn-xs btn-outline-danger btn-sec-del"><i class="fas fa-trash"></i> حذف بخش</button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-5 form-group">
+                                <label class="small">عنوان بخش (ستون) *</label>
+                                <input type="text" class="form-control form-control-sm sec-title" value="${esc(sec.title)}" placeholder="مثلاً: خدمات مشتریان" />
+                            </div>
+                            <div class="col-md-7 form-group">
+                                <label class="small">متن توضیحی زیر عنوان بخش (اختیاری)</label>
+                                <input type="text" class="form-control form-control-sm sec-desc" value="${esc(sec.description)}" placeholder="متن دلخواه در این بخش از فوتر..." />
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered mb-2">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th>عنوان لینک</th>
+                                        <th>آدرس لینک (URL)</th>
+                                        <th class="text-center">تب جدید</th>
+                                        <th class="text-center">فعال</th>
+                                        <th class="text-center">عملیات</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${linksRows || '<tr><td colspan="5" class="text-center text-muted small">لینکی در این بخش وجود ندارد</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                        <button type="button" class="btn btn-xs btn-outline-success btn-add-link">
+                            <i class="fas fa-plus"></i> افزودن لینک به این بخش
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        // Wire events
+        host.querySelectorAll('.footer-section-card').forEach(card => {
+            const sIdx = Number(card.dataset.sidx);
+            const sec = state.sections[sIdx];
+            card.querySelector('.sec-title').addEventListener('input', e => {
+                sec.title = e.target.value;
+                card.querySelector('strong').textContent = sec.title || 'بخش بدون عنوان';
+            });
+            card.querySelector('.sec-desc').addEventListener('input', e => { sec.description = e.target.value; });
+            card.querySelector('.sec-active').addEventListener('change', e => { sec.isActive = e.target.checked; });
+            card.querySelector('.btn-sec-del').addEventListener('click', () => {
+                state.sections.splice(sIdx, 1);
+                renderSections();
+            });
+            card.querySelector('.btn-sec-up').addEventListener('click', () => {
+                if (sIdx > 0) {
+                    [state.sections[sIdx - 1], state.sections[sIdx]] = [state.sections[sIdx], state.sections[sIdx - 1]];
+                    renderSections();
+                }
+            });
+            card.querySelector('.btn-sec-down').addEventListener('click', () => {
+                if (sIdx < state.sections.length - 1) {
+                    [state.sections[sIdx + 1], state.sections[sIdx]] = [state.sections[sIdx], state.sections[sIdx + 1]];
+                    renderSections();
+                }
+            });
+            card.querySelector('.btn-add-link').addEventListener('click', () => {
+                sec.links = sec.links || [];
+                sec.links.push({
+                    id: 'lnk-' + Date.now() + '-' + Math.floor(Math.random() * 999),
+                    title: '',
+                    href: '/',
+                    openInNewTab: false,
+                    isActive: true,
+                    displayOrder: sec.links.length + 1
+                });
+                renderSections();
+            });
+
+            card.querySelectorAll('tbody tr[data-lidx]').forEach(row => {
+                const lIdx = Number(row.dataset.lidx);
+                const lnk = sec.links[lIdx];
+                row.querySelector('.lnk-title').addEventListener('input', e => { lnk.title = e.target.value; });
+                row.querySelector('.lnk-href').addEventListener('input', e => { lnk.href = e.target.value; });
+                row.querySelector('.lnk-newtab').addEventListener('change', e => { lnk.openInNewTab = e.target.checked; });
+                row.querySelector('.lnk-active').addEventListener('change', e => { lnk.isActive = e.target.checked; });
+                row.querySelector('.btn-lnk-del').addEventListener('click', () => {
+                    sec.links.splice(lIdx, 1);
+                    renderSections();
+                });
+                row.querySelector('.btn-lnk-up').addEventListener('click', () => {
+                    if (lIdx > 0) {
+                        [sec.links[lIdx - 1], sec.links[lIdx]] = [sec.links[lIdx], sec.links[lIdx - 1]];
+                        renderSections();
+                    }
+                });
+                row.querySelector('.btn-lnk-down').addEventListener('click', () => {
+                    if (lIdx < sec.links.length - 1) {
+                        [sec.links[lIdx + 1], sec.links[lIdx]] = [sec.links[lIdx], sec.links[lIdx + 1]];
+                        renderSections();
+                    }
+                });
+            });
+        });
+    }
+
+    function renderFeatures() {
+        const host = document.getElementById('footer-features-container');
+        const rows = state.features.map((feat, idx) => `
+            <tr data-fidx="${idx}">
+                <td style="width:14%;">
+                    <select class="form-control form-control-sm feat-key">
+                        <option value="faq" ${feat.key === 'faq' ? 'selected' : ''}>سوالات / راهنما</option>
+                        <option value="support" ${feat.key === 'support' ? 'selected' : ''}>پشتیبانی</option>
+                        <option value="shipping" ${feat.key === 'shipping' ? 'selected' : ''}>ارسال سریع</option>
+                        <option value="authenticity" ${feat.key === 'authenticity' ? 'selected' : ''}>تضمین اصالت</option>
+                    </select>
+                </td>
+                <td style="width:24%;"><input type="text" class="form-control form-control-sm feat-title" value="${esc(feat.title)}" placeholder="عنوان" /></td>
+                <td style="width:22%;"><input type="text" class="form-control form-control-sm feat-subtitle" value="${esc(feat.subtitle)}" placeholder="زیرعنوان" /></td>
+                <td style="width:22%;"><input type="text" class="form-control form-control-sm feat-href" dir="ltr" value="${esc(feat.href)}" placeholder="/page/Faq" /></td>
+                <td style="width:6%;" class="text-center"><input type="checkbox" class="feat-chevron" ${feat.hasChevron ? 'checked' : ''} title="نمایش فلش نارنجی" /></td>
+                <td style="width:6%;" class="text-center"><input type="checkbox" class="feat-active" ${feat.isActive !== false ? 'checked' : ''} title="فعال" /></td>
+                <td style="width:6%;" class="text-center">
+                    <button type="button" class="btn btn-xs btn-outline-danger btn-feat-del"><i class="fas fa-trash"></i></button>
+                </td>
+            </tr>
+        `).join('');
+
+        host.innerHTML = `
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>آیکون</th>
+                            <th>عنوان</th>
+                            <th>زیرعنوان</th>
+                            <th>لینک مقصد</th>
+                            <th class="text-center">فلش</th>
+                            <th class="text-center">فعال</th>
+                            <th class="text-center">حذف</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        `;
+
+        host.querySelectorAll('tbody tr[data-fidx]').forEach(row => {
+            const idx = Number(row.dataset.fidx);
+            const feat = state.features[idx];
+            row.querySelector('.feat-key').addEventListener('change', e => { feat.key = e.target.value; });
+            row.querySelector('.feat-title').addEventListener('input', e => { feat.title = e.target.value; });
+            row.querySelector('.feat-subtitle').addEventListener('input', e => { feat.subtitle = e.target.value; });
+            row.querySelector('.feat-href').addEventListener('input', e => { feat.href = e.target.value; });
+            row.querySelector('.feat-chevron').addEventListener('change', e => { feat.hasChevron = e.target.checked; });
+            row.querySelector('.feat-active').addEventListener('change', e => { feat.isActive = e.target.checked; });
+            row.querySelector('.btn-feat-del').addEventListener('click', () => {
+                state.features.splice(idx, 1);
+                renderFeatures();
+            });
+        });
+    }
+
+    document.getElementById('btn-add-section').addEventListener('click', () => {
+        state.sections.push({
+            id: 'sec-' + Date.now(),
+            title: 'بخش جدید',
+            description: '',
+            isActive: true,
+            displayOrder: state.sections.length + 1,
+            links: [
+                { id: 'lnk-' + Date.now(), title: 'لینک نمونه', href: '/', openInNewTab: false, isActive: true, displayOrder: 1 }
+            ]
+        });
+        renderSections();
+    });
+
+    document.getElementById('btn-add-feature').addEventListener('click', () => {
+        state.features.push({
+            id: 'feat-' + Date.now(),
+            key: 'authenticity',
+            title: 'مزیت جدید دای‌تک',
+            subtitle: 'توضیح کوتاه',
+            href: '/aboutUs',
+            hasChevron: false,
+            isActive: true,
+            displayOrder: state.features.length + 1
+        });
+        renderFeatures();
+    });
+
+    function prepareSubmit() {
+        syncGeneralFromDom();
+        state.sections.forEach((sec, sIdx) => {
+            sec.displayOrder = sIdx + 1;
+            (sec.links || []).forEach((lnk, lIdx) => { lnk.displayOrder = lIdx + 1; });
+        });
+        state.features.forEach((feat, idx) => { feat.displayOrder = idx + 1; });
+        document.getElementById('footer-config-json').value = JSON.stringify(state);
+    }
+
+    document.getElementById('footer-settings-form').addEventListener('submit', prepareSubmit);
+    document.getElementById('btn-save-footer-top').addEventListener('click', () => {
+        prepareSubmit();
+        document.getElementById('footer-settings-form').submit();
+    });
+
+    bindGeneralFields();
+    renderSections();
+    renderFeatures();
+})();
+</script>

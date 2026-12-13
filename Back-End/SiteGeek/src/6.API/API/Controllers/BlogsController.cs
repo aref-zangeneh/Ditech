@@ -8,6 +8,7 @@ using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
 using SharedKernel.Settings.Social;
+using SharedKernel.Settings.Storefront;
 using SharedKernel.Settings.Topics;
 using System.Text.RegularExpressions;
 
@@ -608,42 +609,55 @@ public class BlogsController : ControllerBase
         string GetSetting(string key, string fallback = "") =>
             settingsMap.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val) ? val.Trim() : fallback;
 
-        var rawPhone = !string.IsNullOrWhiteSpace(store?.CompanyPhoneNumber)
-            ? store.CompanyPhoneNumber.Trim()
-            : "021-91314014";
+        var rawFooterJson = settingsMap.TryGetValue(FooterConfig.SettingKey, out var fj) ? fj : null;
+        var footerCfg = FooterConfig.DeserializeOrDefault(rawFooterJson);
+
+        var rawPhone = !string.IsNullOrWhiteSpace(footerCfg.SupportPhone)
+            ? footerCfg.SupportPhone.Trim()
+            : (!string.IsNullOrWhiteSpace(store?.CompanyPhoneNumber) ? store.CompanyPhoneNumber.Trim() : "021-91314014");
         var telHref = "tel:" + Regex.Replace(rawPhone, @"[^0-9+]", "");
         var phoneDisplay = ToPersianDigitsString(rawPhone);
 
-        var footerTopics = (await _topicRepository.GetAllAsync(
-            q => q.Where(t => t.Published && !t.IsPasswordProtected && (t.IncludeInFooterColumn1 || t.IncludeInFooterColumn2))))
-            .OrderBy(t => t.DisplayOrder)
-            .ThenBy(t => t.Id)
+        var activeFeatures = footerCfg.Features
+            .Where(f => f.IsActive)
+            .OrderBy(f => f.DisplayOrder)
+            .Select(f => new
+            {
+                id = f.Id,
+                key = f.Key,
+                title = f.Title,
+                subtitle = f.Key == "support" && string.IsNullOrWhiteSpace(f.Subtitle) ? phoneDisplay : f.Subtitle,
+                href = f.Key == "support" && string.IsNullOrWhiteSpace(f.Href) ? telHref : f.Href,
+                hasChevron = f.HasChevron
+            })
             .ToList();
 
-        string MapTopicHref(string systemName) => systemName?.ToLowerInvariant() switch
-        {
-            "aboutus" => "/aboutUs",
-            "conditionsofuse" => "/rules",
-            "contactus" => "/contact",
-            "corporatesales" => "/corporate-sales",
-            _ => $"/page/{Uri.EscapeDataString(systemName ?? string.Empty)}"
-        };
-
-        var col1Links = footerTopics
-            .Where(t => t.IncludeInFooterColumn1 && !string.IsNullOrWhiteSpace(t.Title))
-            .Select(t => new { title = t.Title.Trim(), href = MapTopicHref(t.SystemName) })
+        var activeSections = footerCfg.Sections
+            .Where(sec => sec.IsActive)
+            .OrderBy(sec => sec.DisplayOrder)
+            .Select(sec => new
+            {
+                id = sec.Id,
+                title = sec.Title,
+                description = sec.Description ?? string.Empty,
+                displayOrder = sec.DisplayOrder,
+                links = sec.Links
+                    .Where(l => l.IsActive)
+                    .OrderBy(l => l.DisplayOrder)
+                    .Select(l => new
+                    {
+                        id = l.Id,
+                        title = l.Title,
+                        href = l.Href,
+                        openInNewTab = l.OpenInNewTab,
+                        displayOrder = l.DisplayOrder
+                    })
+                    .ToList()
+            })
             .ToList();
-        col1Links.Add(new { title = "بلاگ دای‌تک", href = "/blog" });
 
-        var col2Links = new List<object>
-        {
-            new { title = "رهگیری سفارش", href = "/profile?tab=orders" }
-        };
-        col2Links.AddRange(
-            footerTopics
-                .Where(t => t.IncludeInFooterColumn2 && !string.IsNullOrWhiteSpace(t.Title))
-                .Select(t => (object)new { title = t.Title.Trim(), href = MapTopicHref(t.SystemName) })
-        );
+        var col1 = activeSections.ElementAtOrDefault(0);
+        var col2 = activeSections.ElementAtOrDefault(1);
 
         var configuredSocials = settingsMap.TryGetValue(SocialLinkConfig.SettingKey, out var rawSocialJson) &&
                                 !string.IsNullOrWhiteSpace(rawSocialJson)
@@ -682,24 +696,33 @@ public class BlogsController : ControllerBase
         {
             store = new
             {
-                name = string.IsNullOrWhiteSpace(store?.Name) ? "دای‌تک" : store.Name.Trim(),
+                name = footerCfg.StoreName,
                 companyName = string.IsNullOrWhiteSpace(store?.CompanyName) ? "فروشگاه تخصصی ویدئو پروژکتور دای‌تک" : store.CompanyName.Trim(),
                 phone = rawPhone,
                 phoneDisplay,
                 telHref,
+                supportLabel = footerCfg.SupportLabel,
+                socialHeading = footerCfg.SocialHeading,
                 address = store?.CompanyAddress?.Trim() ?? string.Empty,
-                aboutDescription = GetSetting("footer.aboutdescription", "فروشگاه تخصصی دای‌تک ارائه‌دهنده جدیدترین ویدئو پروژکتورهای خانگی، اداری، آموزشی و سالنی با تضمین اصالت و گارانتی معتبر."),
-                copyright = GetSetting("footer.copyright", "تمامی حقوق مادی و معنوی متعلق به مجموعه‌ی دای‌تک می‌باشد — ۱۴۰۳ تا ۱۴۰۵")
+                aboutDescription = footerCfg.AboutDescription,
+                copyright = string.IsNullOrWhiteSpace(footerCfg.CopyrightLine2)
+                    ? footerCfg.CopyrightLine1
+                    : $"{footerCfg.CopyrightLine1} — {footerCfg.CopyrightLine2}",
+                copyrightLine1 = footerCfg.CopyrightLine1,
+                copyrightLine2 = footerCfg.CopyrightLine2,
+                showEnamad = footerCfg.ShowEnamad,
+                enamadHref = footerCfg.EnamadHref,
+                showSamandehi = footerCfg.ShowSamandehi,
+                samandehiHref = footerCfg.SamandehiHref
             },
-            features = new[]
-            {
-                new { key = "faq", title = "درمورد ثبت سفارش سوالی داری؟", subtitle = "اینجا جوابتو پیدا کن!", href = "/page/Faq", hasChevron = true },
-                new { key = "support", title = "پشتیبانی ۷ روزه ۲۴ ساعته", subtitle = phoneDisplay, href = telHref, hasChevron = false },
-                new { key = "shipping", title = "ارسال و تحویل سریع", subtitle = "زیاد منتظر نمی‌مونی!", href = "/page/ShippingInfo", hasChevron = false },
-                new { key = "authenticity", title = "تضمین اصالت محصولات", subtitle = "با خیال راحت خرید کن!", href = "/aboutUs", hasChevron = false }
-            },
-            column1 = new { title = "دای‌تک", links = col1Links },
-            column2 = new { title = "دسترسی سریع", links = col2Links },
+            features = activeFeatures,
+            sections = activeSections,
+            column1 = col1 != null
+                ? (object)new { title = col1.title, links = col1.links }
+                : new { title = "دای‌تک", links = Array.Empty<object>() },
+            column2 = col2 != null
+                ? (object)new { title = col2.title, links = col2.links }
+                : new { title = "دسترسی سریع", links = Array.Empty<object>() },
             socials = new
             {
                 instagram = ResolveSocialUrl("instagram", "storeinformationsettings.instagramlink"),

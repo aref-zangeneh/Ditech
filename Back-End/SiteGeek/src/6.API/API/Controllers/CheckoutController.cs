@@ -739,7 +739,7 @@ public class CheckoutController : ControllerBase
         }
 
         if (sourceShippingAddress == null)
-            return BadRequest(new { message = "لطفاً آدرس و مشخصات تحویل‌گیرنده (Ship To) را انتخاب یا ثبت کنید." });
+            return BadRequest(new { message = "لطفاً آدرس و مشخصات گیرنده را انتخاب یا ثبت کنید." });
 
         // 2. Resolve BillTo (Single Buyer's chosen tax/invoice identity: Individual vs Legal)
         var effectiveBuyerType = string.Equals(request.BuyerType?.Trim(), "legal", StringComparison.OrdinalIgnoreCase)
@@ -771,13 +771,13 @@ public class CheckoutController : ControllerBase
             {
                 var ba = request.NewBillingAddress;
                 if (string.IsNullOrWhiteSpace(ba.Address1))
-                    return BadRequest(new { message = "لطفاً نشانی پستی صورت‌حساب (Bill To) را کامل وارد کنید." });
+                    return BadRequest(new { message = "لطفاً نشانی پستی خریدار را کامل وارد کنید." });
 
                 billingLocationSource = BuildAddressEntity(customer, ba);
             }
 
             if (billingLocationSource == null)
-                return BadRequest(new { message = "لطفاً آدرس صورت‌حساب (Bill To) را انتخاب یا ثبت کنید." });
+                return BadRequest(new { message = "لطفاً آدرس خریدار را انتخاب یا ثبت کنید." });
         }
 
         var billingMetaFromLoc = billingLocationSource != null

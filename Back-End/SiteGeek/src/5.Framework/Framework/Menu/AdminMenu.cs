@@ -485,6 +485,14 @@ public partial class AdminMenu : IAdminMenu
                             PermissionNames = new List<string> { "ManageSettings" },
                             Url = GetMenuItemUrl("SearchOffersSettings", "Index"),
                             IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "FooterSettings",
+                            Title = "تنظیمات فوتر سایت",
+                            PermissionNames = new List<string> { "ManageSettings" },
+                            Url = GetMenuItemUrl("FooterSettings", "Index"),
+                            IconClass = "far fa-dot-circle"
                         }
                     }
                 },

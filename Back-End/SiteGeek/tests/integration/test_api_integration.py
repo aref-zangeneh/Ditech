@@ -3634,6 +3634,100 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
             )
             self.assertEqual(s_rest, 200)
 
+    def test_35_dynamic_footer_admin_crud_and_storefront_sync(self):
+        """Verify Admin Panel /Admin/FooterSettings & /api/admin/footer-config dynamically add/edit footer sections, texts & links in /api/footer."""
+        import html as html_lib
+
+        # 1. Admin Panel UI renders in Persian RTL with section/link builder & sidebar entry
+        opener = self._admin_panel_opener()
+        with opener.open(f"{ADMIN_NIMA}/Admin/FooterSettings", timeout=15) as r:
+            self.assertEqual(r.status, 200)
+            f_html = html_lib.unescape(r.read().decode("utf-8", errors="ignore"))
+        self.assertIn('dir="rtl"', f_html)
+        self.assertIn("تنظیمات فوتر سایت", f_html)
+        self.assertIn("افزودن بخش جدید به فوتر", f_html)
+
+        # 2. Unauthenticated admin footer API -> 401
+        s_unauth, _, _ = api_request(FRONTEND_PROXY, "/api/admin/footer-config")
+        self.assertEqual(s_unauth, 401)
+
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        s_orig, d_orig, _ = api_request(
+            FRONTEND_PROXY, "/api/admin/footer-config", headers=admin_hdrs
+        )
+        self.assertEqual(s_orig, 200)
+        orig_footer = d_orig["footer"]
+
+        try:
+            updated = json.loads(json.dumps(orig_footer))
+            updated["aboutDescription"] = "متن معرفی داینامیک تست فوتر دای‌تک"
+            updated["sections"].append(
+                {
+                    "id": "sec-test-dynamic",
+                    "title": "خدمات ویژه مشتریان",
+                    "description": "پشتیبانی اختصاصی و مشاوره رایگان نصب پروژکتور",
+                    "isActive": True,
+                    "displayOrder": 3,
+                    "links": [
+                        {
+                            "id": "lnk-test-1",
+                            "title": "مقایسه محصولات",
+                            "href": "/compare",
+                            "openInNewTab": False,
+                            "isActive": True,
+                            "displayOrder": 1,
+                        },
+                        {
+                            "id": "lnk-test-2",
+                            "title": "درخواست کالای ناموجود",
+                            "href": "/product-request",
+                            "openInNewTab": True,
+                            "isActive": True,
+                            "displayOrder": 2,
+                        },
+                    ],
+                }
+            )
+            s_put, d_put, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/footer-config",
+                "PUT",
+                updated,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_put, 200, f"Footer PUT failed: {d_put}")
+            self.assertEqual(len(d_put["footer"]["sections"]), len(orig_footer["sections"]) + 1)
+
+            # Verify live public /api/footer immediately reflects the new dynamic section, text & links
+            s_pub, d_pub, _ = api_request(FRONTEND_PROXY, "/api/footer")
+            self.assertEqual(s_pub, 200)
+            self.assertEqual(d_pub["store"]["aboutDescription"], "متن معرفی داینامیک تست فوتر دای‌تک")
+            sec_titles = [s["title"] for s in d_pub.get("sections", [])]
+            self.assertIn("خدمات ویژه مشتریان", sec_titles)
+            added = next(s for s in d_pub["sections"] if s["title"] == "خدمات ویژه مشتریان")
+            self.assertEqual(added["description"], "پشتیبانی اختصاصی و مشاوره رایگان نصب پروژکتور")
+            self.assertEqual(len(added["links"]), 2)
+            self.assertTrue(added["links"][1]["openInNewTab"])
+        finally:
+            s_rest, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/footer-config",
+                "PUT",
+                orig_footer,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_rest, 200)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
