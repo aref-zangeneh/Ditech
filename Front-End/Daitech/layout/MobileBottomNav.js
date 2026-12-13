@@ -12,6 +12,7 @@ export function shouldShowMobileBottomNav(pathname = "") {
   if (pathname.startsWith("/login")) return false;
   if (pathname.startsWith("/cart")) return false;
   if (pathname.startsWith("/checkout")) return false;
+  if (pathname.startsWith("/payment")) return false;
   if (pathname.startsWith("/order-response")) return false;
   // Product detail pages (/store/123) have their own Sticky Mobile Buy Bar (Figma 1040:12100)
   if (/^\/store\/[^/]+/.test(pathname)) return false;

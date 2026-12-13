@@ -496,6 +496,22 @@ function CartPageContent() {
   const selectedAddress =
     addresses.find((a) => a.id === selectedAddressId) || null;
 
+  // Enforce Tehran-only restriction on Express shipping in UI
+  useEffect(() => {
+    if (!selectedAddress || shippingMethodId !== "express") return;
+    const prov = String(selectedAddress.province || "").trim();
+    const city = String(selectedAddress.city || "").trim();
+    if (!prov && !city) return;
+    const isTehran =
+      prov.includes("تهران") ||
+      city.includes("تهران") ||
+      prov.toLowerCase().includes("tehran") ||
+      city.toLowerCase().includes("tehran");
+    if (!isTehran) {
+      setShippingMethodId("post");
+    }
+  }, [selectedAddress, shippingMethodId]);
+
   const shippingCost =
     step === "basket" || !selectedAddress ? 0 : Number(activeShippingMethod.cost || 0);
   const clubDiscount = Number(loyalty.tierDiscount || 0);

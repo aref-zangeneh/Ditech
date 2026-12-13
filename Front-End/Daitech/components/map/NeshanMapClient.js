@@ -386,10 +386,17 @@ export default function NeshanMapClient({
       }
       if (pan && mapRef.current) {
         if (zoomTo) {
-          mapRef.current.setView([lat, lng], zoomTo, { animate: true });
+          mapRef.current.setView([lat, lng], zoomTo, { animate: false });
         } else {
-          mapRef.current.panTo([lat, lng], { animate: true });
+          mapRef.current.panTo([lat, lng], { animate: false });
         }
+        window.setTimeout(() => {
+          try {
+            mapRef.current?.invalidateSize();
+          } catch {
+            // ignore
+          }
+        }, 120);
       }
       onMapClickRef.current?.({ lat, lng });
       triggerReverseGeocode(lat, lng);

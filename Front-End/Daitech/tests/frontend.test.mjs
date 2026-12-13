@@ -507,6 +507,7 @@ const SSR_ROUTES = [
   "/profile?tab=gift&demo=filled",
   "/profile?tab=wallet&demo=filled",
   "/profile?tab=wallet&demo=empty",
+  "/store/10",
   "/profile?tab=wallet&view=add",
   "/profile?tab=wallet&view=success",
   "/profile?tab=club&demo=filled",
@@ -534,6 +535,7 @@ const PROXY_JSON_ROUTES = [
   "/api/products?pageSize=4",
   "/api/products/8",
   "/api/products/9",
+  "/api/products/10",
   "/api/categories",
   "/api/brands",
   "/api/offers",
@@ -556,6 +558,7 @@ const PROXY_JSON_ROUTES = [
   "/api/product-requests/content",
   "/api/profile/club",
   "/api/checkout/payment-methods",
+  "/api/checkout/shipping-methods?province=%D8%A2%D8%B0%D8%B1%D8%A8%D8%A7%DB%8C%D8%AC%D8%A7%D9%86%20%D8%B4%D8%B1%D9%82%DB%8C&city=%D9%85%DB%8C%D8%A7%D9%86%D9%87",
   "/api/invoice/seller",
   "/api/maps/neshan/config",
   "/api/maps/neshan/reverse?lat=35.7097&lng=51.4046",
@@ -591,3 +594,33 @@ for (const asset of BRANDING_AND_PAYMENT_ASSETS) {
     assert.ok(buf.byteLength > 100, `Expected non-empty asset for ${asset}`);
   });
 }
+
+test("Pre-Launch Regressions: MobileBottomNav hides on /payment/* and checkout slots are dynamic", async () => {
+  const navSrc = fs.readFileSync(path.join(FRONTEND_ROOT, "layout", "MobileBottomNav.js"), "utf8");
+  assert.ok(
+    navSrc.includes('pathname.startsWith("/payment")'),
+    "MobileBottomNav must hide on /payment/* sandbox/gateway pages"
+  );
+
+  const demoSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components", "checkout", "checkoutDemoData.js"),
+    "utf8"
+  );
+  assert.ok(
+    demoSrc.includes("getUpcomingDeliverySlots"),
+    "Checkout delivery slots must be generated dynamically rather than static اردیبهشت dates"
+  );
+  assert.ok(
+    demoSrc.includes('"میانه"'),
+    "Iranian city directory must include میانه under آذربایجان شرقی"
+  );
+
+  const storeDetailSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "src", "app", "store", "[id]", "page.js"),
+    "utf8"
+  );
+  assert.ok(
+    !storeDetailSrc.includes("GALLERY_FALLBACKS"),
+    "Product detail gallery must not pad real product images with unrelated stock blog thumbnails"
+  );
+});

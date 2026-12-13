@@ -409,7 +409,7 @@ export default function ProfileSidebar({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="flex flex-wrap sm:flex-wrap items-center gap-2 pb-1">
           {mobileTabs.map((t) => {
             const active = activeTab === t.id;
             return (

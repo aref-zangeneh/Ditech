@@ -288,13 +288,13 @@ export default function OrderInvoiceModal({
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
-      <div className="w-full max-w-[960px] bg-white rounded-[16px] shadow-2xl border border-[#E6E7EF] overflow-hidden my-2 sm:my-4 print:shadow-none print:border-0 print:rounded-none print:my-0">
+      <div className="w-full max-w-[1020px] bg-white rounded-[16px] shadow-2xl border border-[#E6E7EF] overflow-hidden my-2 sm:my-4 print:shadow-none print:border-0 print:rounded-none print:my-0">
         {/* Top Modal Action Bar (hidden on print) */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 bg-[#F9F9FD] border-b border-[#E6E7EF] print:hidden">
           <div className="flex items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#F57313]" />
             <h2 className="text-[14px] sm:text-[15px] font-[700] text-[#292A33]">
-              صورتحساب رسمی سفارش {toPersianDigits(invoice?.orderNumber || order.orderNumber)}
+              صورتحساب رسمی سفارش <span dir="ltr" className="inline-block">{invoice?.orderNumber || order.orderNumber}</span>
             </h2>
           </div>
 
@@ -361,8 +361,8 @@ export default function OrderInvoiceModal({
               <div className="grid grid-cols-1 sm:grid-cols-3 items-center gap-2 px-1">
                 <div className="text-right text-[12.5px] text-[#535863]">
                   شماره سفارش سایت:{" "}
-                  <strong className="text-[#1F2937] font-[700]">
-                    {toPersianDigits(invoice.orderNumber)}
+                  <strong dir="ltr" className="inline-block text-[#1F2937] font-[700]">
+                    {invoice.orderNumber}
                   </strong>
                 </div>
                 <h1 className="text-center text-[17px] sm:text-[18px] font-[700] text-[#111827]">
@@ -551,83 +551,87 @@ export default function OrderInvoiceModal({
                   مشخصات کالا
                 </div>
 
-                <div className="overflow-x-auto px-3 pt-2">
-                  <table className="w-full border-collapse text-[11.5px] min-w-[760px]">
+                <div className="overflow-x-auto px-2 sm:px-3 pt-2">
+                  <table className="w-full border-collapse text-[10.5px] sm:text-[11px] table-auto">
                     <thead>
                       <tr className="border-b border-[#C9CCD2] text-[#4B5563]">
-                        <th className="py-2.5 px-1 text-center font-[600] w-9">ردیف</th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-20">کد کالا</th>
-                        <th className="py-2.5 px-2 text-center font-[600]">نام محصول</th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-11">تعداد</th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-20">فی</th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-24">
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">ردیف</th>
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">کد کالا</th>
+                        <th className="py-2 px-1.5 text-center font-[600]">نام محصول</th>
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">تعداد</th>
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">فی</th>
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">
                           مبلغ کل
                           <br />({unit})
                         </th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-20">
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">
                           مبلغ
                           <br />
                           تخفیف
                         </th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-24">
-                          مبلغ کل پس
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">
+                          پس از
                           <br />
-                          از تخفیف
+                          تخفیف
                         </th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-20">
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">
                           مالیات و
                           <br />
                           عوارض
                         </th>
-                        <th className="py-2.5 px-1 text-center font-[600] w-24">
-                          مبلغ کل +
+                        <th className="py-2 px-1 text-center font-[600] whitespace-nowrap">
+                          جمع کل
                           <br />
-                          مالیات و عوارض
+                          ({unit})
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {items.map((item) => (
                         <tr key={item.rowNumber} className="border-b border-[#E3E5EA] text-[#1F2937]">
-                          <td className="py-2.5 px-1 text-center">{toPersianDigits(item.rowNumber)}</td>
-                          <td className="py-2.5 px-1 text-center">{toPersianDigits(OrDash(item.sku))}</td>
-                          <td className="py-2.5 px-2 text-right font-[500] leading-relaxed">
+                          <td className="py-2 px-1 text-center">{toPersianDigits(item.rowNumber)}</td>
+                          <td className="py-2 px-1 text-center">
+                            <span dir="ltr" className="inline-block text-[10px]">
+                              {OrDash(item.sku)}
+                            </span>
+                          </td>
+                          <td className="py-2 px-1.5 text-right font-[500] leading-relaxed min-w-[140px]">
                             {item.name}
                             {item.warranty && (
                               <span className="text-[#6B7280] font-[400]"> — {item.warranty}</span>
                             )}
                           </td>
-                          <td className="py-2.5 px-1 text-center">{toPersianDigits(item.quantity)}</td>
-                          <td className="py-2.5 px-1 text-center">{formatPrice(item.unitPrice)}</td>
-                          <td className="py-2.5 px-1 text-center">{formatPrice(item.grossTotal)}</td>
-                          <td className="py-2.5 px-1 text-center">
+                          <td className="py-2 px-1 text-center">{toPersianDigits(item.quantity)}</td>
+                          <td className="py-2 px-1 text-center whitespace-nowrap">{formatPrice(item.unitPrice)}</td>
+                          <td className="py-2 px-1 text-center whitespace-nowrap">{formatPrice(item.grossTotal)}</td>
+                          <td className="py-2 px-1 text-center whitespace-nowrap">
                             {item.discountAmount > 0 ? formatPrice(item.discountAmount) : "۰"}
                           </td>
-                          <td className="py-2.5 px-1 text-center">{formatPrice(item.netTotal)}</td>
-                          <td className="py-2.5 px-1 text-center">
+                          <td className="py-2 px-1 text-center whitespace-nowrap">{formatPrice(item.netTotal)}</td>
+                          <td className="py-2 px-1 text-center whitespace-nowrap">
                             {item.taxAmount > 0 ? formatPrice(item.taxAmount) : "۰"}
                           </td>
-                          <td className="py-2.5 px-1 text-center font-[700]">
+                          <td className="py-2 px-1 text-center font-[700] whitespace-nowrap">
                             {formatPrice(item.finalTotal)}
                           </td>
                         </tr>
                       ))}
                       <tr className="font-[700] text-[#111827]">
-                        <td colSpan={4} className="py-2.5" />
-                        <td className="py-2.5 px-1 text-center">جمع کل</td>
-                        <td className="py-2.5 px-1 text-center">
+                        <td colSpan={4} className="py-2" />
+                        <td className="py-2 px-1 text-center whitespace-nowrap">جمع کل</td>
+                        <td className="py-2 px-1 text-center whitespace-nowrap">
                           {invoice.grossItemsTotal > 0 ? formatPrice(invoice.grossItemsTotal) : "-"}
                         </td>
-                        <td className="py-2.5 px-1 text-center">
+                        <td className="py-2 px-1 text-center whitespace-nowrap">
                           {invoice.itemsDiscountTotal > 0 ? formatPrice(invoice.itemsDiscountTotal) : "-"}
                         </td>
-                        <td className="py-2.5 px-1 text-center">
+                        <td className="py-2 px-1 text-center whitespace-nowrap">
                           {invoice.itemsNetTotal > 0 ? formatPrice(invoice.itemsNetTotal) : "-"}
                         </td>
-                        <td className="py-2.5 px-1 text-center">
+                        <td className="py-2 px-1 text-center whitespace-nowrap">
                           {invoice.taxTotal > 0 ? formatPrice(invoice.taxTotal) : "-"}
                         </td>
-                        <td className="py-2.5 px-1 text-center">{formatPrice(invoice.itemsGrandTotal)}</td>
+                        <td className="py-2 px-1 text-center whitespace-nowrap">{formatPrice(invoice.itemsGrandTotal)}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -658,8 +662,8 @@ export default function OrderInvoiceModal({
                       {payment.transactionCode && (
                         <span className="text-[#6B7280] mr-2">
                           | کد پیگیری:{" "}
-                          <strong className="text-[#1F2937]">
-                            {toPersianDigits(payment.transactionCode)}
+                          <strong dir="ltr" className="inline-block text-[#1F2937]">
+                            {payment.transactionCode}
                           </strong>
                         </span>
                       )}

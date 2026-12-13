@@ -151,7 +151,7 @@ export default function CheckoutShippingStep({
                       />
                       <div className="flex items-center justify-between sm:justify-start gap-[9px]">
                         <span className="text-[11px] font-[400] text-[#6F7285] leading-[20px]">
-                          شناسه ملی
+                          کد ملی
                         </span>
                         <span className="text-[13px] font-[400] text-[#292A33] faNum">
                           {toPersianDigits(buyerInfo.nationalCode)}
@@ -466,7 +466,21 @@ export default function CheckoutShippingStep({
           </p>
         ) : (
           <div className="flex flex-col gap-[20px]">
-            {shippingMethods.map((m) => {
+            {shippingMethods
+              .filter((m) => {
+                const isTehranOnly = Boolean(m.tehranOnly || m.id === "express");
+                if (!isTehranOnly) return true;
+                const prov = String(selectedAddress?.province || "").trim();
+                const city = String(selectedAddress?.city || "").trim();
+                if (!prov && !city) return true;
+                return (
+                  prov.includes("تهران") ||
+                  city.includes("تهران") ||
+                  prov.toLowerCase().includes("tehran") ||
+                  city.toLowerCase().includes("tehran")
+                );
+              })
+              .map((m) => {
               const active = m.id === shippingMethodId;
               return (
                 <button

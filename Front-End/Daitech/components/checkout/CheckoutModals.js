@@ -342,7 +342,8 @@ export function BuyerInfoModal({
                 <select
                   value={form.gender || "مرد"}
                   onChange={setField("gender")}
-                  className={`${inputCls} appearance-none pl-[34px] cursor-pointer`}
+                  style={{ appearance: "none", WebkitAppearance: "none", MozAppearance: "none", backgroundImage: "none" }}
+                  className={`${inputCls} appearance-none bg-none pl-[34px] cursor-pointer`}
                 >
                   <option value="مرد">مرد</option>
                   <option value="زن">زن</option>
@@ -891,7 +892,7 @@ export function AddEditAddressModal({
                 <select
                   value={form.province}
                   onChange={setField("province")}
-                  style={{ appearance: "none", WebkitAppearance: "none", backgroundImage: "none" }}
+                  style={{ appearance: "none", WebkitAppearance: "none", MozAppearance: "none", backgroundImage: "none" }}
                   className={`${inputCls} appearance-none bg-none pl-[34px] cursor-pointer`}
                 >
                   {IRAN_PROVINCES.map((p) => (
@@ -909,7 +910,7 @@ export function AddEditAddressModal({
                 <select
                   value={form.city}
                   onChange={setField("city")}
-                  style={{ appearance: "none", WebkitAppearance: "none", backgroundImage: "none" }}
+                  style={{ appearance: "none", WebkitAppearance: "none", MozAppearance: "none", backgroundImage: "none" }}
                   className={`${inputCls} appearance-none bg-none pl-[34px] cursor-pointer`}
                 >
                   {cities.map((c) => (

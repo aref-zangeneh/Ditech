@@ -279,21 +279,10 @@ export default function ProductDetailPage() {
       ? product.quickAccessories
       : null;
 
-  const baseImages =
+  const images =
     Array.isArray(product.images) && product.images.length > 0
-      ? product.images
+      ? product.images.filter(Boolean)
       : [product.image || "/images/blog1.png"];
-  const GALLERY_FALLBACKS = [
-    "/images/blog1.png",
-    "/images/blog2.png",
-    "/images/blog3.png",
-    "/images/blog4.png",
-  ];
-  const images = [...baseImages];
-  for (const fb of GALLERY_FALLBACKS) {
-    if (images.length >= 4) break;
-    if (!images.includes(fb)) images.push(fb);
-  }
   const activeImage = matchedCombo?.pictureUrl || images[selectedImageIdx] || images[0];
 
   const isFavorite = (wishlistData?.productIds || []).includes(Number(product.id));

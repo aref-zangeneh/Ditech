@@ -140,18 +140,43 @@ function getStatusMeta(statusKey) {
   }
 }
 
+function formatTehranDate(rawDate) {
+  if (!rawDate) return "";
+  try {
+    return new Date(rawDate).toLocaleDateString("fa-IR", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "Asia/Tehran",
+    });
+  } catch {
+    return "";
+  }
+}
+
+function formatTehranTime(rawDate) {
+  if (!rawDate) return "";
+  try {
+    return new Date(rawDate).toLocaleTimeString("fa-IR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Tehran",
+    });
+  } catch {
+    return "";
+  }
+}
+
 function normalizeOrder(order) {
   const statusKey = normalizeStatusKey(order);
   const rawDate = order.createdOnUtc || order.createdAt;
+  const paidRawDate = order.paidDateUtc || rawDate;
   const createdDate = order.persianDate
     ? order.persianDate
-    : rawDate
-    ? new Date(rawDate).toLocaleDateString("fa-IR", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
-    : "۱۲ اردیبهشت ۱۴۰۴";
+    : formatTehranDate(rawDate) || "—";
+  const paidDateLabel = formatTehranDate(paidRawDate) || createdDate;
+  const paidTimeLabel = formatTehranTime(paidRawDate);
 
   const items = (order.items || []).map((item, idx) => ({
     id: item.id || idx + 1,
@@ -160,12 +185,18 @@ function normalizeOrder(order) {
     warranty: item.warranty || "گارانتی خدمات ۲۴ ماهه دای‌تک",
     quantity: Number(item.quantity || 1),
     unitPrice: Number(item.unitPrice || item.price || 0),
+    discountAmount: Number(item.discountAmount || 0),
     image: item.image || item.pictureUrl || "/images/khanegi_projector.png",
   }));
 
   const shipAddr = order.shippingAddress || order.address || null;
   const billInfo = order.billingInfo || order.billingAddress || null;
   const isLegal = Boolean(order.legalInvoice || order.buyerType === "legal" || billInfo?.buyerType === "legal");
+
+  const computedDiscount =
+    Number(order.productDiscount || 0) +
+    Number(order.couponDiscount || 0) +
+    Number(order.clubDiscount || 0);
 
   return {
     id: order.id,
@@ -174,9 +205,11 @@ function normalizeOrder(order) {
     deliveryCode: String(order.deliveryCode || "56974"),
     statusKey,
     persianDate: createdDate,
-    paymentDateTime: order.paymentDateTime || `${createdDate} - ۲۳:۳۰`,
+    paymentDateTime:
+      order.paymentDateTime ||
+      (paidTimeLabel ? `${paidDateLabel} - ${paidTimeLabel}` : paidDateLabel),
     total: Number(order.total || 0),
-    discount: Number(order.discount ?? (Number(order.couponDiscount || 0) + Number(order.clubDiscount || 0))),
+    discount: Number(order.discount ?? computedDiscount),
     shippingFee: Number(order.shippingFee ?? order.shippingCost ?? 0),
     giftCardAmount: Number(order.giftCardAmount ?? order.giftCardDiscount ?? 0),
     paymentStatus:
