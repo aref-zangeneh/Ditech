@@ -199,3 +199,4 @@
 - تغییر `CreateProductReview` (`POST /api/products/{productId}/reviews`) در [StorefrontController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/StorefrontController.cs) برای ثبت دیدگاه‌های جدید با `IsApproved = false` و ثبت شمارنده در `NotApprovedRatingSum` / `NotApprovedTotalReviews` تا پیش از تایید ادمین در سایت منتشر نشوند.
 - فعال‌سازی تنظیم `catalogsettings.productreviewsmustbeapproved = True` در دیتابیس.
 - به‌روزرسانی پیام بازخورد ثبت دیدگاه در [page.js](Front-End/Daitech/src/app/store/[id]/page.js) جهت نمایش پیام «دیدگاه شما با موفقیت ثبت شد و پس از تایید مدیر در سایت نمایش داده خواهد شد.» پس از ثبت دیدگاه.
+- رفع خطای DataTables Ajax (`LinqException: Expression 'pr.CreatedOnUtc' is not a Field`) در `ProductService.GetAllProductReviewsAsync` ([ProductService.cs](Back-End/SiteGeek/src/2.Application/Application/Catalog/ProductService.cs)) جهت بارگذاری بدون خطای صفحه `/Admin/ProductReview/List`.

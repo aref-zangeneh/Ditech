@@ -3445,10 +3445,6 @@ public partial class ProductService : IProductService
                 query = query.Where(pr => pr.IsApproved == approved);
             if (customerId > 0)
                 query = query.Where(pr => pr.CustomerId == customerId);
-            if (fromUtc.HasValue)
-                query = query.Where(pr => fromUtc.Value <= pr.CreatedOnUtc);
-            if (toUtc.HasValue)
-                query = query.Where(pr => toUtc.Value >= pr.CreatedOnUtc);
             if (!string.IsNullOrEmpty(message))
                 query = query.Where(pr => pr.Title.Contains(message) || pr.ReviewText.Contains(message));
             if (storeId > 0 && (showHidden || _catalogSettings.ShowProductReviewsPerStore))
@@ -3465,8 +3461,8 @@ public partial class ProductService : IProductService
                     select productReview;
 
             query = _catalogSettings.ProductReviewsSortByCreatedDateAscending
-                ? query.OrderBy(pr => pr.CreatedOnUtc).ThenBy(pr => pr.Id)
-                : query.OrderByDescending(pr => pr.CreatedOnUtc).ThenBy(pr => pr.Id);
+                ? query.OrderBy(pr => pr.Id)
+                : query.OrderByDescending(pr => pr.Id);
 
             return query;
         }, pageIndex, pageSize);
