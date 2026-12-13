@@ -11,6 +11,7 @@ using Domain.Entities.Wallet.Enums;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using SharedKernel.Settings.Integrations;
 using SharedKernel.Settings.Orders;
 using SharedKernel.Settings.Payment;
 using System.Text;
@@ -285,10 +286,15 @@ public class CheckoutController : ControllerBase
             .ThenByDescending(a => a.Id)
             .ToList();
 
+        var geoMap = await LoadAddressGeoMapAsync(ordered.Select(a => a.Id));
+
         return Ok(new
         {
             defaultAddressId = defaultShipId,
-            addresses = ordered.Select(a => MapAddressDto(a, isDefault: a.Id == defaultShipId))
+            addresses = ordered.Select(a => MapAddressDto(
+                a,
+                isDefault: a.Id == defaultShipId,
+                geo: geoMap.TryGetValue(a.Id, out var g) ? g : null))
         });
     }
 
@@ -311,7 +317,8 @@ public class CheckoutController : ControllerBase
             await _customerRepository.UpdateAsync(customer, publishEvent: false);
         }
 
-        return Ok(new { address = MapAddressDto(addr, isDefault: customer.ShippingAddressId == addr.Id) });
+        var geo = NormalizeGeoCoords(request.Latitude, request.Longitude);
+        return Ok(new { address = MapAddressDto(addr, isDefault: customer.ShippingAddressId == addr.Id, geo: geo) });
     }
 
     [HttpPut("/api/addresses/{id:int}")]
@@ -349,6 +356,12 @@ public class CheckoutController : ControllerBase
             resultAddress = BuildAddressEntity(customer, request);
             await _addressRepository.InsertAsync(resultAddress, publishEvent: false);
 
+            var prevGeoMap = await LoadAddressGeoMapAsync(new[] { existing.Id });
+            var effectiveGeo = NormalizeGeoCoords(request.Latitude, request.Longitude)
+                ?? (prevGeoMap.TryGetValue(existing.Id, out var oldG) ? oldG : ((double Lat, double Lng)?)null);
+            if (effectiveGeo.HasValue)
+                await SaveAddressGeoAsync(resultAddress.Id, effectiveGeo.Value.Lat, effectiveGeo.Value.Lng);
+
             await _customerAddressRepository.DeleteAsync(mapping, publishEvent: false);
             await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
             {
@@ -368,6 +381,9 @@ public class CheckoutController : ControllerBase
             await _addressRepository.UpdateAsync(existing, publishEvent: false);
             resultAddress = existing;
 
+            if (request.Latitude.HasValue && request.Longitude.HasValue)
+                await SaveAddressGeoAsync(resultAddress.Id, request.Latitude, request.Longitude);
+
             if (request.SetAsDefault == true && customer.ShippingAddressId != existing.Id)
             {
                 customer.ShippingAddressId = existing.Id;
@@ -375,7 +391,14 @@ public class CheckoutController : ControllerBase
             }
         }
 
-        return Ok(new { address = MapAddressDto(resultAddress, isDefault: customer.ShippingAddressId == resultAddress.Id) });
+        var updatedGeoMap = await LoadAddressGeoMapAsync(new[] { resultAddress.Id });
+        return Ok(new
+        {
+            address = MapAddressDto(
+                resultAddress,
+                isDefault: customer.ShippingAddressId == resultAddress.Id,
+                geo: updatedGeoMap.TryGetValue(resultAddress.Id, out var ug) ? ug : null)
+        });
     }
 
     [HttpPatch("/api/addresses/{id:int}/default")]
@@ -736,6 +759,8 @@ public class CheckoutController : ControllerBase
             sourceShippingAddress = shipInput.SaveToAddressBook == false
                 ? await InsertUnmappedAddressAsync(BuildAddressEntity(customer, shipInput))
                 : await InsertCustomerAddressAsync(customer, shipInput);
+            if (shipInput.SaveToAddressBook == false && shipInput.Latitude.HasValue && shipInput.Longitude.HasValue)
+                await SaveAddressGeoAsync(sourceShippingAddress.Id, shipInput.Latitude, shipInput.Longitude);
         }
 
         if (sourceShippingAddress == null)
@@ -874,6 +899,13 @@ public class CheckoutController : ControllerBase
             CustomAttributes = string.Empty,
             CreatedOnUtc = DateTime.UtcNow
         });
+
+        var srcGeoMap = await LoadAddressGeoMapAsync(new[] { sourceShippingAddress.Id });
+        var shipGeo = srcGeoMap.TryGetValue(sourceShippingAddress.Id, out var sg)
+            ? sg
+            : NormalizeGeoCoords(shipInput?.Latitude, shipInput?.Longitude);
+        if (shipGeo.HasValue)
+            await SaveAddressGeoAsync(shippingAddress.Id, shipGeo.Value.Lat, shipGeo.Value.Lng);
 
         var billingAddress = await InsertUnmappedAddressAsync(new Address
         {
@@ -1434,8 +1466,8 @@ public class CheckoutController : ControllerBase
                 legalInvoice = order.LegalInvoice ?? false,
                 buyerType = billingSnapshot.BuyerType,
                 billingInfo = billingSnapshot,
-                address = MapAddressDto(shippingAddress),
-                shippingAddress = MapAddressDto(shippingAddress),
+                address = MapAddressDto(shippingAddress, geo: shipGeo),
+                shippingAddress = MapAddressDto(shippingAddress, geo: shipGeo),
                 billingAddress = MapAddressDto(billingAddress, snapshot: billingSnapshot),
                 items = responseItems
             }
@@ -1633,6 +1665,7 @@ public class CheckoutController : ControllerBase
         var addressesById = addressIds.Count > 0
             ? (await _addressRepository.GetAllAsync(q => q.Where(a => addressIds.Contains(a.Id)))).ToDictionary(a => a.Id)
             : new Dictionary<int, Address>();
+        var orderAddressGeoMap = await LoadAddressGeoMapAsync(addressIds);
 
         var snapshotAttrs = (await _genericAttributeRepository.GetAllAsync(
             q => q.Where(a => a.KeyGroup == OrderBillingSnapshot.OrderKeyGroup
@@ -1748,8 +1781,8 @@ public class CheckoutController : ControllerBase
                 legalInvoice = orderIsLegal,
                 buyerType = effectiveSnap?.BuyerType ?? (orderIsLegal ? "legal" : "individual"),
                 billingInfo = effectiveSnap,
-                billingAddress = billAddr != null ? MapAddressDto(billAddr, snapshot: effectiveSnap) : null,
-                shippingAddress = shipAddr != null ? MapAddressDto(shipAddr) : null,
+                billingAddress = billAddr != null ? MapAddressDto(billAddr, snapshot: effectiveSnap, geo: orderAddressGeoMap.TryGetValue(billAddr.Id, out var bg) ? bg : null) : null,
+                shippingAddress = shipAddr != null ? MapAddressDto(shipAddr, geo: orderAddressGeoMap.TryGetValue(shipAddr.Id, out var shg) ? shg : null) : null,
                 itemsCount = mappedItems.Count,
                 items = mappedItems
             });
@@ -1833,7 +1866,78 @@ public class CheckoutController : ControllerBase
             CustomerId = customer.Id,
             AddressId = addr.Id
         }, publishEvent: false);
+        if (input.Latitude.HasValue && input.Longitude.HasValue)
+            await SaveAddressGeoAsync(addr.Id, input.Latitude, input.Longitude);
         return addr;
+    }
+
+    private static (double Lat, double Lng)? NormalizeGeoCoords(double? lat, double? lng)
+    {
+        if (!lat.HasValue || !lng.HasValue) return null;
+        if (lat.Value is < -90 or > 90 || lng.Value is < -180 or > 180) return null;
+        if (lat.Value == 0 && lng.Value == 0) return null;
+        return (Math.Round(lat.Value, 6), Math.Round(lng.Value, 6));
+    }
+
+    private async Task SaveAddressGeoAsync(int addressId, double? lat, double? lng)
+    {
+        var geo = NormalizeGeoCoords(lat, lng);
+        if (!geo.HasValue || addressId <= 0) return;
+
+        var json = JsonConvert.SerializeObject(new { lat = geo.Value.Lat, lng = geo.Value.Lng });
+        var existing = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == NeshanMapConfig.AddressKeyGroup
+                && a.Key == NeshanMapConfig.AddressGeoAttributeKey
+                && a.EntityId == addressId))).FirstOrDefault();
+
+        if (existing == null)
+        {
+            await _genericAttributeRepository.InsertAsync(new GenericAttribute
+            {
+                EntityId = addressId,
+                KeyGroup = NeshanMapConfig.AddressKeyGroup,
+                Key = NeshanMapConfig.AddressGeoAttributeKey,
+                Value = json,
+                StoreId = 0,
+                CreatedOrUpdatedDateUtc = DateTime.UtcNow
+            }, publishEvent: false);
+        }
+        else
+        {
+            existing.Value = json;
+            existing.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
+            await _genericAttributeRepository.UpdateAsync(existing, publishEvent: false);
+        }
+    }
+
+    private async Task<Dictionary<int, (double Lat, double Lng)>> LoadAddressGeoMapAsync(IEnumerable<int> addressIds)
+    {
+        var ids = addressIds.Where(id => id > 0).Distinct().ToList();
+        var map = new Dictionary<int, (double Lat, double Lng)>();
+        if (ids.Count == 0) return map;
+
+        var attrs = await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == NeshanMapConfig.AddressKeyGroup
+                && a.Key == NeshanMapConfig.AddressGeoAttributeKey
+                && ids.Contains(a.EntityId)));
+
+        foreach (var attr in attrs)
+        {
+            if (string.IsNullOrWhiteSpace(attr.Value)) continue;
+            try
+            {
+                var obj = JsonConvert.DeserializeObject<Dictionary<string, double>>(attr.Value);
+                if (obj != null && obj.TryGetValue("lat", out var lat) && obj.TryGetValue("lng", out var lng))
+                {
+                    var norm = NormalizeGeoCoords(lat, lng);
+                    if (norm.HasValue)
+                        map[attr.EntityId] = norm.Value;
+                }
+            }
+            catch { }
+        }
+
+        return map;
     }
 
     #endregion
@@ -1942,7 +2046,7 @@ public class CheckoutController : ControllerBase
         return string.Empty;
     }
 
-    private static object MapAddressDto(Address a, bool isDefault = false, OrderBillingSnapshot? snapshot = null)
+    private static object MapAddressDto(Address a, bool isDefault = false, OrderBillingSnapshot? snapshot = null, (double Lat, double Lng)? geo = null)
     {
         var meta = ParseBuyerMetadata(a);
         var buyerType = snapshot?.BuyerType ?? meta.BuyerType;
@@ -1970,7 +2074,9 @@ public class CheckoutController : ControllerBase
             nationalCode = a.NationalCode ?? string.Empty,
             economicCode,
             companyNationalId,
-            registrationNumber
+            registrationNumber,
+            latitude = geo?.Lat,
+            longitude = geo?.Lng
         };
     }
 
@@ -2093,6 +2199,10 @@ public class CheckoutController : ControllerBase
         public bool? SetAsDefault { get; set; }
         [JsonProperty("saveToAddressBook")]
         public bool? SaveToAddressBook { get; set; }
+        [JsonProperty("latitude")]
+        public double? Latitude { get; set; }
+        [JsonProperty("longitude")]
+        public double? Longitude { get; set; }
     }
 
     public sealed class ValidateCouponRequest

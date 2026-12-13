@@ -710,6 +710,14 @@ public partial class AdminMenu : IAdminMenu
                         },
                         new()
                         {
+                            SystemName = "NeshanSettings",
+                            Title = "تنظیمات نقشه نشان",
+                            PermissionNames = new List<string> { "ManageSettings" },
+                            Url = GetMenuItemUrl("NeshanSettings", "Index"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
                             SystemName = "Tax providers",
                             Title = await _localizationService.GetResourceAsync("Admin.Configuration.Tax.Providers"),
                             PermissionNames = new List<string> { "ManageTaxSettings" },

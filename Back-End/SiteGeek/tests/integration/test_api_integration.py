@@ -3728,6 +3728,171 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
             )
             self.assertEqual(s_rest, 200)
 
+    def test_36_neshan_map_platform_admin_config_proxies_and_address_geo(self):
+        """Verify permanent Neshan Maps Platform: Admin /Admin/NeshanSettings, safe public config (no ServiceApiKey leak), reverse/search/geocode proxies, Admin PUT sync, and address lat/lng persistence."""
+        import html as html_lib
+
+        # 1. Admin Panel UI renders in Persian RTL with sidebar link & key inputs
+        opener = self._admin_panel_opener()
+        with opener.open(f"{ADMIN_NIMA}/Admin/NeshanSettings", timeout=15) as r:
+            self.assertEqual(r.status, 200)
+            n_html = html_lib.unescape(r.read().decode("utf-8", errors="ignore"))
+        self.assertIn('dir="rtl"', n_html)
+        self.assertIn("تنظیمات سرویس نقشه", n_html)
+        self.assertIn("تنظیمات نقشه نشان", n_html)
+        self.assertIn("WebMapKey", n_html)
+        self.assertIn("ServiceApiKey", n_html)
+
+        # 2. Public config endpoint never exposes serviceApiKey
+        s_cfg, d_cfg, _ = api_request(FRONTEND_PROXY, "/api/maps/neshan/config")
+        self.assertEqual(s_cfg, 200)
+        self.assertEqual(d_cfg.get("provider"), "neshan")
+        self.assertNotIn("serviceApiKey", d_cfg, "Public Neshan config must NEVER expose serviceApiKey")
+        self.assertIn("defaultCenter", d_cfg)
+        self.assertIn("storeLocation", d_cfg)
+        self.assertIn("sdk", d_cfg)
+
+        # 3. Server-side proxied Reverse Geocoding, Place Search & Forward Geocoding
+        s_rev, d_rev, _ = api_request(
+            FRONTEND_PROXY, "/api/maps/neshan/reverse?lat=35.7097&lng=51.4046"
+        )
+        self.assertEqual(s_rev, 200)
+        self.assertTrue(d_rev.get("formattedAddress"))
+        self.assertEqual(d_rev.get("city"), "تهران")
+        self.assertEqual(d_rev.get("province"), "تهران")
+
+        s_bad_rev, _, _ = api_request(
+            FRONTEND_PROXY, "/api/maps/neshan/reverse?lat=999&lng=999"
+        )
+        self.assertEqual(s_bad_rev, 400)
+
+        s_srch, d_srch, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/maps/neshan/search?term=%D9%88%D9%84%DB%8C%D8%B9%D8%B5%D8%B1&lat=35.7097&lng=51.4046",
+        )
+        self.assertEqual(s_srch, 200)
+        self.assertGreaterEqual(d_srch.get("count", 0), 1)
+        self.assertIn("location", d_srch["items"][0])
+
+        s_geo, d_geo, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/maps/neshan/geocode?address=%D8%AA%D9%87%D8%B1%D8%A7%D9%86+%D9%85%DB%8C%D8%AF%D8%A7%D9%86+%D8%A2%D8%B2%D8%A7%D8%AF%DB%8C",
+        )
+        self.assertEqual(s_geo, 200)
+        self.assertIn("lat", d_geo.get("location", {}))
+        self.assertIn("lng", d_geo.get("location", {}))
+
+        # 4. Admin JWT config endpoint: unauth -> 401; PUT updates mapType/keys & NEVER leaks serviceApiKey publicly
+        s_unauth, _, _ = api_request(FRONTEND_PROXY, "/api/admin/neshan-config")
+        self.assertEqual(s_unauth, 401)
+
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        s_orig, d_orig, _ = api_request(
+            FRONTEND_PROXY, "/api/admin/neshan-config", headers=admin_hdrs
+        )
+        self.assertEqual(s_orig, 200)
+        orig_cfg = d_orig["neshan"]
+
+        try:
+            updated = json.loads(json.dumps(orig_cfg))
+            updated["mapType"] = "neshan"
+            updated["webMapKey"] = "web.daitech-test-key-0001"
+            updated["serviceApiKey"] = "service.daitech-secret-key-9999"
+            updated["storeLabel"] = "دفتر مرکزی دای‌تک (تست نشان)"
+
+            s_put, d_put, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/neshan-config",
+                "PUT",
+                updated,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_put, 200, f"Neshan PUT failed: {d_put}")
+            self.assertEqual(d_put["neshan"]["mapType"], "neshan")
+
+            # Verify public config updates cleanly & STILL hides serviceApiKey!
+            s_pub2, d_pub2, _ = api_request(FRONTEND_PROXY, "/api/maps/neshan/config")
+            self.assertEqual(s_pub2, 200)
+            self.assertTrue(d_pub2["hasWebKey"])
+            self.assertTrue(d_pub2["hasServiceKey"])
+            self.assertEqual(d_pub2["webKey"], "web.daitech-test-key-0001")
+            self.assertEqual(d_pub2["mapType"], "neshan")
+            self.assertEqual(d_pub2["storeLocation"]["label"], "دفتر مرکزی دای‌تک (تست نشان)")
+            self.assertNotIn("service.daitech-secret-key-9999", json.dumps(d_pub2))
+            self.assertNotIn("serviceApiKey", d_pub2)
+        finally:
+            s_rest, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/neshan-config",
+                "PUT",
+                orig_cfg,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_rest, 200)
+
+        # 5. Address Latitude / Longitude Persistence & Update via GenericAttribute
+        g_hdrs = {"X-Guest-Id": new_guest_id()}
+        s_cr, d_cr, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "آرش",
+                "lastName": "نشان‌تست",
+                "phoneNumber": "09120001122",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "بلوار کشاورز، نبش کبکانیان",
+                "zipPostalCode": "1415511223",
+                "latitude": 35.710123,
+                "longitude": 51.404987,
+            },
+            headers=g_hdrs,
+        )
+        self.assertEqual(s_cr, 200, f"Create geo address failed: {d_cr}")
+        addr_id = d_cr["address"]["id"]
+        self.assertAlmostEqual(float(d_cr["address"]["latitude"]), 35.710123, places=5)
+        self.assertAlmostEqual(float(d_cr["address"]["longitude"]), 51.404987, places=5)
+
+        s_ls, d_ls, _ = api_request(FRONTEND_PROXY, "/api/addresses", headers=g_hdrs)
+        self.assertEqual(s_ls, 200)
+        found = next((a for a in d_ls["addresses"] if a["id"] == addr_id), None)
+        self.assertIsNotNone(found)
+        self.assertAlmostEqual(float(found["latitude"]), 35.710123, places=5)
+        self.assertAlmostEqual(float(found["longitude"]), 51.404987, places=5)
+
+        # Update coordinates cleanly
+        s_up, d_up, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/addresses/{addr_id}",
+            "PUT",
+            {
+                "firstName": "آرش",
+                "lastName": "نشان‌تست",
+                "phoneNumber": "09120001122",
+                "province": "اصفهان",
+                "city": "اصفهان",
+                "address1": "میدان نقش جهان",
+                "zipPostalCode": "8146511223",
+                "latitude": 32.657200,
+                "longitude": 51.677600,
+            },
+            headers=g_hdrs,
+        )
+        self.assertEqual(s_up, 200)
+        self.assertAlmostEqual(float(d_up["address"]["latitude"]), 32.6572, places=4)
+        self.assertAlmostEqual(float(d_up["address"]["longitude"]), 51.6776, places=4)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
