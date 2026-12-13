@@ -136,8 +136,9 @@ namespace Presentation.Areas.Admin.Factories
             if (guaranty != null)
             {
                 model ??= guaranty.ToModel<GuarantyModel>();
-                if (model.LogoId != null)
-                    model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId.Value);
+                model.LogoId = guaranty.LogoId ?? 0;
+                if (model.LogoId > 0)
+                    model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId);
             }
             //set default values for the new model
             //if (guaranty == null)
@@ -149,8 +150,9 @@ namespace Presentation.Areas.Admin.Factories
         public virtual async Task<GuarantyModel> PrepareGuarantyModelAsync(Guaranty guaranty)
         {
             var model = guaranty.ToModel<GuarantyModel>();
-            if (model.LogoId != null)
-                model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId.Value);
+            model.LogoId = guaranty.LogoId ?? 0;
+            if (model.LogoId > 0)
+                model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId);
             return model;
         }
 

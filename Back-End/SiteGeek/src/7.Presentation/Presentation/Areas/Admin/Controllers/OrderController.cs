@@ -1283,15 +1283,23 @@ namespace Presentation.Areas.Admin.Controllers
 
             if (guarantyRepo != null)
             {
-                var gIds = products.Values
-                    .Where(p => p.GuarantyId.HasValue && p.GuarantyId.Value > 0)
-                    .Select(p => p.GuarantyId!.Value)
-                    .Distinct()
-                    .ToList();
-                if (gIds.Count > 0)
+                var allG = (await guarantyRepo.GetAllAsync(q => q.Where(g => !g.IsDeleted))).ToList();
+                var gById = allG.ToDictionary(g => g.Id);
+                foreach (var g in allG)
                 {
-                    guarantiesById = (await guarantyRepo.GetAllAsync(q => q.Where(g => gIds.Contains(g.Id))))
-                        .ToDictionary(g => g.Id, g => g.Name);
+                    if (string.IsNullOrWhiteSpace(g.Name)) continue;
+                    var nm = g.Name.Trim();
+                    if (g.ParentId.HasValue && gById.TryGetValue(g.ParentId.Value, out var par) && !string.IsNullOrWhiteSpace(par.Name))
+                    {
+                        var pnm = par.Name.Trim();
+                        guarantiesById[g.Id] = nm.Contains(pnm, StringComparison.OrdinalIgnoreCase)
+                            ? nm
+                            : $"{nm} ({pnm})";
+                    }
+                    else
+                    {
+                        guarantiesById[g.Id] = nm;
+                    }
                 }
             }
 

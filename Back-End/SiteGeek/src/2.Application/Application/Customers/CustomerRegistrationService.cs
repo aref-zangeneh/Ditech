@@ -143,9 +143,9 @@ public partial class CustomerRegistrationService : ICustomerRegistrationService
     /// </returns>
     public virtual async Task<CustomerLoginResults> ValidateCustomerAsync(string usernameOrEmail, string password)
     {
-        var customer = _customerSettings.UsernamesEnabled ?
-            await _customerService.GetCustomerByUsernameAsync(usernameOrEmail) :
-            await _customerService.GetCustomerByEmailAsync(usernameOrEmail);
+        var customer = _customerSettings.UsernamesEnabled
+            ? (await _customerService.GetCustomerByUsernameAsync(usernameOrEmail) ?? await _customerService.GetCustomerByEmailAsync(usernameOrEmail))
+            : (await _customerService.GetCustomerByEmailAsync(usernameOrEmail) ?? await _customerService.GetCustomerByUsernameAsync(usernameOrEmail));
 
         if (customer == null)
             return CustomerLoginResults.CustomerNotExist;
@@ -350,7 +350,9 @@ public partial class CustomerRegistrationService : ICustomerRegistrationService
             return result;
         }
 
-        var customer = await _customerService.GetCustomerByUsernameAsync(request.Email);
+        var customer = _customerSettings.UsernamesEnabled
+            ? (await _customerService.GetCustomerByUsernameAsync(request.Email) ?? await _customerService.GetCustomerByEmailAsync(request.Email))
+            : (await _customerService.GetCustomerByEmailAsync(request.Email) ?? await _customerService.GetCustomerByUsernameAsync(request.Email));
         if (customer == null)
         {
             result.AddError(await _localizationService.GetResourceAsync("Account.ChangePassword.Errors.EmailNotFound"));

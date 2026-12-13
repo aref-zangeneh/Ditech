@@ -2,6 +2,8 @@ using Domain.Entities.Catalog;
 using Domain.Entities.Catalog.Enums;
 using Domain.Entities.Common;
 using Domain.Entities.Configuration;
+using Domain.Entities.Discounts;
+using Domain.Entities.Discounts.Enums;
 using Domain.Entities.Festival;
 using Domain.Entities.Guaranties;
 using Domain.Interfaces.Persistence;
@@ -41,6 +43,8 @@ public class ProductsController : ControllerBase
     private readonly IRepository<GenericAttribute> _genericAttributeRepository;
     private readonly IRepository<ProductReview> _reviewRepository;
     private readonly IRepository<Setting> _settingRepository;
+    private readonly IRepository<Discount> _discountRepository;
+    private readonly IRepository<DiscountProductMapping> _discountProductMappingRepository;
 
     public ProductsController(
         IRepository<Product> productRepository,
@@ -65,7 +69,9 @@ public class ProductsController : ControllerBase
         IRepository<CrossSellProduct> crossSellRepository,
         IRepository<GenericAttribute> genericAttributeRepository,
         IRepository<ProductReview> reviewRepository,
-        IRepository<Setting> settingRepository)
+        IRepository<Setting> settingRepository,
+        IRepository<Discount> discountRepository,
+        IRepository<DiscountProductMapping> discountProductMappingRepository)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -90,6 +96,77 @@ public class ProductsController : ControllerBase
         _genericAttributeRepository = genericAttributeRepository;
         _reviewRepository = reviewRepository;
         _settingRepository = settingRepository;
+        _discountRepository = discountRepository;
+        _discountProductMappingRepository = discountProductMappingRepository;
+    }
+
+    private async Task<Dictionary<int, string>> LoadGuarantyLabelMapAsync()
+    {
+        var all = (await _guarantyRepository.GetAllAsync(q => q.Where(g => !g.IsDeleted))).ToList();
+        var byId = all.ToDictionary(g => g.Id);
+        var map = new Dictionary<int, string>();
+        foreach (var g in all)
+        {
+            if (string.IsNullOrWhiteSpace(g.Name)) continue;
+            var name = g.Name.Trim();
+            if (g.ParentId.HasValue && byId.TryGetValue(g.ParentId.Value, out var parent) && !string.IsNullOrWhiteSpace(parent.Name))
+            {
+                var pName = parent.Name.Trim();
+                map[g.Id] = name.Contains(pName, StringComparison.OrdinalIgnoreCase)
+                    ? (name.Contains("گارانتی") ? name : $"گارانتی {name}")
+                    : (name.Contains("گارانتی") ? $"{name} ({pName})" : $"گارانتی {name} ({pName})");
+            }
+            else
+            {
+                map[g.Id] = name.Contains("گارانتی") ? name : $"گارانتی {name}";
+            }
+        }
+        return map;
+    }
+
+    private async Task<Dictionary<int, decimal>> LoadActiveProductDiscountMapAsync(IEnumerable<Product> products)
+    {
+        var prodList = products.ToList();
+        var result = new Dictionary<int, decimal>();
+        if (prodList.Count == 0) return result;
+
+        var now = DateTime.UtcNow;
+        var activeDiscounts = (await _discountRepository.GetAllAsync(
+            q => q.Where(d => d.IsActive && !d.RequiresCouponCode && d.DiscountTypeId == (int)DiscountType.AssignedToSkus)))
+            .Where(d => (!d.StartDateUtc.HasValue || d.StartDateUtc.Value <= now)
+                     && (!d.EndDateUtc.HasValue || d.EndDateUtc.Value >= now))
+            .ToDictionary(d => d.Id);
+
+        if (activeDiscounts.Count == 0) return result;
+
+        var prodIds = prodList.Select(p => p.Id).ToHashSet();
+        var mappings = (await _discountProductMappingRepository.GetAllAsync(
+            q => q.Where(m => prodIds.Contains(m.EntityId))))
+            .Where(m => activeDiscounts.ContainsKey(m.DiscountId))
+            .GroupBy(m => m.EntityId)
+            .ToDictionary(g => g.Key, g => g.Select(x => activeDiscounts[x.DiscountId]).ToList());
+
+        foreach (var p in prodList)
+        {
+            if (p.Price <= 0 || !mappings.TryGetValue(p.Id, out var dList) || dList.Count == 0)
+                continue;
+
+            decimal best = 0m;
+            foreach (var d in dList)
+            {
+                decimal amt = d.UsePercentage
+                    ? Math.Round(p.Price * d.DiscountPercentage / 100m, 0, MidpointRounding.AwayFromZero)
+                    : d.DiscountAmount;
+                if (d.UsePercentage && d.MaximumDiscountAmount.HasValue && d.MaximumDiscountAmount.Value > 0 && amt > d.MaximumDiscountAmount.Value)
+                    amt = d.MaximumDiscountAmount.Value;
+                if (amt > best) best = amt;
+            }
+
+            if (best > 0m)
+                result[p.Id] = Math.Min(p.Price, best);
+        }
+
+        return result;
     }
 
     private async Task<SearchAndOffersConfig> LoadSearchAndOffersConfigAsync()
@@ -191,8 +268,12 @@ public class ProductsController : ControllerBase
             }
         }
 
+        var guarantyLabels = await LoadGuarantyLabelMapAsync();
+        var productDiscounts = await LoadActiveProductDiscountMapAsync(workingProducts);
         var productById = workingProducts.ToDictionary(p => p.Id);
-        var allDtos = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages)).ToList();
+        var allDtos = workingProducts
+            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, guarantyLabels, productDiscounts))
+            .ToList();
         IEnumerable<ProductDto> filtered = allDtos;
 
         Dictionary<int, int> searchScores = null;
@@ -513,15 +594,9 @@ public class ProductsController : ControllerBase
                 g => g.Key,
                 g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
 
-        var dto = MapToDto(product, prodCats, prodBrands, prodPictures, prodBrandImages);
-
-        // Load Guaranty title if assigned in Admin
-        if (product.GuarantyId.HasValue && product.GuarantyId.Value > 0)
-        {
-            var guaranty = await _guarantyRepository.GetByIdAsync(product.GuarantyId.Value);
-            if (guaranty != null && !guaranty.IsDeleted && !string.IsNullOrWhiteSpace(guaranty.Name))
-                dto.WarrantyTitle = guaranty.Name;
-        }
+        var guarantyLabels = await LoadGuarantyLabelMapAsync();
+        var productDiscounts = await LoadActiveProductDiscountMapAsync(new[] { product });
+        var dto = MapToDto(product, prodCats, prodBrands, prodPictures, prodBrandImages, guarantyLabels, productDiscounts);
 
         // Load Specification Attributes configured in Admin
         var productSpecs = (await _productSpecRepository.GetAllAsync(
@@ -1358,9 +1433,11 @@ public class ProductsController : ControllerBase
         var orderedSpecNames = new List<string>();
         var seenSpecNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        var compareGuaranties = await LoadGuarantyLabelMapAsync();
+        var compareDiscounts = await LoadActiveProductDiscountMapAsync(allPublished);
         foreach (var p in selectedEntities)
         {
-            var dto = MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages);
+            var dto = MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, compareGuaranties, compareDiscounts);
             var prodSpecMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             if (specsByProd.TryGetValue(p.Id, out var pSpecs))
@@ -1459,7 +1536,7 @@ public class ProductsController : ControllerBase
             .ThenByDescending(p => p.StockQuantity > 0 ? 1 : 0)
             .ThenByDescending(p => p.Id)
             .Take(8)
-            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages))
+            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, compareGuaranties, compareDiscounts))
             .ToList();
 
         return Ok(new
@@ -1601,9 +1678,11 @@ public class ProductsController : ControllerBase
             matchedCategories.AddRange(derivedCats);
         }
 
+        var searchGuaranties = await LoadGuarantyLabelMapAsync();
+        var searchDiscounts = await LoadActiveProductDiscountMapAsync(matchedProductsAll.Take(limit));
         var topProducts = matchedProductsAll
             .Take(limit)
-            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages))
+            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, searchGuaranties, searchDiscounts))
             .ToList();
 
         return Ok(new
@@ -1666,11 +1745,32 @@ public class ProductsController : ControllerBase
         Dictionary<int, List<string>> prodCats,
         Dictionary<int, List<string>> prodBrands,
         Dictionary<int, List<string>> prodPictures,
-        Dictionary<int, string>? prodBrandImages = null)
+        Dictionary<int, string>? prodBrandImages = null,
+        Dictionary<int, string>? guarantyLabels = null,
+        Dictionary<int, decimal>? activeProductDiscounts = null)
     {
-        var hasDiscount = p.OldPrice > p.Price && p.Price > 0;
+        var mappedDisc = activeProductDiscounts != null && activeProductDiscounts.TryGetValue(p.Id, out var md) ? md : 0m;
+        decimal effectivePrice;
+        decimal originalPrice;
+        if (mappedDisc > 0m && p.Price > 0m)
+        {
+            effectivePrice = Math.Max(0m, p.Price - mappedDisc);
+            originalPrice = p.OldPrice > p.Price ? p.OldPrice : p.Price;
+        }
+        else if (p.OldPrice > p.Price && p.Price > 0m)
+        {
+            effectivePrice = p.Price;
+            originalPrice = p.OldPrice;
+        }
+        else
+        {
+            effectivePrice = p.Price;
+            originalPrice = p.Price;
+        }
+
+        var hasDiscount = originalPrice > effectivePrice && effectivePrice > 0m;
         var offPercent = hasDiscount
-            ? (int?)Math.Round((double)((p.OldPrice - p.Price) / p.OldPrice * 100m))
+            ? (int?)Math.Round((double)((originalPrice - effectivePrice) / originalPrice * 100m))
             : null;
 
         var rating = p.ApprovedTotalReviews > 0
@@ -1687,9 +1787,14 @@ public class ProductsController : ControllerBase
 
         var computedClubPoints = p.CustomerClubPoint > 0
             ? p.CustomerClubPoint
-            : (p.Price > 0 ? Math.Max(5, (int)(p.Price / 1_000_000m)) : 0);
+            : (effectivePrice > 0 ? Math.Max(5, (int)(effectivePrice / 1_000_000m)) : 0);
 
         var (availabilityStatus, availabilityLabel) = ResolveAvailability(p);
+        var resolvedWarranty = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
+            ? (guarantyLabels != null && guarantyLabels.TryGetValue(p.GuarantyId.Value, out var gLabel) && !string.IsNullOrWhiteSpace(gLabel)
+                ? gLabel
+                : "گارانتی خدمات ۲۴ ماهه دای‌تک")
+            : "تضمین سلامت فیزیکی کالا";
 
         return new ProductDto
         {
@@ -1700,10 +1805,10 @@ public class ProductsController : ControllerBase
             Description = p.FullDescription ?? string.Empty,
             Image = images[0],
             Images = images,
-            Price = hasDiscount ? p.OldPrice : p.Price,
-            Off = hasDiscount ? p.Price : null,
+            Price = originalPrice,
+            Off = hasDiscount ? effectivePrice : null,
             OffPercent = offPercent,
-            EffectivePrice = p.Price,
+            EffectivePrice = effectivePrice,
             Badge = p.ShortDescription ?? string.Empty,
             IsOutOfStock = p.StockQuantity <= 0,
             AvailabilityStatus = availabilityStatus,
@@ -1711,9 +1816,7 @@ public class ProductsController : ControllerBase
             StockQuantity = p.StockQuantity,
             ManageInventoryMethodId = p.ManageInventoryMethodId,
             HasWarranty = p.GuarantyId.HasValue && p.GuarantyId.Value > 0,
-            WarrantyTitle = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
-                ? "گارانتی خدمات ۲۴ ماهه دای‌تک"
-                : "تضمین سلامت فیزیکی کالا",
+            WarrantyTitle = resolvedWarranty,
             DisableBuyButton = p.DisableBuyButton,
             DisableWishlistButton = p.DisableWishlistButton,
             CallForPrice = p.CallForPrice,

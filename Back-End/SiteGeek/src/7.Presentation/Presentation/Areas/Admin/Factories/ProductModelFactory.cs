@@ -1166,9 +1166,9 @@ namespace Presentation.Areas.Admin.Factories
                 if (!excludeProperties)
                 {
                     model.SelectedCategoryIds = (await _categoryService.GetProductCategoriesByProductIdAsync(product.Id, true))
-                        .Select(productCategory => productCategory.CategoryId).ToList();
+                        .Select(productCategory => productCategory.CategoryId).Distinct().ToList();
                     model.SelectedManufacturerIds = (await _manufacturerService.GetProductManufacturersByProductIdAsync(product.Id, true))
-                        .Select(productManufacturer => productManufacturer.ManufacturerId).ToList();
+                        .Select(productManufacturer => productManufacturer.ManufacturerId).Distinct().ToList();
                 }
 
                 //prepare copy product model
@@ -2086,7 +2086,8 @@ namespace Presentation.Areas.Admin.Factories
                     productSpecificationAttributeModel.AttributeTypeName = await _localizationService.GetLocalizedEnumAsync(attribute.AttributeType);
                     productSpecificationAttributeModel.AttributeId = specAttribute.Id;
                     productSpecificationAttributeModel.AttributeName = await GetSpecificationAttributeNameAsync(specAttribute);
-                    productSpecificationAttributeModel.DisplayOrder = specAttribute.DisplayOrder;
+                    productSpecificationAttributeModel.DisplayOrder = attribute.DisplayOrder;
+                    productSpecificationAttributeModel.Highlight = attribute.Highlight;
                     switch (attribute.AttributeType)
                     {
                         case SpecificationAttributeType.Option:

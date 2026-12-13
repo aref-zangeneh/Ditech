@@ -4,6 +4,8 @@ using Domain.Entities.Common;
 using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
 using Domain.Entities.Discounts;
+using Domain.Entities.Discounts.Enums;
+using Domain.Entities.Guaranties;
 using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
 using Domain.Entities.Wallet;
@@ -28,12 +30,14 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<CustomerAddressMapping> _customerAddressRepository;
     private readonly IRepository<ShoppingCartItem> _cartRepository;
     private readonly IRepository<Product> _productRepository;
+    private readonly IRepository<Guaranty> _guarantyRepository;
     private readonly IRepository<ProductPicture> _productPictureRepository;
     private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
     private readonly IRepository<Order> _orderRepository;
     private readonly IRepository<OrderItem> _orderItemRepository;
     private readonly IRepository<Discount> _discountRepository;
+    private readonly IRepository<DiscountProductMapping> _discountProductMappingRepository;
     private readonly IRepository<GiftCard> _giftCardRepository;
     private readonly IRepository<GiftCardUsageHistory> _giftCardUsageRepository;
     private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
@@ -45,11 +49,23 @@ public class CheckoutController : ControllerBase
 
     private static readonly List<ShippingMethodOption> ShippingMethods = new()
     {
-        new ShippingMethodOption("post", "ارسال با پست پیشتاز", "تحویل ۲ تا ۴ روز کاری در سراسر کشور", 100000m),
-        new ShippingMethodOption("tipax", "ارسال با تیپاکس", "پرداخت هزینه ارسال هنگام تحویل (پس‌کرایه)", 0m),
-        new ShippingMethodOption("express", "اکسپرس ویژه تهران", "تحویل فوری همان‌روز با پیک اختصاصی دای‌تک", 200000m),
-        new ShippingMethodOption("pickup", "تحویل حضوری از فروشگاه دای‌تک", "رایگان — مراجعه حضوری با کد سفارش", 0m),
+        new ShippingMethodOption("post", "ارسال با پست پیشتاز", "تحویل ۲ تا ۴ روز کاری در سراسر کشور", 100000m, false),
+        new ShippingMethodOption("tipax", "ارسال با تیپاکس", "پرداخت هزینه ارسال هنگام تحویل (پس‌کرایه)", 0m, false),
+        new ShippingMethodOption("express", "اکسپرس ویژه تهران", "تحویل فوری همان‌روز با پیک اختصاصی دای‌تک", 200000m, true),
+        new ShippingMethodOption("pickup", "تحویل حضوری از فروشگاه دای‌تک", "رایگان — مراجعه حضوری با کد سفارش", 0m, false),
     };
+
+    private static bool IsTehranDestination(string? province, string? city)
+    {
+        var p = (province ?? string.Empty).Trim();
+        var c = (city ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(p) && string.IsNullOrWhiteSpace(c))
+            return true;
+        return p.Contains("تهران", StringComparison.OrdinalIgnoreCase)
+            || c.Contains("تهران", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("tehran", StringComparison.OrdinalIgnoreCase)
+            || c.Contains("tehran", StringComparison.OrdinalIgnoreCase);
+    }
 
     public CheckoutController(
         IRepository<Customer> customerRepository,
@@ -57,12 +73,14 @@ public class CheckoutController : ControllerBase
         IRepository<CustomerAddressMapping> customerAddressRepository,
         IRepository<ShoppingCartItem> cartRepository,
         IRepository<Product> productRepository,
+        IRepository<Guaranty> guarantyRepository,
         IRepository<ProductPicture> productPictureRepository,
         IRepository<ProductAttributeValue> productAttributeValueRepository,
         IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
         IRepository<Order> orderRepository,
         IRepository<OrderItem> orderItemRepository,
         IRepository<Discount> discountRepository,
+        IRepository<DiscountProductMapping> discountProductMappingRepository,
         IRepository<GiftCard> giftCardRepository,
         IRepository<GiftCardUsageHistory> giftCardUsageRepository,
         IRepository<RewardPointsHistory> rewardPointsRepository,
@@ -77,12 +95,14 @@ public class CheckoutController : ControllerBase
         _customerAddressRepository = customerAddressRepository;
         _cartRepository = cartRepository;
         _productRepository = productRepository;
+        _guarantyRepository = guarantyRepository;
         _productPictureRepository = productPictureRepository;
         _productAttributeValueRepository = productAttributeValueRepository;
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
         _orderRepository = orderRepository;
         _orderItemRepository = orderItemRepository;
         _discountRepository = discountRepository;
+        _discountProductMappingRepository = discountProductMappingRepository;
         _giftCardRepository = giftCardRepository;
         _giftCardUsageRepository = giftCardUsageRepository;
         _rewardPointsRepository = rewardPointsRepository;
@@ -447,9 +467,13 @@ public class CheckoutController : ControllerBase
     #region Shipping & Coupon
 
     [HttpGet("/api/checkout/shipping-methods")]
-    public IActionResult GetShippingMethods()
+    public IActionResult GetShippingMethods([FromQuery] string? province = null, [FromQuery] string? city = null)
     {
-        return Ok(new { methods = ShippingMethods });
+        var allowTehran = IsTehranDestination(province, city);
+        var filtered = ShippingMethods
+            .Where(m => !m.TehranOnly || allowTehran)
+            .ToList();
+        return Ok(new { methods = filtered });
     }
 
     [HttpPost("/api/checkout/validate-coupon")]
@@ -966,6 +990,20 @@ public class CheckoutController : ControllerBase
                 q => q.Where(v => allAttrValueIds.Contains(v.Id)))).ToDictionary(v => v.Id)
             : new Dictionary<int, ProductAttributeValue>();
 
+        var nowDiscUtc = DateTime.UtcNow;
+        var activeSkuDiscounts = (await _discountRepository.GetAllAsync(
+            q => q.Where(d => d.IsActive && !d.RequiresCouponCode && d.DiscountTypeId == (int)DiscountType.AssignedToSkus)))
+            .Where(d => (!d.StartDateUtc.HasValue || d.StartDateUtc.Value <= nowDiscUtc)
+                     && (!d.EndDateUtc.HasValue || d.EndDateUtc.Value >= nowDiscUtc))
+            .ToDictionary(d => d.Id);
+        var skuDiscountMappings = activeSkuDiscounts.Count > 0 && productIds.Count > 0
+            ? (await _discountProductMappingRepository.GetAllAsync(
+                q => q.Where(m => productIds.Contains(m.EntityId))))
+                .Where(m => activeSkuDiscounts.ContainsKey(m.DiscountId))
+                .GroupBy(m => m.EntityId)
+                .ToDictionary(g => g.Key, g => g.Select(x => activeSkuDiscounts[x.DiscountId]).ToList())
+            : new Dictionary<int, List<Discount>>();
+
         decimal subtotal = 0m;
         decimal productDiscountTotal = 0m;
         var preparedItems = new List<(ShoppingCartItem Cart, Product Product, ProductAttributeCombination? Combo, decimal UnitPrice, decimal OldPrice, string AttrDesc)>();
@@ -992,15 +1030,31 @@ public class CheckoutController : ControllerBase
                     return BadRequest(new { message = $"موجودی «{p.Name}» برای تعداد انتخابی کافی نیست." });
             }
 
+            decimal mappedDisc = 0m;
+            if (p.Price > 0m && skuDiscountMappings.TryGetValue(p.Id, out var dList))
+            {
+                foreach (var d in dList)
+                {
+                    var amt = d.UsePercentage
+                        ? Math.Round(p.Price * d.DiscountPercentage / 100m, 0, MidpointRounding.AwayFromZero)
+                        : d.DiscountAmount;
+                    if (d.UsePercentage && d.MaximumDiscountAmount.HasValue && d.MaximumDiscountAmount.Value > 0 && amt > d.MaximumDiscountAmount.Value)
+                        amt = d.MaximumDiscountAmount.Value;
+                    if (amt > mappedDisc) mappedDisc = amt;
+                }
+                mappedDisc = Math.Min(p.Price, mappedDisc);
+            }
+
+            var discountedBasePrice = mappedDisc > 0m ? Math.Max(0m, p.Price - mappedDisc) : p.Price;
             var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
                 ? item.CurrentPrice.Value
                 : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
                     ? matchedCombo.OverriddenPrice.Value
-                    : p.Price);
+                    : discountedBasePrice);
 
             var baseOldPrice = matchedCombo?.OldPrice.HasValue == true && matchedCombo.OldPrice.Value > 0
                 ? matchedCombo.OldPrice.Value
-                : p.OldPrice;
+                : (mappedDisc > 0m ? Math.Max(p.OldPrice, p.Price) : p.OldPrice);
             var oldPrice = baseOldPrice > unitPrice ? baseOldPrice : unitPrice;
 
             var attrDesc = string.Join(" / ", valueIds
@@ -1013,9 +1067,11 @@ public class CheckoutController : ControllerBase
             preparedItems.Add((item, p, matchedCombo, unitPrice, oldPrice, attrDesc));
         }
 
-        // Shipping fee
+        // Shipping fee (enforce Tehran-only restriction on Express courier)
         var shipOption = ShippingMethods.FirstOrDefault(s =>
             string.Equals(s.Id, request.ShippingMethodId, StringComparison.OrdinalIgnoreCase)) ?? ShippingMethods[0];
+        if (shipOption.TehranOnly && !IsTehranDestination(shippingAddress.County, shippingAddress.City))
+            return BadRequest(new { message = "روش «اکسپرس ویژه تهران» فقط برای آدرس‌های استان تهران قابل انتخاب است." });
         var shippingCost = shipOption.Cost;
         var pickupInStore = shipOption.Id == "pickup";
 
@@ -1682,6 +1738,25 @@ public class CheckoutController : ControllerBase
 
         var configuredPayMethods = await LoadConfiguredPaymentMethodsAsync();
 
+        var allGuaranties = (await _guarantyRepository.GetAllAsync(q => q.Where(g => !g.IsDeleted))).ToList();
+        var guarantyById = allGuaranties.ToDictionary(g => g.Id);
+        var warrantyLabels = new Dictionary<int, string>();
+        foreach (var g in allGuaranties)
+        {
+            if (string.IsNullOrWhiteSpace(g.Name)) continue;
+            var gName = g.Name.Trim();
+            if (g.ParentId.HasValue && guarantyById.TryGetValue(g.ParentId.Value, out var par) && !string.IsNullOrWhiteSpace(par.Name))
+            {
+                var pName = par.Name.Trim();
+                var full = gName.Contains(pName, StringComparison.OrdinalIgnoreCase) ? gName : $"{gName} ({pName})";
+                warrantyLabels[g.Id] = full.StartsWith("گارانتی") ? full : $"گارانتی {full}";
+            }
+            else
+            {
+                warrantyLabels[g.Id] = gName.StartsWith("گارانتی") ? gName : $"گارانتی {gName}";
+            }
+        }
+
         var result = new List<object>();
         foreach (var o in orders)
         {
@@ -1692,14 +1767,19 @@ public class CheckoutController : ControllerBase
                 foreach (var oi in oItems)
                 {
                     products.TryGetValue(oi.ProductId, out var p);
+                    var itemWarranty = p?.GuarantyId.HasValue == true && warrantyLabels.TryGetValue(p.GuarantyId.Value, out var wLabel)
+                        ? wLabel
+                        : "گارانتی خدمات ۲۴ ماهه دای‌تک";
                     mappedItems.Add(new
                     {
                         id = oi.Id,
                         productId = oi.ProductId,
                         title = p?.Name ?? $"محصول #{oi.ProductId}",
+                        warranty = itemWarranty,
                         variantLabel = oi.AttributeDescription ?? string.Empty,
                         quantity = oi.Quantity,
                         unitPrice = oi.UnitPriceInclTax,
+                        discountAmount = oi.DiscountAmountInclTax,
                         lineTotal = oi.PriceInclTax,
                         image = p != null ? await ResolveProductImageAsync(p) : "/images/blog1.png"
                     });
@@ -1755,6 +1835,7 @@ public class CheckoutController : ControllerBase
                 id = o.Id,
                 orderNumber = o.CustomOrderNumber,
                 createdOnUtc = o.CreatedOnUtc,
+                paidDateUtc = o.PaidDateUtc,
                 orderStatusId = o.OrderStatusId,
                 orderStatus = TranslateOrderStatus(o.OrderStatusId),
                 paymentStatusId = o.PaymentStatusId,
@@ -1775,8 +1856,10 @@ public class CheckoutController : ControllerBase
                 transactionCode = o.AuthorizationTransactionCode ?? string.Empty,
                 subtotal = o.OrderSubtotalInclTax,
                 shippingCost = o.OrderShippingInclTax,
+                productDiscount = o.OrderSubTotalDiscountInclTax,
                 couponDiscount = o.OrderDiscount,
                 clubDiscount = o.CustomerClubDiscount,
+                discount = o.OrderSubTotalDiscountInclTax + o.OrderDiscount + o.CustomerClubDiscount,
                 total = o.OrderTotal,
                 legalInvoice = orderIsLegal,
                 buyerType = effectiveSnap?.BuyerType ?? (orderIsLegal ? "legal" : "individual"),
@@ -2155,7 +2238,8 @@ public class CheckoutController : ControllerBase
         [property: JsonProperty("id")] string Id,
         [property: JsonProperty("title")] string Title,
         [property: JsonProperty("description")] string Description,
-        [property: JsonProperty("cost")] decimal Cost);
+        [property: JsonProperty("cost")] decimal Cost,
+        [property: JsonProperty("tehranOnly")] bool TehranOnly = false);
 
     public sealed class CreateAddressRequest
     {

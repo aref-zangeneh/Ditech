@@ -1,5 +1,16 @@
-﻿namespace Presentation.Areas.Admin.Controllers
+﻿using Microsoft.AspNetCore.Mvc;
+
+namespace Presentation.Areas.Admin.Controllers
 {
+    public partial class PluginController : BaseAdminController
+    {
+        [HttpGet]
+        public virtual IActionResult AdminNavigationPlugins()
+        {
+            return Json(Array.Empty<object>());
+        }
+    }
+
     //public partial class PluginController : BaseAdminController
     //{
     //    #region Fields

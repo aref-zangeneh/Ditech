@@ -3894,5 +3894,158 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
         self.assertAlmostEqual(float(d_up["address"]["longitude"]), 51.6776, places=4)
 
 
+class Test36PreLaunchE2ERegressions(unittest.TestCase):
+    """Regression suite covering real pre-launch E2E bugs discovered & fixed across Admin + Storefront."""
+
+    def test_01_tehran_only_express_shipping_filter_and_mianeh_neshan_search(self):
+        # Non-Tehran destination (East Azerbaijan / Mianeh) must NOT offer Tehran-only Express courier
+        mianeh_qs = urllib.parse.urlencode({"province": "آذربایجان شرقی", "city": "میانه"})
+        s_m, d_m, _ = api_request(FRONTEND_PROXY, f"/api/checkout/shipping-methods?{mianeh_qs}")
+        self.assertEqual(s_m, 200)
+        mianeh_ids = [m["id"] for m in d_m.get("methods", [])]
+        self.assertIn("post", mianeh_ids)
+        self.assertIn("tipax", mianeh_ids)
+        self.assertNotIn("express", mianeh_ids, "Tehran Express must not be returned for Mianeh")
+
+        # Tehran destination MUST still include Express courier
+        tehran_qs = urllib.parse.urlencode({"province": "تهران", "city": "تهران"})
+        s_t, d_t, _ = api_request(FRONTEND_PROXY, f"/api/checkout/shipping-methods?{tehran_qs}")
+        self.assertEqual(s_t, 200)
+        tehran_ids = [m["id"] for m in d_t.get("methods", [])]
+        self.assertIn("express", tehran_ids)
+
+        # Neshan search for میدان امام میانه must resolve Mianeh coordinates cleanly
+        neshan_qs = urllib.parse.urlencode({"term": "میدان امام میانه", "lat": 37.421, "lng": 47.715})
+        s_ns, d_ns, _ = api_request(FRONTEND_PROXY, f"/api/maps/neshan/search?{neshan_qs}")
+        self.assertEqual(s_ns, 200)
+        items = d_ns.get("items", [])
+        self.assertTrue(
+            any("میانه" in (it.get("title", "") + " " + it.get("address", "")) for it in items),
+            f"Expected Mianeh result in Neshan search, got: {items}",
+        )
+
+    def test_02_eshlagh_product_guaranty_order_and_invoice_integrity(self):
+        # Product 10 (created by E2E scenario): real Brand اشلق, Guaranty ۲۴ ماهه اشلقی (اشلق گروپ), 85M -> 80M
+        s_p, d_p, _ = api_request(FRONTEND_PROXY, "/api/products/10")
+        self.assertEqual(s_p, 200)
+        self.assertEqual(d_p.get("brand"), "اشلق")
+        self.assertIn("۲۴ ماهه اشلقی", d_p.get("warrantyTitle", ""))
+        self.assertIn("اشلق گروپ", d_p.get("warrantyTitle", ""))
+        self.assertEqual(float(d_p.get("price", 0)), 85000000.0)
+        self.assertEqual(float(d_p.get("off", 0)), 80000000.0)
+        self.assertGreaterEqual(len(d_p.get("images", [])), 2)
+
+        # Customer login for Qasem Soleimani & verify /api/orders returns real guaranty + productDiscount
+        s_log, d_log, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": "09128475621", "password": "Ghasem@2026!"},
+        )
+        self.assertEqual(s_log, 200, f"Customer login failed: {d_log}")
+        hdrs = {"Authorization": f"Bearer {d_log['token']}"}
+
+        s_ord, d_ord, _ = api_request(FRONTEND_PROXY, "/api/orders", headers=hdrs)
+        self.assertEqual(s_ord, 200)
+        order_111 = next((o for o in d_ord.get("orders", []) if o.get("id") == 111), None)
+        self.assertIsNotNone(order_111, "Expected E2E Order 111 to exist")
+        self.assertGreaterEqual(float(order_111.get("productDiscount", 0)), 5000000.0)
+        self.assertGreaterEqual(float(order_111.get("discount", 0)), 5000000.0)
+        self.assertTrue(order_111.get("items"))
+        self.assertIn("۲۴ ماهه اشلقی", order_111["items"][0].get("warranty", ""))
+
+        # Customer Official Invoice JSON & PDF check
+        s_inv, d_inv, _ = api_request(FRONTEND_PROXY, "/api/orders/111/invoice", headers=hdrs)
+        self.assertEqual(s_inv, 200)
+        inv_obj = d_inv.get("invoice", d_inv)
+        self.assertEqual(inv_obj["seller"]["sellerName"], "دای‌تک")
+        self.assertIn("ولیعصر", inv_obj["seller"]["address"])
+        self.assertEqual(inv_obj["seller"]["phone"], "696969696")
+        self.assertEqual(inv_obj["buyer"]["displayName"], "قاسم سلیمانی")
+
+        pdf_req = urllib.request.Request(
+            f"{FRONTEND_PROXY}/api/orders/111/invoice/pdf",
+            headers=hdrs,
+        )
+        with urllib.request.urlopen(pdf_req, timeout=20) as resp:
+            pdf_bytes = resp.read()
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-"), "Customer invoice must be a valid PDF")
+            self.assertGreater(len(pdf_bytes), 5000)
+
+    def test_03_admin_panel_discounts_logs_plugin_nav_staff_login_and_admin_pdf(self):
+        import http.cookiejar
+
+        def admin_session(email, password):
+            jar = http.cookiejar.CookieJar()
+            opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+            opener.addheaders = [
+                (
+                    "User-Agent",
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+                )
+            ]
+            with opener.open(f"{ADMIN_NIMA}/login?returnUrl=%2FAdmin", timeout=15) as r:
+                login_html = r.read().decode("utf-8", "ignore")
+            m = re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', login_html)
+            token = m.group(1) if m else ""
+            form = urllib.parse.urlencode(
+                {"Email": email, "Password": password, "__RequestVerificationToken": token}
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                f"{ADMIN_NIMA}/login?returnUrl=%2FAdmin",
+                data=form,
+                method="POST",
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            with opener.open(req, timeout=15) as _:
+                pass
+            with opener.open(f"{ADMIN_NIMA}/Admin", timeout=20) as dash:
+                return opener, dash.geturl(), dash.status
+
+        # 1. SuperAdmin session checks: Log, Discounts, Plugin nav, Order 111 Edit + Admin PDF Invoice
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        sa_opener, sa_url, sa_status = admin_session(admin_email, admin_password)
+        self.assertEqual(sa_status, 200)
+        self.assertIn("/Admin", sa_url)
+
+        for path in [
+            "/Admin/Log/List",
+            "/Admin/Discount/List",
+            "/Admin/Discount/Create",
+            "/Admin/Guaranty/List",
+            "/Admin/Order/Edit/111",
+        ]:
+            r = sa_opener.open(f"{ADMIN_NIMA}{path}", timeout=20)
+            self.assertEqual(r.status, 200, f"Admin route {path} failed with {r.status}")
+
+        # Plugin AdminNavigationPlugins must return 200 JSON [] (no 404 /page-not-found!)
+        nav_r = sa_opener.open(f"{ADMIN_NIMA}/Admin/Plugin/AdminNavigationPlugins", timeout=15)
+        self.assertEqual(nav_r.status, 200)
+        self.assertEqual(json.loads(nav_r.read().decode("utf-8")), [])
+
+        # Admin Printable Official Invoice HTML & Vector PDF Download for Order 111
+        import html as html_lib
+        adm_html_resp = sa_opener.open(f"{ADMIN_NIMA}/Admin/Order/CustomPdfInvoice?orderId=111", timeout=20)
+        adm_html = html_lib.unescape(adm_html_resp.read().decode("utf-8", "ignore"))
+        self.assertEqual(adm_html_resp.status, 200)
+        self.assertIn("دای‌تک", adm_html)
+        self.assertIn("قاسم سلیمانی", adm_html)
+
+        adm_pdf = sa_opener.open(f"{ADMIN_NIMA}/Admin/Order/PdfInvoice?orderId=111", timeout=20)
+        adm_pdf_bytes = adm_pdf.read()
+        self.assertEqual(adm_pdf.status, 200)
+        self.assertTrue(adm_pdf_bytes.startswith(b"%PDF-"), "Admin PdfInvoice must be valid PDF")
+        self.assertGreater(len(adm_pdf_bytes), 5000)
+
+        # 2. Staff user login verification (regression for Bug #7 email/username password login)
+        st_opener, st_url, st_status = admin_session("eshlagh.staff@daitech.ir", "Eshlagh@2026!")
+        self.assertEqual(st_status, 200)
+        self.assertIn("/Admin", st_url, f"Staff user failed to reach /Admin: {st_url}")
+        st_prod = st_opener.open(f"{ADMIN_NIMA}/Admin/Product/Edit/10", timeout=20)
+        self.assertEqual(st_prod.status, 200)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

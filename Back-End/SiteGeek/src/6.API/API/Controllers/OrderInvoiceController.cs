@@ -161,15 +161,25 @@ public class OrderInvoiceController : ControllerBase
                 includeDeleted: true)).ToDictionary(p => p.Id)
             : new Dictionary<int, Product>();
 
-        var guarantyIds = productsById.Values
-            .Where(p => p.GuarantyId.HasValue && p.GuarantyId.Value > 0)
-            .Select(p => p.GuarantyId!.Value)
-            .Distinct()
-            .ToList();
-        var guarantiesById = guarantyIds.Count > 0
-            ? (await _guarantyRepository.GetAllAsync(q => q.Where(g => guarantyIds.Contains(g.Id))))
-                .ToDictionary(g => g.Id, g => g.Name)
-            : new Dictionary<int, string>();
+        var allGuaranties = (await _guarantyRepository.GetAllAsync(q => q.Where(g => !g.IsDeleted))).ToList();
+        var gById = allGuaranties.ToDictionary(g => g.Id);
+        var guarantiesById = new Dictionary<int, string>();
+        foreach (var g in allGuaranties)
+        {
+            if (string.IsNullOrWhiteSpace(g.Name)) continue;
+            var nm = g.Name.Trim();
+            if (g.ParentId.HasValue && gById.TryGetValue(g.ParentId.Value, out var par) && !string.IsNullOrWhiteSpace(par.Name))
+            {
+                var pnm = par.Name.Trim();
+                guarantiesById[g.Id] = nm.Contains(pnm, StringComparison.OrdinalIgnoreCase)
+                    ? nm
+                    : $"{nm} ({pnm})";
+            }
+            else
+            {
+                guarantiesById[g.Id] = nm;
+            }
+        }
 
         var itemTuples = new List<(OrderItem Item, Product? Product, string WarrantyName)>();
         foreach (var oi in orderItems)

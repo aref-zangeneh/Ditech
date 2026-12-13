@@ -4,6 +4,8 @@ using Domain.Entities.Catalog.Enums;
 using Domain.Entities.Common;
 using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
+using Domain.Entities.Discounts;
+using Domain.Entities.Discounts.Enums;
 using Domain.Entities.Guaranties;
 using Domain.Entities.Media;
 using Domain.Entities.Orders;
@@ -32,6 +34,8 @@ public class StorefrontController : ControllerBase
     private readonly IRepository<Guaranty> _guarantyRepository;
     private readonly IRepository<CrossSellProduct> _crossSellRepository;
     private readonly IRepository<Setting> _settingRepository;
+    private readonly IRepository<Discount> _discountRepository;
+    private readonly IRepository<DiscountProductMapping> _discountProductMappingRepository;
     private readonly IConfiguration _configuration;
 
     public StorefrontController(
@@ -49,6 +53,8 @@ public class StorefrontController : ControllerBase
         IRepository<Guaranty> guarantyRepository,
         IRepository<CrossSellProduct> crossSellRepository,
         IRepository<Setting> settingRepository,
+        IRepository<Discount> discountRepository,
+        IRepository<DiscountProductMapping> discountProductMappingRepository,
         IConfiguration configuration)
     {
         _customerRepository = customerRepository;
@@ -65,7 +71,49 @@ public class StorefrontController : ControllerBase
         _guarantyRepository = guarantyRepository;
         _crossSellRepository = crossSellRepository;
         _settingRepository = settingRepository;
+        _discountRepository = discountRepository;
+        _discountProductMappingRepository = discountProductMappingRepository;
         _configuration = configuration;
+    }
+
+    private async Task<Dictionary<int, decimal>> LoadActiveProductDiscountMapAsync(IEnumerable<Product> products)
+    {
+        var prodList = products.ToList();
+        var result = new Dictionary<int, decimal>();
+        if (prodList.Count == 0) return result;
+
+        var now = DateTime.UtcNow;
+        var activeDiscounts = (await _discountRepository.GetAllAsync(
+            q => q.Where(d => d.IsActive && !d.RequiresCouponCode && d.DiscountTypeId == (int)DiscountType.AssignedToSkus)))
+            .Where(d => (!d.StartDateUtc.HasValue || d.StartDateUtc.Value <= now)
+                     && (!d.EndDateUtc.HasValue || d.EndDateUtc.Value >= now))
+            .ToDictionary(d => d.Id);
+
+        if (activeDiscounts.Count == 0) return result;
+
+        var prodIds = prodList.Select(p => p.Id).ToHashSet();
+        var mappings = (await _discountProductMappingRepository.GetAllAsync(
+            q => q.Where(m => prodIds.Contains(m.EntityId))))
+            .Where(m => activeDiscounts.ContainsKey(m.DiscountId))
+            .GroupBy(m => m.EntityId)
+            .ToDictionary(g => g.Key, g => g.Select(x => activeDiscounts[x.DiscountId]).ToList());
+
+        foreach (var p in prodList)
+        {
+            if (p.Price <= 0 || !mappings.TryGetValue(p.Id, out var dList) || dList.Count == 0) continue;
+            decimal best = 0m;
+            foreach (var d in dList)
+            {
+                decimal amt = d.UsePercentage
+                    ? Math.Round(p.Price * d.DiscountPercentage / 100m, 0, MidpointRounding.AwayFromZero)
+                    : d.DiscountAmount;
+                if (d.UsePercentage && d.MaximumDiscountAmount.HasValue && d.MaximumDiscountAmount.Value > 0 && amt > d.MaximumDiscountAmount.Value)
+                    amt = d.MaximumDiscountAmount.Value;
+                if (amt > best) best = amt;
+            }
+            if (best > 0m) result[p.Id] = Math.Min(p.Price, best);
+        }
+        return result;
     }
 
     private async Task<Customer> GetOrCreateGuestCustomerAsync()
@@ -286,16 +334,27 @@ public class StorefrontController : ControllerBase
                 q => q.Where(v => allAttrValueIds.Contains(v.Id)))).ToDictionary(v => v.Id)
             : new Dictionary<int, ProductAttributeValue>();
 
-        var guarantyIds = products.Values
-            .Where(p => p.GuarantyId.HasValue && p.GuarantyId.Value > 0)
-            .Select(p => p.GuarantyId!.Value)
-            .Distinct()
-            .ToList();
-        var guarantyMap = guarantyIds.Count > 0
-            ? (await _guarantyRepository.GetAllAsync(
-                q => q.Where(g => guarantyIds.Contains(g.Id) && !g.IsDeleted)))
-                .ToDictionary(g => g.Id, g => g.Name)
-            : new Dictionary<int, string>();
+        var allGuaranties = (await _guarantyRepository.GetAllAsync(
+            q => q.Where(g => !g.IsDeleted))).ToList();
+        var guarantyById = allGuaranties.ToDictionary(g => g.Id);
+        var guarantyMap = new Dictionary<int, string>();
+        foreach (var g in allGuaranties)
+        {
+            if (string.IsNullOrWhiteSpace(g.Name)) continue;
+            var nm = g.Name.Trim();
+            if (g.ParentId.HasValue && guarantyById.TryGetValue(g.ParentId.Value, out var par) && !string.IsNullOrWhiteSpace(par.Name))
+            {
+                var pnm = par.Name.Trim();
+                guarantyMap[g.Id] = nm.Contains(pnm, StringComparison.OrdinalIgnoreCase)
+                    ? (nm.Contains("گارانتی") ? nm : $"گارانتی {nm}")
+                    : (nm.Contains("گارانتی") ? $"{nm} ({pnm})" : $"گارانتی {nm} ({pnm})");
+            }
+            else
+            {
+                guarantyMap[g.Id] = nm.Contains("گارانتی") ? nm : $"گارانتی {nm}";
+            }
+        }
+        var activeProdDiscounts = await LoadActiveProductDiscountMapAsync(products.Values);
 
         var items = new List<object>();
         var lineTotalsByProduct = new List<(int ProductId, decimal LineTotal)>();
@@ -322,15 +381,17 @@ public class StorefrontController : ControllerBase
                 .ToList();
             var variantLabel = string.Join(" / ", variantNames);
 
+            var mappedDisc = activeProdDiscounts.TryGetValue(p.Id, out var md) ? md : 0m;
+            var baseProductUnitPrice = mappedDisc > 0m ? Math.Max(0m, p.Price - mappedDisc) : p.Price;
             var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
                 ? item.CurrentPrice.Value
                 : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
                     ? matchedCombo.OverriddenPrice.Value
-                    : p.Price);
+                    : baseProductUnitPrice);
 
             var baseOldPrice = matchedCombo?.OldPrice.HasValue == true && matchedCombo.OldPrice.Value > 0
                 ? matchedCombo.OldPrice.Value
-                : p.OldPrice;
+                : (mappedDisc > 0m ? Math.Max(p.OldPrice, p.Price) : p.OldPrice);
             var oldPrice = baseOldPrice > unitPrice ? baseOldPrice : unitPrice;
 
             var stockQty = matchedCombo != null ? matchedCombo.StockQuantity : p.StockQuantity;
@@ -448,7 +509,9 @@ public class StorefrontController : ControllerBase
     {
         var selectedIds = (selectedAttributeValueIds ?? new List<int>()).Distinct().OrderBy(x => x).ToList();
         var attributesXml = string.Empty;
-        decimal effectivePrice = product.Price;
+        var prodDiscMap = await LoadActiveProductDiscountMapAsync(new[] { product });
+        var mappedDisc = prodDiscMap.TryGetValue(product.Id, out var md) ? md : 0m;
+        decimal effectivePrice = mappedDisc > 0m ? Math.Max(0m, product.Price - mappedDisc) : product.Price;
         int availableStock = product.StockQuantity;
 
         if (selectedIds.Count > 0)

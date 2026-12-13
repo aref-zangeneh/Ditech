@@ -1,0 +1,44 @@
+@model Presentation.Areas.Admin.Models.Logging.LogModel
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "جزئیات گزارش سیستم";
+    SiteGeekHtml.SetActiveMenuItemSystemName("Log");
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        جزئیات گزارش سیستم
+        <small>
+            <i class="fas fa-arrow-circle-right"></i>
+            <a asp-action="List">بازگشت به لیست گزارش‌ها</a>
+        </small>
+    </h1>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <div class="card card-default">
+            <div class="card-body">
+                <dl class="row">
+                    <dt class="col-sm-3">سطح گزارش</dt>
+                    <dd class="col-sm-9">@Model.LogLevel</dd>
+
+                    <dt class="col-sm-3">خلاصه پیام</dt>
+                    <dd class="col-sm-9">@Model.ShortMessage</dd>
+
+                    <dt class="col-sm-3">جزئیات کامل</dt>
+                    <dd class="col-sm-9"><pre dir="ltr" style="white-space:pre-wrap;max-height:360px;overflow:auto;background:#f8f9fc;padding:12px;border-radius:8px;">@Model.FullMessage</pre></dd>
+
+                    <dt class="col-sm-3">آدرس صفحه</dt>
+                    <dd class="col-sm-9" dir="ltr">@Model.PageUrl</dd>
+
+                    <dt class="col-sm-3">آدرس IP</dt>
+                    <dd class="col-sm-9" dir="ltr">@Model.IpAddress</dd>
+
+                    <dt class="col-sm-3">تاریخ ثبت</dt>
+                    <dd class="col-sm-9" dir="ltr">@Model.CreatedOn</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</section>

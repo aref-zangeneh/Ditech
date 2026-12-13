@@ -1,0 +1,72 @@
+@using Framework.Models.DataTables
+@using Presentation.Areas.Admin.Models.Logging
+@model LogSearchModel
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "گزارش خطاها و وقایع سیستم";
+    SiteGeekHtml.SetActiveMenuItemSystemName("Log");
+}
+
+<form asp-controller="Log" asp-action="List" method="post">
+    <div class="content-header clearfix">
+        <h1 class="float-left">گزارش خطاها و وقایع سیستم</h1>
+        <div class="float-right">
+            <button type="submit" id="clearall" name="clearall" class="btn btn-danger">
+                <i class="far fa-trash-alt"></i>
+                پاک‌سازی همه گزارش‌ها
+            </button>
+        </div>
+    </div>
+
+    <section class="content">
+        <div class="container-fluid">
+            <div class="card card-default">
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col-md-5 form-group">
+                            <label asp-for="Message">جست‌وجو در متن پیام</label>
+                            <input asp-for="Message" class="form-control" />
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label asp-for="LogLevelId">سطح گزارش</label>
+                            <select asp-for="LogLevelId" asp-items="Model.AvailableLogLevels" class="form-control"></select>
+                        </div>
+                        <div class="col-md-3 form-group d-flex align-items-end">
+                            <button type="button" id="search-log" class="btn btn-primary btn-block">
+                                <i class="fas fa-search"></i>
+                                جست‌وجو
+                            </button>
+                        </div>
+                    </div>
+
+                    @await Html.PartialAsync("Table", new DataTablesModel
+                    {
+                        Name = "log-grid",
+                        UrlRead = new DataUrl("LogList", "Log", null),
+                        SearchButtonId = "search-log",
+                        Length = Model.PageSize,
+                        LengthMenu = Model.AvailablePageSizes,
+                        Filters = new List<FilterParameter>
+                        {
+                            new FilterParameter(nameof(Model.Message)),
+                            new FilterParameter(nameof(Model.LogLevelId))
+                        },
+                        ColumnCollection = new List<ColumnProperty>
+                        {
+                            new ColumnProperty(nameof(LogModel.LogLevel)) { Title = "سطح", Width = "110" },
+                            new ColumnProperty(nameof(LogModel.ShortMessage)) { Title = "خلاصه پیام" },
+                            new ColumnProperty(nameof(LogModel.CreatedOn)) { Title = "تاریخ ثبت", Width = "160", Render = new RenderDate() },
+                            new ColumnProperty(nameof(LogModel.Id))
+                            {
+                                Title = "مشاهده",
+                                Width = "90",
+                                ClassName = SiteGeekColumnClassDefaults.Button,
+                                Render = new RenderButtonView(new DataUrl("View"))
+                            }
+                        }
+                    })
+                </div>
+            </div>
+        </div>
+    </section>
+</form>

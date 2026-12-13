@@ -54,7 +54,7 @@ namespace Presentation.Areas.Admin.Controllers
 
         public async Task<IActionResult> List()
         {
-            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageGuaranties))
                 return AccessDeniedView();
 
             //var model = await _guarantySettings.GetAllGuarantysAsync();
@@ -126,6 +126,7 @@ namespace Presentation.Areas.Admin.Controllers
             if (ModelState.IsValid)
             {
                 var guaranty = model.ToEntity<Guaranty>();
+                guaranty.LogoId = model.LogoId > 0 ? model.LogoId : null;
 
                 await _guarantyService.InsertGuarantyAsync(guaranty);
 
@@ -135,7 +136,7 @@ namespace Presentation.Areas.Admin.Controllers
                 string.Format(await _localizationService.GetResourceAsync
                 ("ActivityLog.CreateGuaranty"), !string.IsNullOrEmpty(guaranty.Name) ? guaranty.Name : "خالی", guaranty.Id), guaranty);
 
-                return continueEditing ? RedirectToAction("Create", new { id = guaranty.Id }) : RedirectToAction("List");
+                return continueEditing ? RedirectToAction("Edit", new { id = guaranty.Id }) : RedirectToAction("List");
             }
 
             //prepare model
@@ -165,7 +166,8 @@ namespace Presentation.Areas.Admin.Controllers
                 Text = "",
                 Value = null
             });
-            foreach (var guarantyItem in _guarantyService.GetParentGuarantiesAsync().Result.Where(c => c.Id != id))
+            var parentGuaranties = await _guarantyService.GetParentGuarantiesAsync();
+            foreach (var guarantyItem in parentGuaranties.Where(c => c.Id != id))
             {
                 selectListItems.Add(new SelectListItem()
                 {
@@ -193,6 +195,7 @@ namespace Presentation.Areas.Admin.Controllers
             if (ModelState.IsValid)
             {
                 guaranty = model.ToEntity(guaranty);
+                guaranty.LogoId = model.LogoId > 0 ? model.LogoId : null;
 
                 await _guarantyService.UpdateGuarantyAsync(guaranty);
 

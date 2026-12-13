@@ -7,9 +7,9 @@
 @model Presentation.Areas.Admin.Models.Catalog.ManufacturerModel
 
 @{
-	Html.AddScriptParts("~/lib_npm/farbstastic/farbtastic.min.js");
 	Html.AddCssFileParts("~/lib_npm/farbstastic/farbtastic.css");
 }
+<script asp-exclude-from-bundle="true" src="~/lib_npm/farbstastic/farbtastic.min.js" asp-location="Footer"></script>
 <div class="card-body">
     @(await Html.LocalizedEditorAsync<ManufacturerModel, ManufacturerLocalizedModel>("manufacturer-name-localized",
     @<div>
@@ -74,9 +74,11 @@
         <div class="col-sm-9">
 			<sitegeek-editor asp-for="ColorSet" />
             <div id="color-picker"></div>
-            <script>
+            <script asp-location="Footer">
                 $(document).ready(function(){
-					$('#color-picker').farbtastic('#@Html.IdFor(model => model.ColorSet)');
+					if ($.fn && typeof $.fn.farbtastic === 'function') {
+						$('#color-picker').farbtastic('#@Html.IdFor(model => model.ColorSet)');
+					}
                 });
             </script>
 			<span asp-validation-for="ColorSet"></span>

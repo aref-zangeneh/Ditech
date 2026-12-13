@@ -57,23 +57,7 @@ Admin.Navigation = (function () {
 
     var init = function () {
         map = buildMap();
-        $.ajax({
-            cache: false,
-            url: rootAppPath + 'Admin/Plugin/AdminNavigationPlugins',
-            type: "GET",
-            async: false,
-            success: function (data, textStatus, jqXHR) {
-                navPlugins = data || [];
-            },
-            error: function (jqXHR, textStatus, errorThrown) {
-                // Silently handle 404/401 errors - this endpoint may not be available
-                navPlugins = [];
-            }
-        });
-
-        for (var i = 0; i < navPlugins.length; i++) {
-            map[navPlugins[i].link] = navPlugins[i];
-        }
+        navPlugins = [];
     };
     var events = {};
     return {

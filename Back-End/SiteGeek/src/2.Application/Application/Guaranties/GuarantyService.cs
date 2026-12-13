@@ -113,8 +113,8 @@ public class GuarantyService : IGuarantyService
         guaranty.Name = CommonHelper.EnsureNotNull(guaranty.Name);
         guaranty.ParentId = guaranty.ParentId;
         guaranty.LogoId = guaranty.LogoId;
-        await ClearCacheAsync();
         await _guarantyRepository.InsertAsync(guaranty);
+        await ClearCacheAsync();
     }
 
     public virtual async Task UpdateGuarantyAsync(Guaranty guaranty)

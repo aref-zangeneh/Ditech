@@ -924,15 +924,17 @@ namespace Presentation.Areas.Admin.Controllers
                     _vendorSettings.MaximumProductNumber));
                 return RedirectToAction("List");
             }
-            if (model.Price > 0 && model.OldPrice > 0)
+            if (model.Price > 0 && model.OldPrice > 0 && model.Price == model.OldPrice)
             {
                 _notificationService.ErrorNotification(await _localizationService.GetResourceAsync("admin.product.error.oldpriceequalsprice"));
-                return RedirectToAction("Create");
+                model = await _productModelFactory.PrepareProductModelAsync(model, null, true);
+                return View(model);
             }
             if (model.OldPrice > 0 && model.OldPrice < model.Price)
             {
                 _notificationService.ErrorNotification(await _localizationService.GetResourceAsync("admin.product.error.oldpricelowerprice"));
-                return RedirectToAction("Create");
+                model = await _productModelFactory.PrepareProductModelAsync(model, null, true);
+                return View(model);
             }
             ModelState.Remove("GuarantyId");
             if (ModelState.IsValid)
