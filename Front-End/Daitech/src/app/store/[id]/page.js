@@ -426,15 +426,20 @@ export default function ProductDetailPage() {
   const handleSubmitReview = async ({ author, text, rating = 5, replyToReviewId, replyToAuthor }) => {
     if (!text?.trim()) return false;
     try {
-      await submitReview.mutateAsync({
+      const res = await submitReview.mutateAsync({
         author: author?.trim() || "کاربر دای‌تک",
         text: text.trim(),
         rating,
         replyToReviewId,
         replyToAuthor,
       });
-      setReviewFeedback({ ok: true, msg: "دیدگاه شما با موفقیت ثبت شد" });
-      setTimeout(() => setReviewFeedback(null), 3000);
+      setReviewFeedback({
+        ok: true,
+        msg:
+          res?.message ||
+          "دیدگاه شما با موفقیت ثبت شد و پس از تایید مدیر در سایت نمایش داده خواهد شد.",
+      });
+      setTimeout(() => setReviewFeedback(null), 6000);
       return true;
     } catch (err) {
       setReviewFeedback({

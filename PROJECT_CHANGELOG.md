@@ -193,3 +193,9 @@
 - مرج بدون کانفلیکت (`--no-ff`) برنچ `origin/NimaBackendChanges` (`fadacb0` — احراز هویت OTP، مدیریت شبکه‌های اجتماعی در ادمین و API، اندپوینت‌های باندل/نظرسنجی/Upsell و تست‌های یکپارچه) روی `main` (`7b97f95`).
 - مرج بدون کانفلیکت (`--no-ff`) برنچ `origin/NimaChanges` (`ab46be4` — بازطراحی صفحات فروشگاه مطابق فیگما، اتصال لینک‌های شبکه‌های اجتماعی و تست‌های فرانت‌اند) روی `main` (`669d81b`).
 - بیلد و راه‌اندازی کامل هر ۵ کانتینر داکر (`daitech-db`، `daitech-backend`، `daitech-admin`، `daitech-frontend`، `daitech-adminer`) و تایید سلامت تمام سرویس‌ها و اندپوینت‌های کلیدی با کد وضعیت `200 OK`.
+
+
+## ۳۳. الزام تایید ادمین پیش از انتشار دیدگاه‌های کاربران زیر محصولات
+- تغییر `CreateProductReview` (`POST /api/products/{productId}/reviews`) در [StorefrontController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/StorefrontController.cs) برای ثبت دیدگاه‌های جدید با `IsApproved = false` و ثبت شمارنده در `NotApprovedRatingSum` / `NotApprovedTotalReviews` تا پیش از تایید ادمین در سایت منتشر نشوند.
+- فعال‌سازی تنظیم `catalogsettings.productreviewsmustbeapproved = True` در دیتابیس.
+- به‌روزرسانی پیام بازخورد ثبت دیدگاه در [page.js](Front-End/Daitech/src/app/store/[id]/page.js) جهت نمایش پیام «دیدگاه شما با موفقیت ثبت شد و پس از تایید مدیر در سایت نمایش داده خواهد شد.» پس از ثبت دیدگاه.

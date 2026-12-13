@@ -797,7 +797,7 @@ public class StorefrontController : ControllerBase
             CustomerId = customer.Id,
             ProductId = productId,
             StoreId = 1,
-            IsApproved = true,
+            IsApproved = false,
             Title = string.IsNullOrWhiteSpace(request.Author) ? fallbackAuthor : request.Author.Trim(),
             ReviewText = reviewText,
             ReplyText = string.Empty,
@@ -809,9 +809,9 @@ public class StorefrontController : ControllerBase
 
         await _reviewRepository.InsertAsync(review, publishEvent: false);
 
-        // Update product rating totals
-        product.ApprovedRatingSum += rating;
-        product.ApprovedTotalReviews += 1;
+        // Track pending (unapproved) review counts until Admin approves in /Admin/ProductReview/List
+        product.NotApprovedRatingSum += rating;
+        product.NotApprovedTotalReviews += 1;
         await _productRepository.UpdateAsync(product, publishEvent: false);
 
         return Ok(new
@@ -821,6 +821,9 @@ public class StorefrontController : ControllerBase
             text = review.ReviewText,
             replyText = review.ReplyText,
             rating = review.Rating,
+            isApproved = false,
+            requiresApproval = true,
+            message = "دیدگاه شما با موفقیت ثبت شد و پس از تایید مدیر در سایت نمایش داده خواهد شد.",
             helpfulYesTotal = review.HelpfulYesTotal,
             helpfulNoTotal = review.HelpfulNoTotal,
             userVotedHelpful = false,
