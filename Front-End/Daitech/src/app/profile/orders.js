@@ -341,13 +341,13 @@ function OrderDetailView({ order, onBack, demoMode = false }) {
   ];
 
   const buyerInfoRow = [
-    { label: "نوع فاکتور (Bill To)", value: order.buyerTypeLabel },
+    { label: "نوع خریدار", value: order.buyerTypeLabel },
     { label: "خریدار", value: order.buyerDisplayName },
     ...(order.buyerTaxIdLabel
       ? [{ label: "شناسه مالیاتی / ملی", value: order.buyerTaxIdLabel }]
       : []),
     ...(order.recipientAddressText
-      ? [{ label: "نشانی تحویل (Ship To)", value: order.recipientAddressText }]
+      ? [{ label: "نشانی گیرنده", value: order.recipientAddressText }]
       : []),
   ];
 

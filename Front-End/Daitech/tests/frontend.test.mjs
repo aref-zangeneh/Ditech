@@ -363,6 +363,41 @@ test("Audit Hygiene: Customer Official Invoice Modal & PDF Download wire dynamic
   assert.ok(respSrc.includes("OrderInvoiceModal"), "Expected OrderInvoiceModal in OrderResponseView.js");
 });
 
+test("Audit Hygiene: zero visible Bill To / Ship To English labels remain in UI (uses خریدار and گیرنده)", () => {
+  const dirs = ["src", "components", "layout"];
+  for (const dir of dirs) {
+    for (const file of walkFiles(path.join(FRONTEND_ROOT, dir))) {
+      const content = fs.readFileSync(file, "utf8");
+      // Strip single-line and block comments so code comments aren't flagged while all UI strings are checked
+      const stripped = content
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/[^\n]*/g, "");
+      assert.ok(
+        !/\b(bill\s*to|ship\s*to)\b/i.test(stripped),
+        `Found visible Bill To / Ship To label in ${path.relative(FRONTEND_ROOT, file)}`
+      );
+    }
+  }
+});
+
+test("Audit Hygiene: Footer renders dynamic sections, descriptions, links, and badges from Admin config", () => {
+  const footerSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "layout/Footer.js"),
+    "utf8"
+  );
+  for (const token of [
+    "dynamicSections",
+    "section.description",
+    "openInNewTab",
+    "store.supportLabel",
+    "store.socialHeading",
+    "store.showEnamad",
+    "store.showSamandehi",
+  ]) {
+    assert.ok(footerSrc.includes(token), `Expected "${token}" in layout/Footer.js`);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 3. Live Next.js SSR Route & API Proxy Smoke Tests
 // ---------------------------------------------------------------------------

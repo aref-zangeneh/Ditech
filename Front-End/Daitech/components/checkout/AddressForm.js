@@ -148,7 +148,7 @@ export default function AddressForm({
       <div className="space-y-3">
         <p className="text-[12px] font-[600] text-[#6F7285]">
           {isShippingMode
-            ? "مشخصات تحویل‌گیرنده مرسوله (Ship To)"
+            ? "مشخصات گیرنده"
             : isLegal
             ? "اطلاعات خریدار حقوقی (سازمان / شرکت)"
             : "اطلاعات خریدار حقیقی"}

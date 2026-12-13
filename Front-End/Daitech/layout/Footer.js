@@ -168,20 +168,42 @@ const Footer = () => {
       apiStore?.telHref && !isBoilerplateText(apiStore.telHref)
         ? apiStore.telHref
         : DEFAULT_FOOTER.store.telHref,
+    supportLabel:
+      apiStore?.supportLabel && !isBoilerplateText(apiStore.supportLabel)
+        ? apiStore.supportLabel
+        : "پشتیبانی و مشاوره خرید",
+    socialHeading:
+      apiStore?.socialHeading && !isBoilerplateText(apiStore.socialHeading)
+        ? apiStore.socialHeading
+        : "دای‌تک در شبکه‌های اجتماعی",
     aboutDescription:
       apiStore?.aboutDescription && !isBoilerplateText(apiStore.aboutDescription)
         ? apiStore.aboutDescription
         : DEFAULT_FOOTER.store.aboutDescription,
-    copyrightLine1: DEFAULT_FOOTER.store.copyrightLine1,
-    copyrightLine2: DEFAULT_FOOTER.store.copyrightLine2,
+    copyrightLine1:
+      apiStore?.copyrightLine1 && !isBoilerplateText(apiStore.copyrightLine1)
+        ? apiStore.copyrightLine1
+        : DEFAULT_FOOTER.store.copyrightLine1,
+    copyrightLine2:
+      apiStore?.copyrightLine2 !== undefined && apiStore?.copyrightLine2 !== null
+        ? apiStore.copyrightLine2
+        : DEFAULT_FOOTER.store.copyrightLine2,
+    showEnamad: apiStore?.showEnamad !== false,
+    enamadHref: apiStore?.enamadHref || "",
+    showSamandehi: apiStore?.showSamandehi !== false,
+    samandehiHref: apiStore?.samandehiHref || "",
   };
 
   const apiFeatures = Array.isArray(data?.features) ? data.features : [];
   const features =
-    apiFeatures.length === 4 &&
+    apiFeatures.length > 0 &&
     !apiFeatures.some((f) => isBoilerplateText(f?.subtitle) || isBoilerplateText(f?.href))
       ? apiFeatures
       : DEFAULT_FOOTER.features;
+
+  const apiSections = Array.isArray(data?.sections)
+    ? data.sections.filter((sec) => sec && sec.title && !isBoilerplateText(sec.title))
+    : [];
 
   const column1 = hasValidPersianLinks(data?.column1?.links)
     ? data.column1
@@ -190,6 +212,27 @@ const Footer = () => {
   const column2 = hasValidPersianLinks(data?.column2?.links)
     ? data.column2
     : DEFAULT_FOOTER.column2;
+
+  const dynamicSections =
+    apiSections.length > 0
+      ? apiSections
+      : [
+          { id: "sec-1", title: column1.title, description: "", links: column1.links || [] },
+          { id: "sec-2", title: column2.title, description: "", links: column2.links || [] },
+        ];
+
+  const sectionCount = dynamicSections.length;
+  const brandColSpan = sectionCount >= 3 ? "lg:col-span-3" : "lg:col-span-4";
+  const linksColSpan = sectionCount >= 3 ? "lg:col-span-6" : "lg:col-span-4";
+  const supportColSpan = sectionCount >= 3 ? "lg:col-span-3" : "lg:col-span-4";
+  const linksGridCols =
+    sectionCount === 1
+      ? "grid-cols-1"
+      : sectionCount === 2
+      ? "grid-cols-2"
+      : sectionCount === 3
+      ? "grid-cols-2 sm:grid-cols-3"
+      : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4";
 
   const dynamicSocialItems =
     Array.isArray(socialData?.items) && socialData.items.length > 0
@@ -308,10 +351,10 @@ const Footer = () => {
           })}
         </div>
 
-        {/* Main 4-Column Footer Grid — Matches Figma 381:1459 */}
+        {/* Main Dynamic Footer Grid — Matches Figma 381:1459 and adapts seamlessly to Admin-added sections */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-8 items-start">
           {/* Col 1 (Right): Logo + About */}
-          <div className="lg:col-span-4 flex flex-col gap-4 items-start">
+          <div className={`${brandColSpan} flex flex-col gap-4 items-start`}>
             <div className="w-full flex flex-wrap items-center justify-between gap-3">
               <Link href="/" aria-label={store.name}>
                 <Image
@@ -332,50 +375,61 @@ const Footer = () => {
             </p>
           </div>
 
-          {/* Col 2 & 3: Links */}
-          <div className="lg:col-span-4 grid grid-cols-2 gap-6 sm:gap-10">
-            <div className="flex flex-col gap-3.5 items-start">
-              <h3 className="text-[#292A33] text-[15px] lg:text-[16px] font-[700]">
-                {column1.title}
-              </h3>
-              <ul className="flex flex-col gap-3">
-                {(column1.links || []).map((item, idx) => (
-                  <li key={`${item.href}-${idx}`}>
-                    <Link
-                      href={item.href}
-                      className="text-[#4B4E5E] hover:text-[#F57313] text-[13px] font-[400] transition-colors"
-                    >
-                      {item.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="flex flex-col gap-3.5 items-start">
-              <h3 className="text-[#292A33] text-[15px] lg:text-[16px] font-[700]">
-                {column2.title}
-              </h3>
-              <ul className="flex flex-col gap-3">
-                {(column2.links || []).map((item, idx) => (
-                  <li key={`${item.href}-${idx}`}>
-                    <Link
-                      href={item.href}
-                      className="text-[#4B4E5E] hover:text-[#F57313] text-[13px] font-[400] transition-colors"
-                    >
-                      {item.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
+          {/* Middle Dynamic Sections (Columns + Optional Text + Links) */}
+          <div className={`${linksColSpan} grid ${linksGridCols} gap-6 sm:gap-8`}>
+            {dynamicSections.map((section, sIdx) => (
+              <div key={section.id || `sec-${sIdx}`} className="flex flex-col gap-3 items-start">
+                <h3 className="text-[#292A33] text-[15px] lg:text-[16px] font-[700]">
+                  {section.title}
+                </h3>
+                {section.description && (
+                  <p className="text-[#6F7285] text-[12px] leading-[22px] text-right">
+                    {section.description}
+                  </p>
+                )}
+                {Array.isArray(section.links) && section.links.length > 0 && (
+                  <ul className="flex flex-col gap-3">
+                    {section.links.map((item, idx) => {
+                      const href = item.href || "/";
+                      const isExternal =
+                        item.openInNewTab ||
+                        href.startsWith("http://") ||
+                        href.startsWith("https://") ||
+                        href.startsWith("tel:") ||
+                        href.startsWith("mailto:");
+                      return (
+                        <li key={item.id || `${href}-${idx}`}>
+                          {isExternal ? (
+                            <a
+                              href={href}
+                              target={item.openInNewTab ? "_blank" : undefined}
+                              rel={item.openInNewTab ? "noopener noreferrer" : undefined}
+                              className="text-[#4B4E5E] hover:text-[#F57313] text-[13px] font-[400] transition-colors"
+                            >
+                              {item.title}
+                            </a>
+                          ) : (
+                            <Link
+                              href={href}
+                              className="text-[#4B4E5E] hover:text-[#F57313] text-[13px] font-[400] transition-colors"
+                            >
+                              {item.title}
+                            </Link>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            ))}
           </div>
 
-          {/* Col 4 (Left): Support Phone + Trust Badges */}
-          <div className="lg:col-span-4 flex flex-col items-start lg:items-end gap-5">
+          {/* Left Column: Support Phone + Trust Badges */}
+          <div className={`${supportColSpan} flex flex-col items-start lg:items-end gap-5`}>
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-[13px] font-[500] text-[#292A33] whitespace-nowrap">
-                پشتیبانی و مشاوره خرید
+                {store.supportLabel}
               </span>
               <a
                 href={store.telHref}
@@ -398,26 +452,64 @@ const Footer = () => {
               </a>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="bg-white border border-[#E6E7EF] rounded-[14px] p-2.5 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
-                <Image
-                  src={neshanMeli}
-                  alt="نشان ملی ثبت رسانه‌های دیجیتال"
-                  width={95}
-                  height={104}
-                  className="w-[76px] sm:w-[88px] lg:w-[95px] h-auto object-contain"
-                />
+            {(store.showSamandehi || store.showEnamad) && (
+              <div className="flex items-center gap-3">
+                {store.showSamandehi &&
+                  (store.samandehiHref ? (
+                    <a
+                      href={store.samandehiHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-white border border-[#E6E7EF] rounded-[14px] p-2.5 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.03)] hover:border-[#F57313]/40 transition-colors"
+                    >
+                      <Image
+                        src={neshanMeli}
+                        alt="نشان ملی ثبت رسانه‌های دیجیتال"
+                        width={95}
+                        height={104}
+                        className="w-[76px] sm:w-[88px] lg:w-[95px] h-auto object-contain"
+                      />
+                    </a>
+                  ) : (
+                    <div className="bg-white border border-[#E6E7EF] rounded-[14px] p-2.5 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
+                      <Image
+                        src={neshanMeli}
+                        alt="نشان ملی ثبت رسانه‌های دیجیتال"
+                        width={95}
+                        height={104}
+                        className="w-[76px] sm:w-[88px] lg:w-[95px] h-auto object-contain"
+                      />
+                    </div>
+                  ))}
+                {store.showEnamad &&
+                  (store.enamadHref ? (
+                    <a
+                      href={store.enamadHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-white border border-[#E6E7EF] rounded-[14px] p-2.5 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.03)] hover:border-[#F57313]/40 transition-colors"
+                    >
+                      <Image
+                        src={etemad}
+                        alt="نماد اعتماد الکترونیکی"
+                        width={95}
+                        height={104}
+                        className="w-[76px] sm:w-[88px] lg:w-[95px] h-auto object-contain"
+                      />
+                    </a>
+                  ) : (
+                    <div className="bg-white border border-[#E6E7EF] rounded-[14px] p-2.5 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
+                      <Image
+                        src={etemad}
+                        alt="نماد اعتماد الکترونیکی"
+                        width={95}
+                        height={104}
+                        className="w-[76px] sm:w-[88px] lg:w-[95px] h-auto object-contain"
+                      />
+                    </div>
+                  ))}
               </div>
-              <div className="bg-white border border-[#E6E7EF] rounded-[14px] p-2.5 flex items-center justify-center shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
-                <Image
-                  src={etemad}
-                  alt="نماد اعتماد الکترونیکی"
-                  width={95}
-                  height={104}
-                  className="w-[76px] sm:w-[88px] lg:w-[95px] h-auto object-contain"
-                />
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -441,13 +533,15 @@ const Footer = () => {
             </button>
             <div className="flex flex-col gap-0.5 text-[#6F7285] text-[12px] lg:text-[13px] font-[400] leading-[22px]">
               <span>{store.copyrightLine1}</span>
-              <span className="text-[11px] text-[#8E91A4]">{store.copyrightLine2}</span>
+              {store.copyrightLine2 && (
+                <span className="text-[11px] text-[#8E91A4]">{store.copyrightLine2}</span>
+              )}
             </div>
           </div>
 
           <div className="hidden lg:flex items-center gap-5">
             <span className="text-[#6F7285] text-[13px] font-[400]">
-              دای‌تک در شبکه‌های اجتماعی
+              {store.socialHeading}
             </span>
             <SocialLinks socialItems={dynamicSocialItems} socials={socials} />
           </div>
