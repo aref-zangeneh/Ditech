@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useOrders } from "@/hooks/useCheckout";
+import { formatPrice } from "@/lib/formatPrice";
 
 function formatPersianDate(iso) {
   if (!iso) return "";
@@ -105,7 +106,7 @@ export default function ProfileOrders() {
                       </div>
                     </div>
                     <span className="text-[13px] font-[600] text-[#292A33] faNum shrink-0">
-                      {Number(item.lineTotal || 0).toLocaleString()} تومان
+                      {formatPrice(item.lineTotal || 0)} تومان
                     </span>
                   </div>
                 ))}
@@ -149,7 +150,7 @@ export default function ProfileOrders() {
                   {order.shippingMethod} • {order.paymentMethod}
                 </span>
                 <span className="text-[14px] font-[700] text-[#F57313]">
-                  جمع کل: {Number(order.total || 0).toLocaleString()} تومان
+                  جمع کل: {formatPrice(order.total || 0)} تومان
                 </span>
               </div>
             </div>

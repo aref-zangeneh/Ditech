@@ -133,6 +133,7 @@ export function useClearCart() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["cart"] });
+      qc.invalidateQueries({ queryKey: ["checkout-extras"] });
     },
   });
 }

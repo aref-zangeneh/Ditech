@@ -1,10 +1,5 @@
-'use client'
-export default function RootLayout({ children }) {
-    return(
-        <div className={'w-full flex flex-col justify-start items-center'}>
-            <div className={'max-w-screen-xl'}>
-                {children}
-            </div>
-        </div>
-    )
+"use client";
+
+export default function CartLayout({ children }) {
+  return <div className="w-full min-w-0 overflow-x-clip">{children}</div>;
 }

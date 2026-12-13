@@ -2,17 +2,14 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import leftArrow from "../../public/images/icon/left-arrow-orange.svg";
 import { useProducts } from "@/hooks/useProducts";
+import { formatPrice } from "@/lib/formatPrice";
 
 const FALLBACK_IMAGE = "/images/portable-projector.png";
 
-const formatToman = (value) => {
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return "";
-  return Math.round(num).toLocaleString("fa-IR");
-};
-
-function ProductTile({ product }) {
+function ScenarioProductRow({ product }) {
   const initialImg =
     product && typeof product.image === "string" && product.image.trim()
       ? product.image.trim()
@@ -27,48 +24,81 @@ function ProductTile({ product }) {
   if (!product || !product.id) return null;
 
   const title = product.title || "محصول دای‌تک";
-  const effectivePrice = Number(product.effectivePrice ?? product.price);
-  const priceLabel = formatToman(effectivePrice);
+  const origPrice = Number(product.price || 0);
+  const effectivePrice = Number(product.effectivePrice ?? product.price ?? 0);
+  const hasDiscount =
+    !product.isOutOfStock &&
+    !product.callForPrice &&
+    origPrice > effectivePrice &&
+    effectivePrice > 0;
+
+  const subLabel =
+    product.warrantyTitle ||
+    product.shortDescription ||
+    product.category ||
+    "تضمین اصالت دای‌تک";
 
   return (
     <Link
       href={`/store/${product.id}`}
-      title={priceLabel ? `${title} — ${priceLabel} تومان` : title}
-      aria-label={title}
-      className="group relative aspect-square w-full bg-white rounded-[12px] sm:rounded-[14px] border border-[#E6E7EF] hover:border-[#F57313] hover:shadow-[0px_4px_14px_rgba(41,42,51,0.06)] transition-all duration-200 flex items-center justify-center p-2.5 sm:p-4 overflow-hidden"
+      className="group flex items-center gap-3 rounded-[14px] bg-[#F9F9FD] hover:bg-[#FFF9F5] border border-[#E6E7EF]/80 hover:border-[#F57313]/50 p-2.5 sm:p-3 transition-all duration-200"
     >
-      <img
-        src={imgSrc}
-        alt={title}
-        loading="lazy"
-        onError={() => {
-          if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
-        }}
-        className="max-w-full max-h-full w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-105"
-      />
+      <div className="w-[62px] h-[54px] sm:w-[72px] sm:h-[56px] rounded-[10px] bg-white border border-[#E6E7EF]/70 flex items-center justify-center p-1.5 shrink-0 overflow-hidden">
+        <img
+          src={imgSrc}
+          alt={title}
+          onError={() => {
+            if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
+          }}
+          className="max-w-full max-h-full w-auto h-auto object-contain rounded-[6px] transition-transform duration-300 group-hover:scale-105"
+        />
+      </div>
 
-      {/* Subtle Hover Caption (Desktop) */}
-      <div className="hidden sm:flex flex-col items-center justify-center gap-0.5 absolute inset-x-0 bottom-0 bg-white/95 backdrop-blur-xs border-t border-[#E6E7EF] px-2 py-1.5 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 pointer-events-none">
-        <span className="text-[11px] font-[500] text-[#292A33] text-center line-clamp-1 w-full">
-          {title}
-        </span>
-        {priceLabel && !product.isOutOfStock && !product.callForPrice && (
-          <span className="faNum text-[11px] font-[600] text-[#F57313] whitespace-nowrap">
-            {priceLabel} تومان
-          </span>
-        )}
+      <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3">
+        <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1 text-right">
+          <h3 className="text-[13px] sm:text-[14px] font-[600] text-[#292A33] group-hover:text-[#F57313] transition-colors line-clamp-2 sm:line-clamp-1 leading-snug">
+            {title}
+          </h3>
+          <p className="text-[11px] font-[400] text-[#6F7285] truncate">
+            {subLabel}
+          </p>
+        </div>
+
+        <div className="shrink-0 flex flex-row sm:flex-col items-baseline sm:items-end justify-start sm:justify-center gap-2 sm:gap-0.5">
+          {product.isOutOfStock ? (
+            <span className="text-[12px] font-[500] text-[#6F7285]">ناموجود</span>
+          ) : product.callForPrice || effectivePrice <= 0 ? (
+            <span className="text-[12px] font-[600] text-[#F57313]">
+              تماس بگیرید
+            </span>
+          ) : (
+            <>
+              <div className="flex items-baseline gap-1 text-[#F57313]">
+                <span className="text-[13px] sm:text-[15px] font-[700] whitespace-nowrap">
+                  {formatPrice(effectivePrice)}
+                </span>
+                <span className="text-[10px] font-[400] text-[#F57313]/85">تومان</span>
+              </div>
+              {hasDiscount && (
+                <span className="text-[11px] text-[#8E91A4] line-through leading-none sm:order-first">
+                  {formatPrice(origPrice)}
+                </span>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </Link>
   );
 }
 
-function CuratedGridColumn({
+function ScenarioShowcaseCard({
+  badge,
   title,
-  subtitleDesktop,
-  subtitleMobile,
+  subtitle,
+  ctaLabel,
   tag,
   sort,
-  className = "",
 }) {
   const {
     data: taggedData,
@@ -76,7 +106,7 @@ function CuratedGridColumn({
     isError: isTaggedError,
   } = useProducts({
     page: 1,
-    pageSize: 9,
+    pageSize: 4,
     sort,
     filters: { tag },
   });
@@ -90,7 +120,7 @@ function CuratedGridColumn({
 
   const { data: fallbackData, isLoading: isFallbackLoading } = useProducts({
     page: 1,
-    pageSize: 9,
+    pageSize: 4,
     sort,
     filters: {},
   });
@@ -111,42 +141,48 @@ function CuratedGridColumn({
   }
 
   return (
-    <div className={`flex flex-col gap-5 sm:gap-7 w-full min-w-0 ${className}`}>
-      {/* Column Header — Matches Figma 350:2948 / 350:2925 & Mobile 973:8893 */}
-      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-        <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
+    <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_2px_10px_rgba(41,42,51,0.03)]">
+      {/* Minimalist DaiTech Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E6E7EF]/80">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <span className="w-[10px] h-[10px] rounded-[3px] bg-[#F57313] shrink-0" />
+            <h2 className="text-[16px] sm:text-[18px] font-[700] text-[#292A33] leading-snug">
+              {title}
+            </h2>
+            {badge && (
+              <span className="hidden sm:inline-block text-[11px] font-[500] bg-[#F1F1FB] text-[#6F7285] px-2.5 py-0.5 rounded-full">
+                {badge}
+              </span>
+            )}
+          </div>
+          <p className="text-[12px] font-[400] text-[#6F7285] pr-[18px]">
+            {subtitle}
+          </p>
+        </div>
+
         <Link
           href={storeHref}
-          className="font-[600] text-[15px] sm:text-[18px] text-[#292A33] hover:text-[#F57313] transition-colors whitespace-nowrap"
+          className="shrink-0 inline-flex items-center gap-1.5 text-[12px] font-[500] bg-[#FFF3EB] hover:bg-[#FFE6D5] text-[#F57313] px-3.5 py-1.5 rounded-full transition-colors"
         >
-          {title}
+          <span>{ctaLabel}</span>
+          <Image src={leftArrow} alt="" width={10} height={10} className="w-[10px] h-[10px]" />
         </Link>
-        <span className="w-[1.5px] h-[13px] bg-[#E6E7EF] shrink-0" />
-        <span className="font-[400] text-[12px] sm:text-[13px] text-[#6F7285] hidden sm:inline">
-          {subtitleDesktop}
-        </span>
-        <span className="font-[400] text-[12px] text-[#6F7285] sm:hidden">
-          {subtitleMobile || subtitleDesktop}
-        </span>
       </div>
 
-      {/* 3-Column Product Photo Grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <div
-              key={i}
-              className="aspect-square rounded-[12px] sm:rounded-[14px] bg-[#F1F1FB] animate-pulse"
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-          {products.slice(0, 9).map((product) => (
-            <ProductTile key={product.id} product={product} />
-          ))}
-        </div>
-      )}
+      {/* Product Rows */}
+      <div className="flex flex-col gap-2.5">
+        {isLoading
+          ? [0, 1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-[72px] rounded-[14px] bg-[#F1F1FB] animate-pulse"
+              />
+            ))
+          : products.slice(0, 4).map((product) => (
+              <ScenarioProductRow key={product.id} product={product} />
+            ))}
+      </div>
     </div>
   );
 }
@@ -157,23 +193,23 @@ const TwoCategory = () => {
       className="w-full max-w-[1340px] mx-auto px-4 yekanImp"
       aria-label="ویدیو پروژکتورهای اقتصادی و مناسب فیلم و سریال"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-0 items-start">
-        <CuratedGridColumn
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6 items-stretch">
+        <ScenarioShowcaseCard
+          badge="ارزش خرید بالا"
           title="ویدیو پروژکتورهای اقتصادی"
-          subtitleDesktop="با زیر ۲۰ میلیون تومن پروژکتور خانگی بخر!"
-          subtitleMobile="زیر ۲۰ میلیون تومان!"
+          subtitle="شروع تجربه تصویر بزرگ با بودجه هوشمندانه"
+          ctaLabel="مشاهده بیشتر"
           tag="اقتصادی"
           sort="cheap"
-          className="lg:border-l lg:border-[#E6E7EF] lg:pl-8"
         />
 
-        <CuratedGridColumn
+        <ScenarioShowcaseCard
+          badge="سینمای خانگی"
           title="ویدیو پروژکتورهای مناسب فیلم و سریال"
-          subtitleDesktop="سینما رو به خونه‌ت ببر!"
-          subtitleMobile="سینما رو به خونه‌ت ببر!"
+          subtitle="سینما را با رنگ‌های زنده و کنتراست عمیق به خانه ببرید"
+          ctaLabel="مشاهده بیشتر"
           tag="فیلم و سریال"
           sort="recommended"
-          className="lg:pr-8"
         />
       </div>
     </section>

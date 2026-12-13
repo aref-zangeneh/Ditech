@@ -1,19 +1,33 @@
+"use client";
 
-import SearchIcon from '@mui/icons-material/Search';
+import React from "react";
 
-const SearchInput = ({ value, onChange, placeholder = 'جستجو از میان نتایج...' }) => {
-    return (
-        <div className="relative w-full">
-            <input
-                type="text"
-                value={value}
-                onChange={onChange}
-                placeholder={placeholder}
-                className="w-full pr-10 pl-4 py-2 rounded-xl bg-[#F3F3FC] text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-orange-400 transition"
-            />
-            <SearchIcon className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400" fontSize="small" />
-        </div>
-    );
+const SearchInput = ({ value, onChange, placeholder = "جستجو از میان نتایج..." }) => {
+  return (
+    <div className="relative w-full">
+      <input
+        type="text"
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        className="w-full h-[42px] pr-3.5 pl-10 rounded-[10px] bg-[#F1F1FB] border border-transparent text-[12px] text-[#292A33] placeholder:text-[#8E91A4] focus:bg-white focus:border-[#F57313] focus:outline-none transition-all"
+      />
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6F7285]"
+      >
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </svg>
+    </div>
+  );
 };
 
 export default SearchInput;

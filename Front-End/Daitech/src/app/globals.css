@@ -5,6 +5,7 @@
   src: url("/fonts/YekanBakh-Regular.woff") format("woff");
   font-weight: normal;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
@@ -12,6 +13,7 @@
   src: url("/fonts/YekanBakh-Bold.woff") format("woff");
   font-weight: bold;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
@@ -19,14 +21,15 @@
   src: url("/fonts/YekanBakhFaNum-Regular.woff") format("woff");
   font-weight: normal;
   font-style: normal;
+  font-display: swap;
 }
 
 .faNum {
-  font-family: "faNum", sans-serif;
+  font-family: "Yekan Bakh", sans-serif;
 }
 
 .faNumImp {
-  font-family: "faNum", sans-serif!important;
+  font-family: "Yekan Bakh", sans-serif!important;
 }
 .yekanImp {
   font-family: "Yekan Bakh", sans-serif!important;
@@ -37,23 +40,106 @@
   box-sizing: border-box;
 }
 
+:root {
+  color-scheme: light;
+}
+
+html {
+  direction: rtl;
+  color-scheme: light;
+  overflow-x: hidden;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   direction: rtl;
   text-align: right;
   margin: 0;
   padding: 0;
   overflow-x: hidden;
-  height: 100%;
+  overflow-x: clip;
+  min-height: 100%;
+  min-height: 100dvh;
+  background-color: #ffffff;
+  color: #292a33;
 }
 
-.swiper {
-  width: 72%;
+a,
+button,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Prevent iOS Safari auto-zoom when focusing form inputs (< 16px) on mobile */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Cross-browser hidden scrollbar helper (Chrome, Safari, Firefox, Samsung Internet) */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cross-browser dual range slider thumbs (WebKit: Chrome/Safari/Samsung + Gecko: Firefox) */
+.dual-range-input {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.dual-range-input::-webkit-slider-runnable-track {
+  height: 32px;
+  background: transparent;
+}
+.dual-range-input::-moz-range-track {
+  height: 32px;
+  background: transparent;
+  border: none;
+}
+.dual-range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: 20px;
+  height: 20px;
+  margin-top: 6px;
+  border-radius: 9999px;
+  background: #f57313;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(245, 115, 19, 0.35);
+  cursor: pointer;
+}
+.dual-range-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #f57313;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(245, 115, 19, 0.35);
+  cursor: pointer;
+}
+
+.heroSwiper {
+  width: 100%;
   height: 402px;
-  margin: 65px 0px;
-  position: relative;
+  margin: 0 !important;
+  overflow: hidden !important;
+  border-radius: 20px;
 }
 
-.swiper-slide {
+.heroSwiper .swiper-slide {
   text-align: center;
   font-size: 18px;
   background: #f57313;
@@ -63,36 +149,38 @@ body {
   border-radius: 20px;
 }
 
-.swiper-slide img {
+.heroSwiper .swiper-slide img {
   display: block;
-  width: 70%;
+  width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 20px;
 }
 
-.swiper-pagination {
-  position: absolute;
-  left: 840px;
-  bottom: 50px;
+.hero-pagination,
+.discount-pagination {
   display: flex;
-  z-index: 10;
-  justify-content: flex-start; /* چیدمان از سمت چپ */
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  width: auto !important;
+  position: static !important;
 }
 
-
-span.swiper-pagination-bullet {
+.hero-pagination .swiper-pagination-bullet,
+.discount-pagination .swiper-pagination-bullet {
   width: 8px;
   height: 8px;
-  border-radius: 2.1px;
-  background-color: red;
-  opacity: 0.5;
-  transition: background-color 0.3s, transform 0.3s;
+  border-radius: 999px;
+  background-color: #d9dbe9;
+  opacity: 1;
+  margin: 0 !important;
+  transition: background-color 0.25s, width 0.25s;
 }
 
-span.swiper-pagination-bullet.swiper-pagination-bullet-active {
+.hero-pagination .swiper-pagination-bullet-active,
+.discount-pagination .swiper-pagination-bullet-active {
+  width: 22px;
   background-color: #f57313;
-  transform: scale(1.5);
 }
 
 .categorySwiper {

@@ -7,6 +7,7 @@ import speaker from "../../public/images/speker_product.png";
 import arrowLeft from "../../public/images/icon/arrow-left-orange.svg";
 import { useCategories } from "@/hooks/useCategories";
 import { useProducts } from "@/hooks/useProducts";
+import { formatPrice } from "@/lib/formatPrice";
 
 const ProductCategory = ({ setIsHovered }) => {
   const [hoveredIndex, setHoveredIndex] = useState(0);
@@ -31,7 +32,7 @@ const ProductCategory = ({ setIsHovered }) => {
         setIsHovered(false);
         setHoveredIndex(0);
       }}
-      className="w-full max-w-[1340px] mx-[240px] z-50 bg-white p-5 rounded-br-[20px] rounded-bl-[20px] flex flex-col md:flex-row justify-start items-start gap-[25px] border border-[#E6E7EF] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+      className="w-full max-w-[1340px] mx-auto z-50 bg-white p-5 rounded-br-[20px] rounded-bl-[20px] flex flex-col md:flex-row justify-start items-start gap-[25px] border border-[#E6E7EF] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
     >
       {/* Top-level Categories from Admin -> Catalog -> Categories */}
       <div className="bg-[#F1F1FB] rounded-[8px] p-4 flex flex-col gap-2 w-full md:max-w-[260px]">
@@ -141,7 +142,9 @@ const ProductCategory = ({ setIsHovered }) => {
                   <div className="flex flex-col min-w-0">
                     <span className="text-[13px] font-[400] truncate">{prod.title}</span>
                     <span className="text-[11px] text-[#F57313] faNum">
-                      {Number(prod.effectivePrice || prod.price).toLocaleString()} تومان
+                      {Number(prod.effectivePrice || prod.price || 0) > 0
+                        ? `${formatPrice(prod.effectivePrice || prod.price)} تومان`
+                        : "تماس بگیرید"}
                     </span>
                   </div>
                 </Link>

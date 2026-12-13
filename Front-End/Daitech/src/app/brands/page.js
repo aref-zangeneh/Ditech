@@ -23,7 +23,7 @@ export default function BrandsPage() {
         <Link href="/" className="text-[#292A33] hover:text-[#F57313]">
           صفحه اصلی
         </Link>
-        <span className="text-[#6F7285]">‹</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#9CA0B5] shrink-0" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
         <span className="text-[#6F7285]">برندها</span>
       </nav>
 

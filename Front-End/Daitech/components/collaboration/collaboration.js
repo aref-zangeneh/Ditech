@@ -3,6 +3,15 @@
 import React, { useState, useEffect } from "react";
 import { usePartners } from "@/hooks/usePartners";
 
+const DEFAULT_PARTNERS = [
+  { id: "sharif", name: "دانشگاه صنعتی شریف", image: "/images/sharif.png" },
+  { id: "irankhodro", name: "ایران‌خودرو دیزل", image: "/images/irankhodro.png" },
+  { id: "shahid", name: "دانشگاه شهید بهشتی", image: "/images/shahid.png" },
+  { id: "parvaresh", name: "سازمان آموزش و پرورش استثنایی", image: "/images/parvaresh.png" },
+  { id: "melat", name: "بانک ملت", image: "/images/melat.png" },
+  { id: "meli", name: "بانک ملی ایران", image: "/images/meli.png" },
+];
+
 function PartnerCard({ partner }) {
   const initialImg =
     partner && typeof partner.image === "string" && partner.image.trim()
@@ -30,9 +39,8 @@ function PartnerCard({ partner }) {
         <img
           src={initialImg}
           alt={partner.name}
-          loading="lazy"
           onError={() => setImgFailed(true)}
-          className="max-w-full max-h-full w-auto h-auto object-contain transition-transform duration-200 group-hover:scale-105"
+          className="max-w-[78%] max-h-[78%] w-auto h-auto object-contain transition-transform duration-200 group-hover:scale-105"
         />
       ) : (
         <span className="text-[13px] sm:text-[15px] font-[600] text-[#292A33] group-hover:text-[#F57313] text-center leading-snug px-2">
@@ -60,12 +68,9 @@ function PartnerCard({ partner }) {
 }
 
 const Collaboration = () => {
-  const { data, isLoading, isError } = usePartners();
-  const partners = Array.isArray(data) ? data : [];
-
-  if (!isLoading && (isError || partners.length === 0)) {
-    return null;
-  }
+  const { data, isLoading } = usePartners();
+  const apiPartners = Array.isArray(data) ? data : [];
+  const partners = apiPartners.length > 0 ? apiPartners : DEFAULT_PARTNERS;
 
   return (
     <section

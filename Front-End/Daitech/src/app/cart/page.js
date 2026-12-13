@@ -1,10 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import solarDelivery from "../../../public/images/icon/solar-delivery.svg";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCart,
   useAddToCart,
@@ -13,7 +11,16 @@ import {
   useWishlist,
   useToggleWishlist,
 } from "@/hooks/useStorefront";
+import { useProducts } from "@/hooks/useProducts";
 import { useCurrentUser } from "@/hooks/useAuth";
+import { formatPrice } from "@/lib/formatPrice";
+import CartStepIndicator from "../../../components/checkout/CartStepIndicator";
+import CartItem from "../../../components/checkout/cart/CartItem";
+import CartSummary from "../../../components/checkout/cart/CartSummary";
+import CartRankingBox from "../../../components/checkout/cart/CartRankingBox";
+import CartUpsellSuggestions from "../../../components/checkout/cart/CartUpsellSuggestions";
+import EmptyCartView from "../../../components/checkout/cart/EmptyCartView";
+import RecommendedProductsSlider from "../../../components/checkout/cart/RecommendedProductsSlider";
 import {
   useAddresses,
   useCreateAddress,
@@ -32,12 +39,6 @@ import AddressForm, {
   AddressLegalDetails,
 } from "../../../components/checkout/AddressForm";
 
-const STEPS = [
-  { key: "basket", num: "۱", label: "سبد خرید" },
-  { key: "shipping", num: "۲", label: "اطلاعات ارسال" },
-  { key: "payment", num: "۳", label: "پرداخت" },
-];
-
 const DELIVERY_SLOTS = [
   "فردا — ۹ صبح تا ۱۴",
   "فردا — ۱۴ تا ۲۱",
@@ -45,8 +46,33 @@ const DELIVERY_SLOTS = [
   "پس‌فردا — ۱۴ تا ۲۱",
 ];
 
-export default function CartPage() {
+function ClearCartTrashIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 25 25"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="shrink-0"
+      aria-hidden="true"
+    >
+      <path
+        d="M20 6L19.38 16.025C19.222 18.586 19.143 19.867 18.5 20.788C18.1826 21.2432 17.7739 21.6273 17.3 21.916C16.343 22.5 15.06 22.5 12.494 22.5C9.924 22.5 8.639 22.5 7.68 21.915C7.20589 21.6257 6.79721 21.2409 6.48 20.785C5.838 19.863 5.76 18.58 5.606 16.015L5 6M3.5 6H21.5M16.556 6L15.873 4.592C15.42 3.656 15.193 3.189 14.802 2.897C14.7151 2.83232 14.6232 2.77479 14.527 2.725C14.094 2.5 13.574 2.5 12.535 2.5C11.469 2.5 10.936 2.5 10.495 2.734C10.3975 2.78621 10.3045 2.84642 10.217 2.914C9.822 3.217 9.601 3.702 9.159 4.671L8.553 6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CartPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const viewParam = searchParams.get("view"); // "empty" | "filled" | null
+
   const { data: cartData, isLoading: cartLoading } = useCart();
   const addToCart = useAddToCart();
   const updateCartItem = useUpdateCartItem();
@@ -54,6 +80,13 @@ export default function CartPage() {
   const clearCart = useClearCart();
   const { data: wishlistData } = useWishlist();
   const toggleWishlist = useToggleWishlist();
+
+  const { data: catalogData, isLoading: catalogLoading } = useProducts({
+    page: 1,
+    pageSize: 10,
+    sort: "latest",
+    filters: {},
+  });
 
   const { data: currentUser } = useCurrentUser();
   const { data: addresses = [], isLoading: addressesLoading } = useAddresses();
@@ -151,20 +184,219 @@ export default function CartPage() {
   // Completed order receipt
   const [completedOrder, setCompletedOrder] = useState(null);
 
-  const items = cartData?.items || [];
-  const totalItems = cartData?.totalItems || 0;
-  const subtotal = Number(cartData?.totalPrice || 0);
-  const productDiscount = Number(cartData?.totalDiscount || 0);
-  const wishlistIds = wishlistData?.productIds || [];
+  // Interactive preview state when inspecting /cart?view=filled with an empty live cart
+  const [previewItems, setPreviewItems] = useState(null);
+  const [previewFavIds, setPreviewFavIds] = useState([]);
 
-  const loyalty = extrasData?.loyalty || {
-    tierName: "سطح برنزی",
-    pointsBalance: 0,
-    estimatedPoints: subtotal > 0 ? Math.max(1, Math.floor(subtotal / 1000000)) : 0,
-    tierDiscount: subtotal >= 1000000 ? 50000 : 0,
+  const realItems = cartData?.items || [];
+  const isFilledPreviewMode =
+    viewParam === "filled" && !cartLoading && realItems.length === 0;
+  const isEmptyPreviewMode = viewParam === "empty";
+
+  const catalogProducts = useMemo(
+    () => (Array.isArray(catalogData?.products) ? catalogData.products : []),
+    [catalogData]
+  );
+
+  // Seed ?view=filled preview with 2 real store products (preferring discounted ones)
+  useEffect(() => {
+    if (!isFilledPreviewMode || previewItems !== null || catalogProducts.length === 0) {
+      return;
+    }
+    const sorted = [...catalogProducts].sort((a, b) => {
+      const aOff = Number(a.off) > 0 && Number(a.price) > Number(a.off) ? 1 : 0;
+      const bOff = Number(b.off) > 0 && Number(b.price) > Number(b.off) ? 1 : 0;
+      return bOff - aOff;
+    });
+    const picked = sorted.slice(0, 2).map((p, idx) => {
+      const orig = Number(p.price || 0);
+      const off = Number(p.off || 0);
+      const eff = off > 0 && off < orig ? off : orig;
+      return {
+        id: `preview-${p.id}-${idx}`,
+        productId: p.id,
+        title: p.title,
+        image: p.image,
+        price: orig,
+        effectivePrice: eff,
+        quantity: 1,
+        stockQuantity: 10,
+        warrantyTitle: "گارانتی خدمات ۲۴ ماهه دای‌تک",
+        lineTotal: eff,
+      };
+    });
+    setPreviewItems(picked);
+  }, [isFilledPreviewMode, previewItems, catalogProducts]);
+
+  const items = isEmptyPreviewMode
+    ? []
+    : isFilledPreviewMode
+    ? previewItems || []
+    : realItems;
+
+  const totalItems = useMemo(() => {
+    if (isFilledPreviewMode) {
+      return items.reduce((acc, it) => acc + Number(it.quantity || 1), 0);
+    }
+    return cartData?.totalItems || 0;
+  }, [isFilledPreviewMode, items, cartData]);
+
+  const subtotal = useMemo(() => {
+    if (isFilledPreviewMode) {
+      return items.reduce(
+        (acc, it) => acc + Number(it.effectivePrice ?? it.price ?? 0) * Number(it.quantity || 1),
+        0
+      );
+    }
+    return Number(cartData?.totalPrice || 0);
+  }, [isFilledPreviewMode, items, cartData]);
+
+  const productDiscount = useMemo(() => {
+    if (isFilledPreviewMode) {
+      return items.reduce((acc, it) => {
+        const orig = Number(it.price || 0);
+        const eff = Number(it.effectivePrice ?? orig);
+        return acc + Math.max(0, orig - eff) * Number(it.quantity || 1);
+      }, 0);
+    }
+    return Number(cartData?.totalDiscount || 0);
+  }, [isFilledPreviewMode, items, cartData]);
+
+  const wishlistIds = isFilledPreviewMode
+    ? previewFavIds
+    : wishlistData?.productIds || [];
+
+  const loyalty = useMemo(() => {
+    if (isFilledPreviewMode) {
+      return {
+        tierName: extrasData?.loyalty?.tierName || "سطح برنزی",
+        pointsBalance: extrasData?.loyalty?.pointsBalance || 200,
+        estimatedPoints: subtotal > 0 ? Math.max(6, Math.floor(subtotal / 1000000)) : 0,
+        tierDiscount: subtotal >= 1000000 ? 50000 : 0,
+      };
+    }
+    return (
+      extrasData?.loyalty || {
+        tierName: "سطح برنزی",
+        pointsBalance: 0,
+        estimatedPoints: subtotal > 0 ? Math.max(1, Math.floor(subtotal / 1000000)) : 0,
+        tierDiscount: subtotal >= 1000000 ? 50000 : 0,
+      }
+    );
+  }, [isFilledPreviewMode, extrasData, subtotal]);
+
+  const upsells = useMemo(() => {
+    const inCartProductIds = new Set(items.map((it) => Number(it.productId)));
+    const apiUpsells = Array.isArray(extrasData?.upsells) ? extrasData.upsells : [];
+    const filteredApi = apiUpsells.filter((u) => !inCartProductIds.has(Number(u.id)));
+    if (filteredApi.length >= 3) return filteredApi.slice(0, 3);
+
+    const merged = [...filteredApi];
+    for (const p of catalogProducts) {
+      if (merged.length >= 3) break;
+      if (
+        !inCartProductIds.has(Number(p.id)) &&
+        !merged.some((m) => Number(m.id) === Number(p.id))
+      ) {
+        merged.push({
+          id: p.id,
+          title: p.title,
+          price: Number(p.off) > 0 && Number(p.off) < Number(p.price) ? Number(p.off) : Number(p.price || 0),
+          image: p.image,
+        });
+      }
+    }
+    return merged.slice(0, 3);
+  }, [extrasData, items, catalogProducts]);
+
+  const handleUpdateQty = (item, nextQty) => {
+    if (isFilledPreviewMode) {
+      if (nextQty <= 0) {
+        setPreviewItems((prev) => (prev || []).filter((x) => x.id !== item.id));
+      } else {
+        setPreviewItems((prev) =>
+          (prev || []).map((x) =>
+            x.id === item.id
+              ? {
+                  ...x,
+                  quantity: nextQty,
+                  lineTotal: Number(x.effectivePrice ?? x.price ?? 0) * nextQty,
+                }
+              : x
+          )
+        );
+      }
+      return;
+    }
+
+    if (nextQty <= 0) {
+      removeCartItem.mutate(item.id);
+    } else {
+      updateCartItem.mutate({ id: item.id, quantity: nextQty });
+    }
   };
-  const upsells = extrasData?.upsells || [];
-  const recommended = extrasData?.recommended || [];
+
+  const handleClearAll = () => {
+    if (isFilledPreviewMode) {
+      setPreviewItems([]);
+      return;
+    }
+    clearCart.mutate();
+  };
+
+  const handleToggleItemWishlist = (productId) => {
+    const numId = Number(productId);
+    if (isFilledPreviewMode) {
+      setPreviewFavIds((prev) =>
+        prev.includes(numId) ? prev.filter((id) => id !== numId) : [...prev, numId]
+      );
+      return;
+    }
+    toggleWishlist.mutate(productId);
+  };
+
+  const handleQuickAddUpsell = (u) => {
+    if (isFilledPreviewMode) {
+      const unitPrice = Number(u.price || 0);
+      setPreviewItems((prev) => {
+        const list = prev || [];
+        const existing = list.find((x) => Number(x.productId) === Number(u.id));
+        if (existing) {
+          const nextQty = Number(existing.quantity || 1) + 1;
+          return list.map((x) =>
+            Number(x.productId) === Number(u.id)
+              ? {
+                  ...x,
+                  quantity: nextQty,
+                  lineTotal: Number(x.effectivePrice ?? x.price ?? 0) * nextQty,
+                }
+              : x
+          );
+        }
+        return [
+          ...list,
+          {
+            id: `preview-${u.id}-${Date.now()}`,
+            productId: u.id,
+            title: u.title,
+            image: u.image,
+            price: unitPrice,
+            effectivePrice: unitPrice,
+            quantity: 1,
+            stockQuantity: 10,
+            warrantyTitle: "گارانتی خدمات ۲۴ ماهه دای‌تک",
+            lineTotal: unitPrice,
+          },
+        ];
+      });
+      return;
+    }
+    addToCart.mutate({ productId: u.id, quantity: 1 });
+  };
+
+  const isEffectiveLoading =
+    !isEmptyPreviewMode &&
+    (cartLoading || (isFilledPreviewMode && previewItems === null && catalogLoading));
 
   // Pre-fill buyer & address form with logged-in user info
   useEffect(() => {
@@ -215,11 +447,22 @@ export default function CartPage() {
 
   const shippingCost = step === "basket" ? 0 : Number(activeShippingMethod.cost || 0);
   const clubDiscount = Number(loyalty.tierDiscount || 0);
+  const upsellExtraDiscount = useMemo(() => {
+    if (isFilledPreviewMode) {
+      const distinctIds = new Set(items.map((it) => Number(it.productId)));
+      if (distinctIds.size < 2) return 0;
+      const minLine = Math.min(
+        ...items.map((it) => Number(it.lineTotal ?? Number(it.effectivePrice ?? it.price ?? 0) * Number(it.quantity || 1)))
+      );
+      return Math.round(minLine * 0.05);
+    }
+    return Number(cartData?.upsellExtraDiscount ?? extrasData?.upsellExtraDiscount ?? 0);
+  }, [isFilledPreviewMode, items, cartData, extrasData]);
   const couponDiscount = Number(appliedCoupon?.discountAmount || 0);
   const giftCardDiscount = Number(appliedGiftCard?.appliedAmount || 0);
   const finalPayable = Math.max(
     0,
-    subtotal + shippingCost - clubDiscount - couponDiscount - giftCardDiscount
+    subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount - giftCardDiscount
   );
 
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || null;
@@ -290,7 +533,10 @@ export default function CartPage() {
     setGiftCardMsg(null);
     if (!giftCardInput.trim()) return;
     try {
-      const maxRemaining = Math.max(0, subtotal + shippingCost - clubDiscount - couponDiscount);
+      const maxRemaining = Math.max(
+        0,
+        subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount
+      );
       const res = await validateGiftCard.mutateAsync({
         code: giftCardInput.trim(),
         subtotal: maxRemaining,
@@ -361,6 +607,10 @@ export default function CartPage() {
 
   const handlePlaceOrder = async () => {
     setErrorMsg("");
+    if (isFilledPreviewMode) {
+      setErrorMsg("در حالت پیش‌نمایش امکان ثبت سفارش واقعی وجود ندارد. لطفاً ابتدا کالاها را از فروشگاه به سبد خرید اضافه کنید.");
+      return;
+    }
     if (!selectedAddressId) {
       setErrorMsg("آدرس تحویل‌گیرنده (Ship To) انتخاب نشده است.");
       setStep("shipping");
@@ -528,7 +778,7 @@ export default function CartPage() {
                   </div>
                 </div>
                 <span className="text-[13px] font-[600] text-[#292A33] faNum shrink-0">
-                  {Number(it.lineTotal || 0).toLocaleString()} تومان
+                  {formatPrice(it.lineTotal || 0)} تومان
                 </span>
               </div>
             ))}
@@ -537,37 +787,43 @@ export default function CartPage() {
           <div className="border-t border-[#E6E7EF] pt-4 space-y-2 text-[13px] faNum">
             <div className="flex justify-between text-[#6F7285]">
               <span>جمع کالاها</span>
-              <span>{Number(completedOrder.subtotal || 0).toLocaleString()} تومان</span>
+              <span>{formatPrice(completedOrder.subtotal || 0)} تومان</span>
             </div>
             <div className="flex justify-between text-[#6F7285]">
               <span>هزینه ارسال</span>
               <span>
                 {Number(completedOrder.shippingCost || 0) > 0
-                  ? `${Number(completedOrder.shippingCost).toLocaleString()} تومان`
+                  ? `${formatPrice(completedOrder.shippingCost)} تومان`
                   : "رایگان / پس‌کرایه"}
               </span>
             </div>
             {Number(completedOrder.clubDiscount || 0) > 0 && (
               <div className="flex justify-between text-green-600">
                 <span>تخفیف رتبه باشگاه مشتریان</span>
-                <span>− {Number(completedOrder.clubDiscount).toLocaleString()} تومان</span>
+                <span>− {formatPrice(completedOrder.clubDiscount)} تومان</span>
+              </div>
+            )}
+            {Number(completedOrder.upsellExtraDiscount || 0) > 0 && (
+              <div className="flex justify-between text-green-600">
+                <span>تخفیف ۵٪ کالای مکمل</span>
+                <span>− {formatPrice(completedOrder.upsellExtraDiscount)} تومان</span>
               </div>
             )}
             {Number(completedOrder.couponDiscount || 0) > 0 && (
               <div className="flex justify-between text-green-600">
                 <span>تخفیف کد تخفیف</span>
-                <span>− {Number(completedOrder.couponDiscount).toLocaleString()} تومان</span>
+                <span>− {formatPrice(completedOrder.couponDiscount)} تومان</span>
               </div>
             )}
             {Number(completedOrder.giftCardDiscount || 0) > 0 && (
               <div className="flex justify-between text-green-600">
                 <span>کارت هدیه اعمال‌شده</span>
-                <span>− {Number(completedOrder.giftCardDiscount).toLocaleString()} تومان</span>
+                <span>− {formatPrice(completedOrder.giftCardDiscount)} تومان</span>
               </div>
             )}
             <div className="flex justify-between text-[15px] font-[700] text-[#F57313] pt-2 border-t border-[#E6E7EF]">
               <span>مبلغ نهایی سفارش</span>
-              <span>{Number(completedOrder.total || 0).toLocaleString()} تومان</span>
+              <span>{formatPrice(completedOrder.total || 0)} تومان</span>
             </div>
           </div>
 
@@ -591,40 +847,18 @@ export default function CartPage() {
   }
 
   return (
-    <div className="max-w-[1340px] mx-auto px-4 py-8 space-y-6 yekanImp">
-      {/* Stepper */}
-      <div className="bg-white border border-[#E6E7EF] rounded-[16px] p-4 flex flex-wrap items-center justify-center gap-2 sm:gap-4">
-        {STEPS.map((s, idx) => {
-          const stepIndex = STEPS.findIndex((x) => x.key === step);
-          const isCurrent = s.key === step;
-          const isDone = idx < stepIndex;
-          const canJump = idx <= stepIndex && items.length > 0;
-          return (
-            <React.Fragment key={s.key}>
-              <button
-                type="button"
-                disabled={!canJump}
-                onClick={() => canJump && setStep(s.key)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-[10px] text-[13px] transition-all ${
-                  isCurrent
-                    ? "bg-[#FFF3EB] border border-[#F57313] text-[#F57313] font-[600]"
-                    : isDone
-                    ? "bg-green-50 border border-green-200 text-green-700 cursor-pointer"
-                    : "bg-[#F9F9FD] border border-[#E6E7EF] text-[#6F7285]"
-                }`}
-              >
-                <span className="w-6 h-6 rounded-full bg-white border border-current flex items-center justify-center text-[11px] font-bold">
-                  {isDone ? "✓" : s.num}
-                </span>
-                <span>{s.label}</span>
-              </button>
-              {idx < STEPS.length - 1 && (
-                <div className="hidden sm:block w-10 h-[2px] bg-[#E6E7EF]" />
-              )}
-            </React.Fragment>
-          );
-        })}
-      </div>
+    <div className="max-w-[1340px] mx-auto px-4 py-6 sm:py-8 space-y-[32px] lg:space-y-[40px] yekanImp">
+      {/* 3-Step Stepper — Hidden when cart is empty (Figma 603:1882 vs 555:3838) */}
+      {!isEmptyPreviewMode && !isEffectiveLoading && items.length > 0 && (
+        <CartStepIndicator
+          currentStep={step}
+          onStepChange={(nextStep) => {
+            setErrorMsg("");
+            setStep(nextStep);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
+      )}
 
       {errorMsg && (
         <div className="bg-red-50 border border-red-200 text-red-600 rounded-[12px] px-4 py-3 text-[13px]">
@@ -632,162 +866,62 @@ export default function CartPage() {
         </div>
       )}
 
-      {cartLoading ? (
-        <div className="bg-white border border-[#E6E7EF] rounded-[20px] py-20 text-center text-[#6F7285]">
+      {isEffectiveLoading ? (
+        <div className="bg-white border border-[#E6E7EF] rounded-[20px] py-20 text-center text-[#6F7285] text-[14px]">
           در حال بارگذاری سبد خرید...
         </div>
       ) : items.length === 0 ? (
-        <div className="bg-white border border-[#E6E7EF] rounded-[20px] py-20 px-4 text-center space-y-4">
-          <p className="text-[18px] font-[600] text-[#292A33]">سبد خرید شما خالی است</p>
-          <p className="text-[13px] text-[#6F7285]">
-            محصولات مورد نظر خود را از فروشگاه دای‌تک انتخاب و به سبد خرید اضافه کنید.
-          </p>
-          <Link
-            href="/store"
-            className="inline-block px-6 py-3 rounded-[10px] bg-[#F57313] hover:bg-[#e2650c] text-white text-[13px] font-[500]"
-          >
-            مشاهده محصولات فروشگاه
-          </Link>
-        </div>
+        <EmptyCartView />
       ) : (
-        <>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Main Step Column */}
-            <div className="lg:col-span-8 space-y-5">
-              {/* STEP 1: BASKET */}
+        <div className="space-y-12 lg:space-y-[70px]">
+          {/* Main 2-Column RTL Layout: 983px Right + 20px Gap + 337px Left Sticky (Figma 555:3864) */}
+          <div className="flex flex-col lg:flex-row items-start gap-[20px]">
+            {/* Right Main Step Column (983px on 1340px container) */}
+            <div className="w-full flex-1 min-w-0 space-y-[20px]">
+              {/* STEP 1: BASKET — Matches Figma 592:1763 (Desktop) & 1040:13130 (Mobile) */}
               {step === "basket" && (
-                <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-5">
-                  <div className="flex items-center justify-between border-b border-[#E6E7EF] pb-4">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-[#F57313]" />
-                      <h1 className="text-[17px] font-[700] text-[#292A33]">
-                        سبد خرید{" "}
-                        <span className="text-[13px] font-normal text-[#6F7285] faNum">
-                          ({totalItems} کالا)
-                        </span>
+                <section className="space-y-[20px]" aria-label="اقلام سبد خرید">
+                  {/* Floating Header: سبد خرید + پاک کردن سبد خرید — Figma 775:5365 */}
+                  <div className="flex items-center justify-between gap-3 w-full">
+                    <div className="flex items-center gap-[10px]">
+                      <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
+                      <h1 className="text-[16px] lg:text-[18px] font-[600] text-[#292A33]">
+                        سبد خرید
                       </h1>
                     </div>
+
                     <button
                       type="button"
                       disabled={clearCart.isPending}
-                      onClick={() => clearCart.mutate()}
-                      className="text-[12px] bg-[#FFF3EB] text-[#F57313] hover:bg-red-50 hover:text-red-600 px-3 py-1.5 rounded-[8px] cursor-pointer transition-colors"
+                      onClick={handleClearAll}
+                      className="bg-[#FFF3EB] hover:bg-[#ffe7d6] text-[#F57313] h-[36px] px-[11px] py-[6px] rounded-full inline-flex items-center gap-[5px] text-[12px] sm:text-[13px] font-[400] transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                     >
-                      پاک کردن سبد خرید 🗑
+                      <span>پاک کردن سبد خرید</span>
+                      <ClearCartTrashIcon />
                     </button>
                   </div>
 
-                  <div className="divide-y divide-[#E6E7EF]/70">
+                  {/* Individual White Bordered Cart Item Cards — Figma 555:3910 */}
+                  <div className="flex flex-col gap-[20px]">
                     {items.map((item) => {
-                      const hasOff = Number(item.price) > Number(item.effectivePrice);
                       const isFav = wishlistIds.includes(Number(item.productId));
                       return (
-                        <div
+                        <CartItem
                           key={item.id}
-                          className="py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                        >
-                          <div className="flex items-center gap-4 min-w-0 flex-1">
-                            <Link
-                              href={`/store/${item.productId}`}
-                              className="w-24 h-24 rounded-[14px] bg-[#F9F9FD] border border-[#E6E7EF] p-2 flex items-center justify-center shrink-0"
-                            >
-                              <img
-                                src={item.image || "/images/blog1.png"}
-                                alt={item.title}
-                                className="max-h-full max-w-full object-contain"
-                              />
-                            </Link>
-
-                            <div className="min-w-0 space-y-1.5">
-                              <Link
-                                href={`/store/${item.productId}`}
-                                className="text-[14px] font-[600] text-[#292A33] hover:text-[#F57313] block"
-                              >
-                                {item.title}
-                              </Link>
-                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#6F7285]">
-                                {item.variantLabel && (
-                                  <span className="bg-[#FFF3EB] text-[#F57313] px-2.5 py-0.5 rounded-full font-[500]">
-                                    تنوع: {item.variantLabel}
-                                  </span>
-                                )}
-                                <span>{item.warrantyTitle}</span>
-                                <span className="text-green-600">موجود در انبار فروشگاه</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-col items-end justify-between gap-3 w-full sm:w-auto">
-                            {/* Figma per-item Wishlist button */}
-                            <button
-                              type="button"
-                              disabled={toggleWishlist.isPending}
-                              onClick={() => toggleWishlist.mutate(item.productId)}
-                              className={`text-[11px] px-3 py-1 rounded-[8px] border cursor-pointer transition-colors ${
-                                isFav
-                                  ? "border-[#F57313] bg-[#FFF3EB] text-[#F57313] font-[500]"
-                                  : "border-[#E6E7EF] text-[#6F7285] hover:border-[#F57313] hover:text-[#F57313]"
-                              }`}
-                            >
-                              {isFav ? "در موردعلاقه‌ها ♥" : "اضافه به موردعلاقه ♡"}
-                            </button>
-
-                            <div className="flex items-center justify-between sm:justify-end w-full gap-4">
-                              <div className="text-left faNum">
-                                {hasOff && (
-                                  <p className="text-[11px] text-[#6F7285] line-through">
-                                    {Number(item.price * item.quantity).toLocaleString()} تومان
-                                  </p>
-                                )}
-                                <p className="text-[15px] font-[700] text-[#F57313]">
-                                  {Number(item.lineTotal || 0).toLocaleString()}{" "}
-                                  <span className="text-[11px] font-normal">تومان</span>
-                                </p>
-                              </div>
-
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={updateCartItem.isPending || removeCartItem.isPending}
-                                  onClick={() =>
-                                    item.quantity <= 1
-                                      ? removeCartItem.mutate(item.id)
-                                      : updateCartItem.mutate({
-                                          itemId: item.id,
-                                          quantity: item.quantity - 1,
-                                        })
-                                  }
-                                  className="w-8 h-8 rounded-[8px] border border-[#E6E7EF] bg-[#F9F9FD] hover:border-[#F57313] text-[#292A33] font-bold cursor-pointer"
-                                >
-                                  {item.quantity <= 1 ? "🗑" : "−"}
-                                </button>
-                                <span className="w-8 text-center text-[13px] font-[600] text-[#292A33] faNum">
-                                  {item.quantity}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    updateCartItem.isPending ||
-                                    (item.stockQuantity > 0 && item.quantity >= item.stockQuantity)
-                                  }
-                                  onClick={() =>
-                                    updateCartItem.mutate({
-                                      itemId: item.id,
-                                      quantity: item.quantity + 1,
-                                    })
-                                  }
-                                  className="w-8 h-8 rounded-[8px] border border-[#E6E7EF] bg-[#F9F9FD] hover:border-[#F57313] disabled:opacity-40 text-[#292A33] font-bold cursor-pointer"
-                                >
-                                  +
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
+                          item={item}
+                          isFav={isFav}
+                          busy={updateCartItem.isPending || removeCartItem.isPending}
+                          wishlistBusy={toggleWishlist.isPending}
+                          onIncrement={() => handleUpdateQty(item, Number(item.quantity || 1) + 1)}
+                          onDecrementOrRemove={() =>
+                            handleUpdateQty(item, Number(item.quantity || 1) - 1)
+                          }
+                          onToggleWishlist={() => handleToggleItemWishlist(item.productId)}
+                        />
                       );
                     })}
                   </div>
-                </div>
+                </section>
               )}
 
               {/* STEP 2: SHIPPING & BUYER INFO */}
@@ -1106,7 +1240,7 @@ export default function CartPage() {
                             </div>
                             <span className="text-[13px] font-[600] text-[#F57313] faNum shrink-0">
                               {Number(m.cost) > 0
-                                ? `${Number(m.cost).toLocaleString()} تومان`
+                                ? `${formatPrice(m.cost)} تومان`
                                 : m.id === "tipax"
                                 ? "پس‌کرایه"
                                 : "رایگان"}
@@ -1400,7 +1534,7 @@ export default function CartPage() {
                               {item.quantity} عدد
                             </span>
                             <span className="font-[600] text-[#292A33]">
-                              {Number(item.lineTotal || 0).toLocaleString()} تومان
+                              {formatPrice(item.lineTotal || 0)} تومان
                             </span>
                           </div>
                         </div>
@@ -1411,252 +1545,85 @@ export default function CartPage() {
               )}
             </div>
 
-            {/* Left Sticky Sidebar Column (Summary + Ranking/Club + Upsells per Figma) */}
-            <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-6">
-              {/* 1. Order Summary Box */}
-              <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4 text-[13px] faNum">
-                <h2 className="text-[15px] font-[700] text-[#292A33] border-b border-[#E6E7EF] pb-3">
-                  سبد خرید ({totalItems} محصول)
-                </h2>
+            {/* Left Sticky Sidebar Column (337px on desktop — Figma 775:5389) */}
+            <aside className="w-full lg:w-[337px] shrink-0 flex flex-col gap-[20px] lg:sticky lg:top-6">
+              {/* 1. Cart Summary Card — Figma 555:3865 */}
+              <CartSummary
+                step={step}
+                totalItems={totalItems}
+                totalDiscountDisplay={productDiscount + clubDiscount + upsellExtraDiscount + couponDiscount + giftCardDiscount}
+                shippingCost={shippingCost}
+                shippingMethodId={shippingMethodId}
+                clubDiscount={clubDiscount}
+                upsellExtraDiscount={upsellExtraDiscount}
+                couponDiscount={couponDiscount}
+                appliedCouponCode={appliedCoupon?.code || ""}
+                giftCardDiscount={giftCardDiscount}
+                appliedGiftCardCode={appliedGiftCard?.code || ""}
+                finalPayable={finalPayable}
+                isSubmitting={placeOrder.isPending}
+                onNextStep={() => {
+                  if (step === "basket") {
+                    setErrorMsg("");
+                    setStep("shipping");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  } else if (step === "shipping") {
+                    handleProceedFromShipping();
+                  }
+                }}
+                onPrevStep={() => {
+                  setErrorMsg("");
+                  setStep(step === "payment" ? "shipping" : "basket");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                onPlaceOrder={handlePlaceOrder}
+              />
 
-                <div className="space-y-2.5">
-                  <div className="flex justify-between text-[#6F7285]">
-                    <span>جمع قیمت کالاها</span>
-                    <span>{(subtotal + productDiscount).toLocaleString()} تومان</span>
-                  </div>
-
-                  {productDiscount > 0 && (
-                    <div className="flex justify-between text-green-600">
-                      <span>جمع تخفیف‌ها</span>
-                      <span>− {productDiscount.toLocaleString()} تومان</span>
-                    </div>
-                  )}
-
-                  {clubDiscount > 0 && (
-                    <div className="flex justify-between text-green-600">
-                      <span>تخفیف بر اساس رتبه ({loyalty.tierName})</span>
-                      <span>− {clubDiscount.toLocaleString()} تومان</span>
-                    </div>
-                  )}
-
-                  {step !== "basket" && (
-                    <div className="flex justify-between text-[#6F7285]">
-                      <span>هزینه ارسال</span>
-                      <span>
-                        {shippingCost > 0
-                          ? `${shippingCost.toLocaleString()} تومان`
-                          : shippingMethodId === "tipax"
-                          ? "پس‌کرایه"
-                          : "رایگان"}
-                      </span>
-                    </div>
-                  )}
-
-                  {couponDiscount > 0 && (
-                    <div className="flex justify-between text-green-600">
-                      <span>کد تخفیف ({appliedCoupon?.code})</span>
-                      <span>− {couponDiscount.toLocaleString()} تومان</span>
-                    </div>
-                  )}
-
-                  {giftCardDiscount > 0 && (
-                    <div className="flex justify-between text-green-600">
-                      <span>کارت هدیه ({appliedGiftCard?.code})</span>
-                      <span>− {giftCardDiscount.toLocaleString()} تومان</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="border-t border-[#E6E7EF] pt-3 flex justify-between items-center text-[15px] font-[700] text-[#F57313]">
-                  <span>جمع سبد خرید</span>
-                  <span>{finalPayable.toLocaleString()} تومان</span>
-                </div>
-
-                {step === "basket" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setErrorMsg("");
-                      setStep("shipping");
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                    className="w-full h-[48px] bg-[#F57313] hover:bg-[#e2650c] text-white rounded-[10px] font-[600] cursor-pointer transition-colors"
-                  >
-                    مرحله بعدی سفارش
-                  </button>
-                )}
-
-                {step === "shipping" && (
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      onClick={handleProceedFromShipping}
-                      className="w-full h-[48px] bg-[#F57313] hover:bg-[#e2650c] text-white rounded-[10px] font-[600] cursor-pointer transition-colors"
-                    >
-                      مرحله بعدی سفارش
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStep("basket")}
-                      className="w-full h-[38px] border border-[#E6E7EF] text-[#6F7285] hover:text-[#292A33] rounded-[10px] text-[12px] cursor-pointer"
-                    >
-                      بازگشت به سبد خرید
-                    </button>
-                  </div>
-                )}
-
-                {step === "payment" && (
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      disabled={placeOrder.isPending}
-                      onClick={handlePlaceOrder}
-                      className="w-full h-[48px] bg-[#F57313] hover:bg-[#e2650c] disabled:bg-gray-300 text-white rounded-[10px] font-[600] cursor-pointer transition-colors"
-                    >
-                      {placeOrder.isPending ? "در حال ثبت سفارش..." : "پرداخت و ثبت سفارش"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStep("shipping")}
-                      className="w-full h-[38px] border border-[#E6E7EF] text-[#6F7285] hover:text-[#292A33] rounded-[10px] text-[12px] cursor-pointer"
-                    >
-                      بازگشت به مرحله ارسال
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2 pt-1 text-[11px] text-[#6F7285]">
-                  <Image src={solarDelivery} alt="delivery" width={20} height={20} />
-                  <span>
-                    هزینه‌ی ارسال پس از انتخاب نحوه‌ی ارسال، به مبلغ کل اضافه می‌شود.
-                  </span>
-                </div>
-              </div>
-
-              {/* 2. Figma Customer Club / Ranking Box (Step 1 & 2) */}
+              {/* 2. Customer Club / Loyalty Card — Figma 796:9936 */}
               {step !== "payment" && (
-                <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-5 space-y-3 text-[13px] faNum">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#6F7285]">سطح شما</span>
-                    <span className="bg-[#FFF3EB] text-[#F57313] px-3 py-1 rounded-full text-[11px] font-[600]">
-                      ★ {loyalty.tierName}
-                    </span>
-                  </div>
-                  <div className="border-t border-[#F1F1FB] pt-2.5 flex items-center justify-between">
-                    <span className="text-[#6F7285]">امتیاز شما</span>
-                    <span className="font-[600] text-[#292A33]">
-                      {loyalty.pointsBalance} امتیاز
-                    </span>
-                  </div>
-                  <div className="border-t border-[#F1F1FB] pt-2.5 flex items-center justify-between">
-                    <span className="text-[#6F7285]">امتیاز شما از این خرید</span>
-                    <span className="font-[600] text-[#F57313]">
-                      +{loyalty.estimatedPoints} امتیاز
-                    </span>
-                  </div>
-                  <div className="border-t border-[#F1F1FB] pt-2.5 flex items-center justify-between">
-                    <span className="text-[#6F7285]">تخفیف بر اساس رتبه</span>
-                    <span className="font-[600] text-green-600">
-                      {clubDiscount.toLocaleString()} تومان
-                    </span>
-                  </div>
-                </div>
+                <CartRankingBox
+                  tierName={loyalty.tierName}
+                  pointsBalance={loyalty.pointsBalance}
+                  estimatedPoints={loyalty.estimatedPoints}
+                  tierDiscount={clubDiscount}
+                />
               )}
 
-              {/* 3. Figma Upsell / Cross-Sell Quick-Add Box (Step 1) */}
-              {step === "basket" && upsells.length > 0 && (
-                <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-5 space-y-3">
-                  <p className="text-[12px] font-[600] text-[#292A33]">
-                    با افزودن یکی از این کالاها، امتیاز بیشتری بگیرید!
-                  </p>
-                  <div className="space-y-2.5">
-                    {upsells.map((u) => (
-                      <div
-                        key={u.id}
-                        className="flex items-center justify-between gap-2 p-2.5 rounded-[12px] border border-[#E6E7EF]/70 bg-[#F9F9FD]"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={u.image || "/images/blog1.png"}
-                            alt={u.title}
-                            className="w-10 h-10 object-contain rounded-[8px] bg-white p-1 shrink-0"
-                          />
-                          <div className="min-w-0">
-                            <Link
-                              href={`/store/${u.id}`}
-                              className="text-[11px] font-[500] text-[#292A33] hover:text-[#F57313] truncate block"
-                            >
-                              {u.title}
-                            </Link>
-                            <p className="text-[11px] text-[#F57313] font-[600] faNum">
-                              {Number(u.price || 0).toLocaleString()} تومان
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={addToCart.isPending}
-                          onClick={() => addToCart.mutate({ productId: u.id, quantity: 1 })}
-                          title="افزودن به سبد خرید"
-                          className="w-8 h-8 rounded-[8px] bg-[#FFF3EB] hover:bg-[#F57313] text-[#F57313] hover:text-white font-bold text-base flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                        >
-                          +
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              {/* 3. Cross-Sell Upsell Suggestions — Figma 796:9977 */}
+              {step === "basket" && (
+                <CartUpsellSuggestions
+                  upsells={upsells}
+                  onQuickAdd={handleQuickAddUpsell}
+                  busy={addToCart.isPending}
+                />
               )}
             </aside>
           </div>
 
-          {/* 4. Figma Bottom Recommended Products Section (Step 1) */}
-          {step === "basket" && recommended.length > 0 && (
-            <section className="pt-4 space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#F57313]" />
-                <h2 className="text-[16px] font-[700] text-[#292A33]">محصولات پیشنهادی</h2>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                {recommended.map((p) => (
-                  <div
-                    key={p.id}
-                    className="bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-[16px] p-4 flex flex-col justify-between gap-3 transition-all"
-                  >
-                    <Link
-                      href={`/store/${p.id}`}
-                      className="h-[130px] flex items-center justify-center bg-[#F9F9FD] rounded-[12px] p-2"
-                    >
-                      <img
-                        src={p.image || "/images/blog1.png"}
-                        alt={p.title}
-                        className="max-h-full max-w-full object-contain"
-                      />
-                    </Link>
-                    <div className="space-y-1.5 text-center">
-                      <Link
-                        href={`/store/${p.id}`}
-                        className="text-[12px] font-[500] text-[#292A33] hover:text-[#F57313] line-clamp-2 min-h-[34px]"
-                      >
-                        {p.title}
-                      </Link>
-                      <p className="text-[13px] font-[700] text-[#F57313] faNum">
-                        {Number(p.price || 0).toLocaleString()} تومان
-                      </p>
-                    </div>
-                    <Link
-                      href={`/store/${p.id}`}
-                      className="w-full py-2 rounded-[8px] bg-[#FFF3EB] hover:bg-[#F57313] text-[#F57313] hover:text-white text-[12px] font-[500] text-center transition-colors"
-                    >
-                      مشاهده و خرید
-                    </Link>
-                  </div>
-                ))}
-              </div>
-            </section>
+          {/* 4. Bottom Recommended Products 5-Card Slider — Figma 555:3981 */}
+          {step === "basket" && (
+            <RecommendedProductsSlider
+              excludeProductIds={items.map((it) => it.productId)}
+            />
           )}
-        </>
+        </div>
       )}
     </div>
+  );
+}
+
+export default function CartPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-[1340px] mx-auto px-4 py-12 yekanImp">
+          <div className="bg-white border border-[#E6E7EF] rounded-[20px] py-20 text-center text-[#6F7285] text-[14px]">
+            در حال بارگذاری سبد خرید...
+          </div>
+        </div>
+      }
+    >
+      <CartPageContent />
+    </Suspense>
   );
 }

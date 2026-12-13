@@ -74,7 +74,7 @@ const ProductCard = ({ product }) => {
       <article className="hidden lg:flex flex-col justify-between items-center w-full h-[360px] bg-white border border-[#E6E7EF] hover:border-[#D7D9E8] hover:shadow-[0px_6px_0px_#F1F1FB] rounded-[18px] transition-all duration-300 relative overflow-hidden">
         {/* Top-Right Discount Badge (Figma 381:160) */}
         {hasDiscount && discountPercent > 0 && !isOutOfStock && (
-          <div className="absolute top-[15px] right-[15px] z-10 w-[48px] h-[48px] rounded-[8px] bg-[#F57313] text-white flex flex-col items-center justify-center leading-none select-none shadow-sm">
+          <div className="absolute top-[15px] right-[15px] z-20 w-[48px] h-[48px] rounded-[8px] bg-[#F57313] text-white flex flex-col items-center justify-center leading-none select-none shadow-sm pointer-events-none">
             <span className="faNum text-[16px] font-[600]">
               {discountPercent.toLocaleString("fa-IR")}٪
             </span>
@@ -84,7 +84,7 @@ const ProductCard = ({ product }) => {
 
         {/* Top-Left Rating Pill (Figma 350:2481 — revealed on hover) */}
         {ratingLabel && (
-          <div className="absolute top-[18px] left-[16px] z-10 flex items-center gap-[3px] bg-[#F1F1FB] px-[7px] py-[4px] rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+          <div className="absolute top-[18px] left-[16px] z-20 flex items-center gap-[3px] bg-[#F1F1FB] px-[7px] py-[4px] rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
             <span className="faNum text-[#292A33] text-[12px] font-[400] leading-none pt-[1px]">
               {ratingLabel}
             </span>
@@ -99,21 +99,20 @@ const ProductCard = ({ product }) => {
         )}
 
         {/* Product Image Area */}
-        <div className="w-full h-[228px] flex items-center justify-center px-5 pt-6 pb-3 shrink-0">
+        <div className="relative z-0 w-full h-[228px] flex items-center justify-center px-5 pt-6 pb-3 shrink-0 overflow-hidden">
           <img
             src={imgSrc}
             alt={title}
-            loading="lazy"
             onError={() => {
               if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
             }}
-            className="max-h-[185px] max-w-[205px] w-auto h-auto object-contain transition-transform duration-300 group-hover:scale-105"
+            className="relative z-0 max-h-[185px] max-w-full w-auto h-auto object-contain rounded-[10px] transition-transform duration-300 group-hover:scale-105"
           />
         </div>
 
         {/* Bottom Info & Hover CTA */}
-        <div className="w-full flex-1 border-t border-[#E6E7EF] px-4 py-3.5 flex flex-col items-center justify-between relative bg-white">
-          <h3 className="text-[13px] font-[400] text-[#292A33] text-center line-clamp-1 w-full leading-[22px]">
+        <div className="w-full flex-1 border-t border-[#E6E7EF] px-4 py-3 flex flex-col items-center justify-between relative bg-white">
+          <h3 className="text-[13px] font-[600] text-[#292A33] text-center line-clamp-2 w-full leading-[21px]">
             {title}
           </h3>
 
@@ -198,17 +197,16 @@ const ProductCard = ({ product }) => {
           <img
             src={imgSrc}
             alt={title}
-            loading="lazy"
             onError={() => {
               if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
             }}
-            className="max-h-[130px] max-w-[140px] w-auto h-auto object-contain"
+            className="max-h-[130px] max-w-full w-auto h-auto object-contain rounded-[8px]"
           />
         </div>
 
         {/* Bottom Info Area (117px) */}
         <div className="w-full flex-1 border-t border-[#E6E7EF] px-2.5 py-2 flex flex-col items-center justify-between">
-          <h3 className="text-[11px] font-[400] text-[#292A33] text-center line-clamp-2 leading-[18px] w-full">
+          <h3 className="text-[11px] font-[600] text-[#292A33] text-center line-clamp-2 leading-[18px] w-full">
             {title}
           </h3>
 

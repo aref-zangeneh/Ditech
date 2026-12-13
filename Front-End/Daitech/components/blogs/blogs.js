@@ -15,6 +15,45 @@ import { useBlogs } from "@/hooks/useBlogs";
 
 const FALLBACK_IMAGE = "/images/blog1.png";
 
+const DEFAULT_BLOG_POSTS = [
+  {
+    id: "default-1",
+    slug: "guide-to-buying-home-projector",
+    title: "راهنمای جامع خرید ویدئو پروژکتور خانگی و نکات انتخاب بهترین مدل",
+    image: "/images/blog1.png",
+    publishedLabel: "۲۰ روز پیش",
+    readingTimeMinutes: 0,
+    tags: [],
+  },
+  {
+    id: "default-2",
+    slug: "projector-brightness-and-contrast",
+    title: "تفاوت شدت روشنایی انسی لومن و کنتراست در کیفیت تصویر پروژکتور",
+    image: "/images/blog2.png",
+    publishedLabel: "۲۰ روز پیش",
+    readingTimeMinutes: 0,
+    tags: [],
+  },
+  {
+    id: "default-3",
+    slug: "cinema-projector-setup-home",
+    title: "چطور با هزینه مناسب یک سینمای خانگی حرفه‌ای در منزل بسازیم؟",
+    image: "/images/blog3.png",
+    publishedLabel: "۲۰ روز پیش",
+    readingTimeMinutes: 0,
+    tags: [],
+  },
+  {
+    id: "default-4",
+    slug: "gaming-projector-vs-tv",
+    title: "مقایسه ویدئو پروژکتور گیمینگ و تلویزیون 4K برای تجربه بازی روی صفحه بزرگ",
+    image: "/images/blog4.png",
+    publishedLabel: "۲۰ روز پیش",
+    readingTimeMinutes: 0,
+    tags: [],
+  },
+];
+
 function BlogSlideCard({ post, compact = false }) {
   const initialImg =
     post && typeof post.image === "string" && post.image.trim()
@@ -45,17 +84,11 @@ function BlogSlideCard({ post, compact = false }) {
         <img
           src={imgSrc}
           alt={post.title || "مقاله دای‌تک"}
-          loading="lazy"
           onError={() => {
             if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
           }}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
         />
-        {Array.isArray(post.tags) && post.tags.length > 0 && (
-          <span className="absolute top-3 right-3 bg-white/90 backdrop-blur-xs text-[#292A33] text-[11px] font-[500] px-2.5 py-1 rounded-full shadow-xs">
-            {post.tags[0]}
-          </span>
-        )}
       </div>
 
       {/* Title & Meta — Matches Figma 350:2988 */}
@@ -92,11 +125,8 @@ const Blogs = () => {
     featuredOnly: true,
   });
 
-  const posts = Array.isArray(data?.posts) ? data.posts : [];
-
-  if (!isLoading && (isError || posts.length === 0)) {
-    return null;
-  }
+  const apiPosts = Array.isArray(data?.posts) ? data.posts : [];
+  const posts = apiPosts.length > 0 ? apiPosts : DEFAULT_BLOG_POSTS;
 
   return (
     <section

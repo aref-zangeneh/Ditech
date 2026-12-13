@@ -118,12 +118,15 @@ function StoreContent() {
 
     return (
         <div className="w-full max-w-[1340px] mx-auto px-4 py-6 yekanImp">
-            {/* Figma 457:1028 — Breadcrumb */}
-            <nav className="flex flex-wrap items-center gap-2 text-[12px] text-[#6F7285] mb-5">
+            {/* Figma 457:1028 — Breadcrumb Pill */}
+            <nav
+                aria-label="مسیر صفحه"
+                className="inline-flex flex-wrap items-center gap-2 bg-white border border-[#E6E7EF] rounded-[10px] px-3.5 py-2 text-[12px] text-[#6F7285] mb-5"
+            >
                 <Link href="/" className="hover:text-[#F57313] transition-colors">
                     صفحه اصلی
                 </Link>
-                <span>‹</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#9CA0B5] shrink-0"><path d="m15 18-6-6 6-6" /></svg>
                 <Link
                     href="/store"
                     onClick={(e) => {
@@ -132,13 +135,17 @@ function StoreContent() {
                             resetAllFilters();
                         }
                     }}
-                    className="hover:text-[#F57313] transition-colors"
+                    className={`transition-colors ${
+                        filters.category?.length === 1 || filters.brand?.length === 1 || filters.tag
+                            ? "hover:text-[#F57313]"
+                            : "text-[#292A33] font-[500]"
+                    }`}
                 >
                     فروشگاه
                 </Link>
                 {(filters.category?.length === 1 || filters.brand?.length === 1 || filters.tag) && (
                     <>
-                        <span>‹</span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#9CA0B5] shrink-0"><path d="m15 18-6-6 6-6" /></svg>
                         <span className="text-[#292A33] font-[500]">
                             {filters.category?.[0] || filters.brand?.[0] || filters.tag}
                         </span>
@@ -146,7 +153,7 @@ function StoreContent() {
                 )}
             </nav>
 
-            {/* Figma 457:1033 — Page Heading & 5 Quick Category Cards */}
+            {/* Figma 457:1033 — Page Heading & Quick Category Cards */}
             <div className="flex flex-col gap-4 mb-8">
                 <div className="flex items-center gap-2.5">
                     <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
@@ -157,7 +164,28 @@ function StoreContent() {
 
                 {quickCategories.length > 0 && (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-                        {quickCategories.map((cat) => {
+                        {/* Default Unfiltered "All Products" Card — Makes exact 5-card row matching Figma 457:1033 */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setFilters((prev) => ({ ...prev, category: [] }));
+                                setPage(1);
+                                if (categoryParam) {
+                                    router.replace("/store");
+                                }
+                            }}
+                            className={`col-span-2 sm:col-span-1 h-[64px] sm:h-[96px] lg:h-[108px] px-3 rounded-[16px] border transition-all duration-200 flex flex-col items-center justify-center text-center cursor-pointer ${
+                                !filters.category || filters.category.length === 0
+                                    ? "bg-white border-[#E6E7EF] text-[#292A33] font-[600] shadow-[0_10px_28px_rgba(41,42,51,0.07)]"
+                                    : "bg-[#F1F1FB]/75 border-transparent text-[#292A33] hover:border-[#E6E7EF] hover:bg-white font-[500]"
+                            }`}
+                        >
+                            <span className="text-[13px] lg:text-[14px] leading-snug">
+                                همه محصولات
+                            </span>
+                        </button>
+
+                        {quickCategories.slice(0, 4).map((cat) => {
                             const isActive = filters.category?.includes(cat.name);
                             return (
                                 <button
@@ -168,20 +196,15 @@ function StoreContent() {
                                         setFilters((prev) => ({ ...prev, category: nextCats }));
                                         setPage(1);
                                     }}
-                                    className={`h-[72px] sm:h-[96px] lg:h-[112px] px-3 rounded-[16px] border transition-all duration-200 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer ${
+                                    className={`h-[72px] sm:h-[96px] lg:h-[108px] px-3 rounded-[16px] border transition-all duration-200 flex flex-col items-center justify-center text-center cursor-pointer ${
                                         isActive
-                                            ? "bg-[#FFF3EB] border-[#F57313] text-[#F57313] font-[600] shadow-xs"
-                                            : "bg-[#F1F1FB]/60 border-[#E6E7EF] text-[#292A33] hover:border-[#F57313] hover:bg-white font-[500]"
+                                            ? "bg-white border-[#E6E7EF] text-[#292A33] font-[600] shadow-[0_10px_28px_rgba(41,42,51,0.07)]"
+                                            : "bg-[#F1F1FB]/75 border-transparent text-[#292A33] hover:border-[#E6E7EF] hover:bg-white font-[500]"
                                     }`}
                                 >
                                     <span className="text-[13px] lg:text-[14px] leading-snug">
                                         {cat.name}
                                     </span>
-                                    {cat.productCount > 0 && (
-                                        <span className="faNum text-[11px] text-[#6F7285]">
-                                            {Number(cat.productCount).toLocaleString("fa-IR")} محصول
-                                        </span>
-                                    )}
                                 </button>
                             );
                         })}
@@ -196,10 +219,10 @@ function StoreContent() {
                     <button
                         type="button"
                         onClick={() => setMobileFiltersOpen((v) => !v)}
-                        className="w-full py-2.5 px-4 rounded-[12px] bg-white border border-[#E6E7EF] text-[#292A33] text-[13px] font-[500] flex items-center justify-between cursor-pointer yekanImp"
+                        className="w-full py-2.5 px-3.5 sm:px-4 rounded-[12px] bg-white border border-[#E6E7EF] text-[#292A33] text-[12px] sm:text-[13px] font-[500] flex items-center justify-between gap-2 text-right cursor-pointer yekanImp"
                     >
-                        <span>فیلترهای جستجو (دسته‌بندی، برند، قیمت)</span>
-                        <span className="text-[#F57313]">
+                        <span className="min-w-0 truncate">فیلترهای جستجو (دسته‌بندی، برند، قیمت)</span>
+                        <span className="text-[#F57313] shrink-0 whitespace-nowrap">
                             {mobileFiltersOpen ? "بستن ▴" : "مشاهده ▾"}
                         </span>
                     </button>
@@ -209,7 +232,7 @@ function StoreContent() {
                 <aside
                     className={`${
                         mobileFiltersOpen ? "block" : "hidden"
-                    } lg:block w-full lg:w-[260px] shrink-0 space-y-4`}
+                    } lg:block w-full lg:w-[255px] shrink-0 space-y-4`}
                 >
                     <FilterSidebar
                         filters={filters}
