@@ -1662,7 +1662,8 @@ namespace Presentation.Areas.Admin.Factories
                     var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
                     shipmentModel.CustomerName = await _customerService.GetCustomerFullNameAsync(customer);
 
-                    var recipientAddress = await _addressService.GetAddressByIdAsync(order.BillingAddressId);
+                    var recipientAddressId = order.ShippingAddressId ?? order.PickupAddressId ?? order.BillingAddressId;
+                    var recipientAddress = await _addressService.GetAddressByIdAsync(recipientAddressId);
                     if (recipientAddress != null)
                     {
                         shipmentModel.RecipientFullName = recipientAddress.FirstName + " " + recipientAddress.LastName;

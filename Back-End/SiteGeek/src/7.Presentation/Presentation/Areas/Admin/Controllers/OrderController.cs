@@ -116,7 +116,8 @@ namespace Presentation.Areas.Admin.Controllers
             OrderSettings orderSettings, IWorkflowSMSService workflowSMSService,
             IPaymentTransactionService paymentTransactionService, IPaymentModelFactory paymentModelFactory,
             ISettingService settingService,
-            ICustomerClubService customerClubService)
+            ICustomerClubService customerClubService,
+            IGenericAttributeService genericAttributeService)
         {
             _addressAttributeParser = addressAttributeParser;
             _addressService = addressService;
@@ -151,6 +152,7 @@ namespace Presentation.Areas.Admin.Controllers
             _paymentModelFactory = paymentModelFactory;
             _settingService = settingService;
             _customerClubService = customerClubService;
+            _genericAttributeService = genericAttributeService;
         }
 
         #endregion
@@ -1242,7 +1244,39 @@ namespace Presentation.Areas.Admin.Controllers
 
             var orderModel = new OrderModel();
             var model = await _orderModelFactory.PrepareOrderModelAsync(orderModel, order);
-            model.Customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+            var liveCustomer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+
+            // Prefer the order's frozen Bill-To tax/legal snapshot so historical official
+            // invoices stay 100% immutable even if the buyer later edits their profile.
+            var snapshotJson = _genericAttributeService != null
+                ? await _genericAttributeService.GetAttributeAsync<string>(order, OrderBillingSnapshot.GenericAttributeKey)
+                : null;
+            var snapshot = OrderBillingSnapshot.Deserialize(snapshotJson);
+
+            if (snapshot != null)
+            {
+                model.LegalInvoice = snapshot.LegalInvoice;
+                model.Customer = new Domain.Entities.Customers.Customer
+                {
+                    Id = liveCustomer?.Id ?? order.CustomerId,
+                    Firstname = snapshot.FirstName,
+                    Lastname = snapshot.LastName,
+                    Email = snapshot.Email,
+                    Phone = snapshot.Phone,
+                    NationalCode = snapshot.NationalCode,
+                    Company = snapshot.Company,
+                    EconomicCode = snapshot.EconomicCode,
+                    NationalId = snapshot.CompanyNationalId,
+                    RegistrationNumber = snapshot.RegistrationNumber,
+                    CitizenCode = liveCustomer?.CitizenCode ?? string.Empty,
+                    Fax = snapshot.LandlinePhone
+                };
+            }
+            else
+            {
+                model.Customer = liveCustomer;
+            }
+
             return View(model);
         }
 

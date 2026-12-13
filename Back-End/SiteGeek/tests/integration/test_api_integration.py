@@ -191,6 +191,12 @@ def cleanup_synthetic_db_records():
                 f'DELETE FROM "GenericAttribute" WHERE "KeyGroup" = \'ProductDissatisfaction\' '
                 f'AND "Value" LIKE \'%[AUTOTEST]%\';'
             )
+            sql_parts.append(
+                f'DELETE FROM "GenericAttribute" WHERE "KeyGroup" = \'Customer\' AND "EntityId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "GenericAttribute" WHERE "KeyGroup" = \'Order\' AND "EntityId" IN (SELECT "Id" FROM "Order" WHERE "CustomerId" IN ({cid_csv}));'
+            )
             # Clear FK back-references first before deleting orders/addresses/customers
             sql_parts.append(
                 f'UPDATE "Customer" SET "BillingAddress_Id" = NULL, "ShippingAddress_Id" = NULL '
@@ -1554,6 +1560,313 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
         self.assertEqual(matched_ord["paymentStatusId"], 30)
         self.assertEqual(float(matched_ord["total"]), expected_total)
         self.assertEqual(len(matched_ord["items"]), 2)
+
+    def test_02_bill_to_ship_to_dual_identity_tax_validation_and_immutability(self):
+        hdrs = self._create_authenticated_user()
+
+        # 1. Tax validation guards on profile
+        s_bad_nat, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {"firstName": "تست-اتوماتیک", "nationalCode": "12345"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_bad_nat, 400)
+
+        s_bad_comp_nid, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {"company": "شرکت الف", "companyNationalId": "12345"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_bad_comp_nid, 400)
+
+        # 2. Save Individual identity first, then Legal identity -> BOTH must coexist non-destructively!
+        s_p1, d_p1, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {
+                "firstName": "تست-اتوماتیک",
+                "lastName": "خریدار",
+                "nationalCode": "۰۰۱۲۳۴۵۶۷۸",
+                "ibanNumber": "IR120170000000123456789012",
+                "birthDate": "۱۲ بهمن ۱۳۷۷",
+                "useLegalInfo": False,
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_p1, 200)
+        self.assertTrue(d_p1["user"]["hasIndividualProfile"])
+        self.assertFalse(d_p1["user"]["hasLegalProfile"])
+
+        s_p2, d_p2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {
+                "company": "شرکت مهندسی الف",
+                "economicCode": "۴۱۱۱۲۳۴۵۶۷۸۹",
+                "companyNationalId": "۱۴۰۰۱۲۳۴۵۶۷",
+                "registrationNumber": "۳۵۵۶۵۷",
+                "landlinePhone": "02188776655",
+                "useLegalInfo": True,
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_p2, 200)
+        self.assertTrue(d_p2["user"]["hasIndividualProfile"])
+        self.assertTrue(d_p2["user"]["hasLegalProfile"])
+        self.assertEqual(d_p2["user"]["nationalCode"], "0012345678")
+        self.assertEqual(d_p2["user"]["birthDate"], "۱۲ بهمن ۱۳۷۷")
+        self.assertEqual(d_p2["user"]["company"], "شرکت مهندسی الف")
+        self.assertEqual(d_p2["user"]["companyNationalId"], "14001234567")
+        self.assertEqual(d_p2["user"]["registrationNumber"], "355657")
+
+        # Updating individual again MUST NOT wipe legal fields!
+        s_p3, d_p3, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {"firstName": "تست-اتوماتیک", "lastName": "خریدار-ویرایش", "useLegalInfo": False},
+            headers=hdrs,
+        )
+        self.assertEqual(s_p3, 200)
+        self.assertEqual(d_p3["user"]["company"], "شرکت مهندسی الف")
+        self.assertEqual(d_p3["user"]["economicCode"], "411123456789")
+        self.assertEqual(d_p3["user"]["companyNationalId"], "14001234567")
+
+        # 3. Create 2 distinct Ship-To recipients, test PUT edit + PATCH default
+        s_r1, r1_wrap, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "تست-اتوماتیک",
+                "lastName": "خودم",
+                "phoneNumber": "09121110001",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "بلوار کشاورز پلاک ۱۰",
+                "zipPostalCode": "1415512345",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_r1, 200)
+        addr_self_id = r1_wrap["address"]["id"]
+
+        s_r2, r2_wrap, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "تست-اتوماتیک",
+                "lastName": "همکار",
+                "phoneNumber": "09121110002",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "خیابان ونک پلاک ۲۰",
+                "zipPostalCode": "1991912345",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_r2, 200)
+        addr_colleague_id = r2_wrap["address"]["id"]
+
+        # Set colleague as default Ship-To address
+        s_def, d_def, _ = api_request(
+            FRONTEND_PROXY, f"/api/addresses/{addr_colleague_id}/default", "PATCH", headers=hdrs
+        )
+        self.assertEqual(s_def, 200)
+        self.assertEqual(d_def["defaultAddressId"], addr_colleague_id)
+
+        s_list, d_list, _ = api_request(FRONTEND_PROXY, "/api/addresses", headers=hdrs)
+        self.assertEqual(s_list, 200)
+        self.assertEqual(d_list["addresses"][0]["id"], addr_colleague_id)
+        self.assertTrue(d_list["addresses"][0]["isDefault"])
+
+        # Edit colleague address via PUT /api/addresses/{id}
+        s_edit, d_edit, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/addresses/{addr_colleague_id}",
+            "PUT",
+            {
+                "firstName": "تست-اتوماتیک",
+                "lastName": "همکار",
+                "phoneNumber": "09121110002",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "خیابان ونک پلاک ۲۲ طبقه ۳",
+                "zipPostalCode": "1991912345",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_edit, 200)
+        self.assertEqual(d_edit["address"]["address1"], "خیابان ونک پلاک ۲۲ طبقه ۳")
+
+        # 4. Order #1: Legal Bill-To (شرکت مهندسی الف) + Ship-To (همکار)
+        api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items",
+            "POST",
+            {"productId": 8, "quantity": 1},
+            headers=hdrs,
+        )
+        s_o1, d_o1, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": addr_colleague_id,
+                "billingSameAsShipping": True,
+                "shippingMethodId": "post",
+                "paymentMethod": "cod",
+                "buyerType": "legal",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_o1, 200)
+        ord1 = d_o1["order"]
+        CREATED_ORDER_IDS.append(ord1["id"])
+
+        self.assertTrue(ord1["legalInvoice"])
+        self.assertEqual(ord1["buyerType"], "legal")
+        self.assertEqual(ord1["billingInfo"]["company"], "شرکت مهندسی الف")
+        self.assertEqual(ord1["billingInfo"]["economicCode"], "411123456789")
+        self.assertEqual(ord1["billingInfo"]["companyNationalId"], "14001234567")
+        self.assertEqual(ord1["billingInfo"]["registrationNumber"], "355657")
+        # Ship-To must stay the colleague recipient, NOT overwritten by Bill-To company!
+        self.assertIn("همکار", ord1["shippingAddress"]["receiver"])
+        self.assertEqual(ord1["shippingAddress"]["address1"], "خیابان ونک پلاک ۲۲ طبقه ۳")
+        # Both Bill-To and Ship-To must be dedicated snapshot rows distinct from mutable address book ID
+        self.assertNotEqual(ord1["billingAddress"]["id"], ord1["shippingAddress"]["id"])
+        self.assertNotEqual(ord1["shippingAddress"]["id"], addr_colleague_id)
+
+        # 5. Order #2: SAME buyer chooses Individual Bill-To + Ship-To (خودم)
+        api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items",
+            "POST",
+            {"productId": 9, "quantity": 1},
+            headers=hdrs,
+        )
+        s_o2, d_o2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": addr_self_id,
+                "billingSameAsShipping": True,
+                "shippingMethodId": "post",
+                "paymentMethod": "cod",
+                "buyerType": "individual",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_o2, 200)
+        ord2 = d_o2["order"]
+        CREATED_ORDER_IDS.append(ord2["id"])
+
+        self.assertFalse(ord2["legalInvoice"])
+        self.assertEqual(ord2["buyerType"], "individual")
+        self.assertEqual(ord2["billingInfo"]["company"], "")
+        self.assertEqual(ord2["billingInfo"]["nationalCode"], "0012345678")
+
+        # 6. IMMUTABILITY PROOF: Buyer edits Legal company/economicCode AND edits+deletes colleague address!
+        s_mut, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {
+                "company": "شرکت جدید ب",
+                "economicCode": "411999888777",
+                "companyNationalId": "14009998887",
+                "useLegalInfo": True,
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_mut, 200)
+
+        api_request(
+            FRONTEND_PROXY,
+            f"/api/addresses/{addr_colleague_id}",
+            "PUT",
+            {
+                "firstName": "تست-اتوماتیک",
+                "lastName": "تغییریافته",
+                "phoneNumber": "09129999999",
+                "province": "اصفهان",
+                "city": "اصفهان",
+                "address1": "نشانی جدید",
+                "zipPostalCode": "8111111111",
+            },
+            headers=hdrs,
+        )
+        api_request(
+            FRONTEND_PROXY,
+            f"/api/addresses/{addr_colleague_id}",
+            "DELETE",
+            headers=hdrs,
+        )
+
+        # Fetch GET /api/orders -> Order #1 MUST retain frozen "شرکت مهندسی الف" + ORIGINAL colleague Ship-To!
+        s_hist, hist, _ = api_request(FRONTEND_PROXY, "/api/orders", headers=hdrs)
+        self.assertEqual(s_hist, 200)
+        fetched_o1 = next((o for o in hist["orders"] if o["id"] == ord1["id"]), None)
+        fetched_o2 = next((o for o in hist["orders"] if o["id"] == ord2["id"]), None)
+        self.assertIsNotNone(fetched_o1)
+        self.assertIsNotNone(fetched_o2)
+
+        self.assertTrue(fetched_o1["legalInvoice"])
+        self.assertEqual(fetched_o1["billingInfo"]["company"], "شرکت مهندسی الف")
+        self.assertEqual(fetched_o1["billingInfo"]["economicCode"], "411123456789")
+        self.assertEqual(fetched_o1["billingInfo"]["companyNationalId"], "14001234567")
+        self.assertIn("همکار", fetched_o1["shippingAddress"]["receiver"])
+        self.assertEqual(fetched_o1["shippingAddress"]["address1"], "خیابان ونک پلاک ۲۲ طبقه ۳")
+
+        self.assertFalse(fetched_o2["legalInvoice"])
+        self.assertEqual(fetched_o2["billingInfo"]["company"], "")
+        self.assertEqual(fetched_o2["billingInfo"]["nationalCode"], "0012345678")
+
+        # 7. Legal order guard on fresh user with NO legal info -> 400
+        fresh_hdrs = self._create_authenticated_user()
+        s_fa, fa_wrap, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "تست-اتوماتیک",
+                "lastName": "جدید",
+                "phoneNumber": "09123334455",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "میدان انقلاب پلاک ۵",
+            },
+            headers=fresh_hdrs,
+        )
+        self.assertEqual(s_fa, 200)
+        api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items",
+            "POST",
+            {"productId": 8, "quantity": 1},
+            headers=fresh_hdrs,
+        )
+        s_no_legal, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": fa_wrap["address"]["id"],
+                "shippingMethodId": "post",
+                "paymentMethod": "cod",
+                "buyerType": "legal",
+            },
+            headers=fresh_hdrs,
+        )
+        self.assertEqual(s_no_legal, 400)
 
 
 if __name__ == "__main__":

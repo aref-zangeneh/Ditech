@@ -8,6 +8,7 @@ using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
 using SharedKernel.Enums;
+using SharedKernel.Settings.Orders;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -239,12 +240,36 @@ public class AuthController : ControllerBase
 
         var newPhone = NormalizePhone(request.Phone);
         var newEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var rawNationalCode = request.NationalCode != null ? Regex.Replace(ToAsciiDigits(request.NationalCode), @"[^\d]", "") : null;
+        var rawEconomicCode = request.EconomicCode != null ? Regex.Replace(ToAsciiDigits(request.EconomicCode), @"[^\d]", "") : null;
+        var rawCompanyNationalIdInput = request.CompanyNationalId ?? request.NationalId;
+        var rawCompanyNationalId = rawCompanyNationalIdInput != null ? Regex.Replace(ToAsciiDigits(rawCompanyNationalIdInput), @"[^\d]", "") : null;
+        var rawRegistrationNumber = request.RegistrationNumber != null ? Regex.Replace(ToAsciiDigits(request.RegistrationNumber), @"[^\d]", "") : null;
+        var rawIbanInput = request.IbanNumber ?? request.ShebaNumber;
+        var normalizedIban = rawIbanInput != null ? NormalizeIban(rawIbanInput) : null;
+        var rawLandlinePhone = request.LandlinePhone != null ? Regex.Replace(ToAsciiDigits(request.LandlinePhone), @"[^\d\-]", "") : null;
+        var rawLegalZip = request.LegalZipPostalCode != null ? Regex.Replace(ToAsciiDigits(request.LegalZipPostalCode), @"[^\d]", "") : null;
 
         if (!string.IsNullOrWhiteSpace(newPhone) && !Regex.IsMatch(newPhone, @"^09\d{9}$"))
-            return BadRequest(new { message = "فرمت شماره موبایل معتبر نیست." });
+            return BadRequest(new { message = "فرمت شماره موبایل معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹)." });
 
         if (!string.IsNullOrWhiteSpace(newEmail) && !newEmail.Contains('@'))
             return BadRequest(new { message = "فرمت ایمیل معتبر نیست." });
+
+        if (!string.IsNullOrWhiteSpace(rawNationalCode) && !Regex.IsMatch(rawNationalCode, @"^\d{10}$"))
+            return BadRequest(new { message = "کد ملی باید دقیقاً ۱۰ رقم باشد." });
+
+        if (!string.IsNullOrWhiteSpace(rawCompanyNationalId) && !Regex.IsMatch(rawCompanyNationalId, @"^\d{11}$"))
+            return BadRequest(new { message = "شناسه ملی شرکت باید دقیقاً ۱۱ رقم باشد." });
+
+        if (!string.IsNullOrWhiteSpace(rawEconomicCode) && !Regex.IsMatch(rawEconomicCode, @"^\d{8,14}$"))
+            return BadRequest(new { message = "کد اقتصادی باید بین ۸ تا ۱۴ رقم باشد." });
+
+        if (!string.IsNullOrWhiteSpace(normalizedIban) && !Regex.IsMatch(normalizedIban, @"^IR\d{24}$"))
+            return BadRequest(new { message = "فرمت شماره شبا معتبر نیست (باید شامل IR و ۲۴ رقم باشد)." });
+
+        if (!string.IsNullOrWhiteSpace(rawLegalZip) && !Regex.IsMatch(rawLegalZip, @"^\d{10}$"))
+            return BadRequest(new { message = "کد پستی شرکت باید دقیقاً ۱۰ رقم باشد." });
 
         // Check uniqueness against other customers
         var others = (await _customerRepository.GetAllAsync(
@@ -257,24 +282,55 @@ public class AuthController : ControllerBase
         if (!string.IsNullOrWhiteSpace(newEmail) && others.Any(c => string.Equals(c.Email, newEmail, StringComparison.OrdinalIgnoreCase)))
             return Conflict(new { message = "این ایمیل برای حساب دیگری ثبت شده است." });
 
-        customer.Firstname = (request.FirstName ?? customer.Firstname ?? string.Empty).Trim();
-        customer.Lastname = (request.LastName ?? customer.Lastname ?? string.Empty).Trim();
+        // Non-destructive partial update: Individual & Legal identities coexist on the single Customer account.
+        // Updating Individual fields NEVER wipes Legal fields and vice versa!
+        if (request.FirstName != null)
+            customer.Firstname = request.FirstName.Trim();
+        if (request.LastName != null)
+            customer.Lastname = request.LastName.Trim();
         if (!string.IsNullOrWhiteSpace(newPhone))
             customer.Phone = newPhone;
         if (request.Email != null)
             customer.Email = newEmail;
-        if (request.NationalCode != null)
-            customer.NationalCode = ToAsciiDigits(request.NationalCode).Trim();
-        if (request.EconomicCode != null)
-            customer.EconomicCode = ToAsciiDigits(request.EconomicCode).Trim();
-        if (request.IbanNumber != null)
-            customer.IBANNumber = ToAsciiDigits(request.IbanNumber).Trim();
+        if (rawNationalCode != null)
+            customer.NationalCode = rawNationalCode;
+        if (rawEconomicCode != null)
+            customer.EconomicCode = rawEconomicCode;
+        if (rawCompanyNationalId != null)
+            customer.NationalId = rawCompanyNationalId;
+        if (rawRegistrationNumber != null)
+            customer.RegistrationNumber = rawRegistrationNumber;
+        if (normalizedIban != null)
+            customer.IBANNumber = normalizedIban;
         if (request.Company != null)
             customer.Company = request.Company.Trim();
+        if (rawLandlinePhone != null)
+            customer.Fax = rawLandlinePhone;
+        if (request.LegalCity != null)
+            customer.City = request.LegalCity.Trim();
+        if (request.LegalAddress != null)
+            customer.StreetAddress = request.LegalAddress.Trim();
+        if (rawLegalZip != null)
+            customer.ZipPostalCode = rawLegalZip;
+
         if (request.UseLegalInfo.HasValue)
             customer.UseLegalInfo = request.UseLegalInfo.Value;
+        else if (!string.IsNullOrWhiteSpace(request.BuyerType))
+            customer.UseLegalInfo = string.Equals(request.BuyerType.Trim(), "legal", StringComparison.OrdinalIgnoreCase);
+
         if (request.Gender != null)
             customer.Gender = request.Gender.Trim();
+
+        if (request.BirthDate != null)
+        {
+            var trimmedBirth = request.BirthDate.Trim();
+            await UpsertCustomerAttributeAsync(customer.Id, OrderBillingSnapshot.BirthDatePersianKey, trimmedBirth);
+            if (DateTime.TryParse(ToAsciiDigits(trimmedBirth), out var parsedDob))
+                customer.DateOfBirth = DateTime.SpecifyKind(parsedDob, DateTimeKind.Utc);
+        }
+
+        if (request.LegalProvince != null)
+            await UpsertCustomerAttributeAsync(customer.Id, OrderBillingSnapshot.LegalProvinceKey, request.LegalProvince.Trim());
 
         customer.LastActivityDateUtc = DateTime.UtcNow;
         await _customerRepository.UpdateAsync(customer, publishEvent: false);
@@ -715,9 +771,53 @@ public class AuthController : ControllerBase
         return digits;
     }
 
+    private static string NormalizeIban(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+
+        var cleaned = Regex.Replace(ToAsciiDigits(raw).Trim().ToUpperInvariant(), @"[\s\-]", "");
+        if (Regex.IsMatch(cleaned, @"^\d{24}$"))
+            return "IR" + cleaned;
+        return cleaned;
+    }
+
+    private async Task UpsertCustomerAttributeAsync(int customerId, string key, string value)
+    {
+        var existing = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderBillingSnapshot.CustomerKeyGroup && a.EntityId == customerId && a.Key == key)))
+            .FirstOrDefault();
+
+        if (existing != null)
+        {
+            existing.Value = value;
+            existing.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
+            await _genericAttributeRepository.UpdateAsync(existing, publishEvent: false);
+        }
+        else if (!string.IsNullOrWhiteSpace(value))
+        {
+            await _genericAttributeRepository.InsertAsync(new GenericAttribute
+            {
+                EntityId = customerId,
+                KeyGroup = OrderBillingSnapshot.CustomerKeyGroup,
+                Key = key,
+                Value = value,
+                StoreId = 0,
+                CreatedOrUpdatedDateUtc = DateTime.UtcNow
+            }, publishEvent: false);
+        }
+    }
+
     private async Task<UserProfileDto> MapToUserDtoAsync(Customer c)
     {
-        var dto = MapToUserDto(c);
+        var attrs = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderBillingSnapshot.CustomerKeyGroup && a.EntityId == c.Id)))
+            .ToDictionary(a => a.Key, a => a.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
+        attrs.TryGetValue(OrderBillingSnapshot.BirthDatePersianKey, out var birthDatePersian);
+        attrs.TryGetValue(OrderBillingSnapshot.LegalProvinceKey, out var legalProvince);
+
+        var dto = MapToUserDto(c, birthDatePersian ?? string.Empty, legalProvince ?? string.Empty);
         var history = (await _rewardPointsRepository.GetAllAsync(
             q => q.Where(r => r.CustomerId == c.Id).OrderByDescending(r => r.Id))).ToList();
         var latest = history.FirstOrDefault();
@@ -727,23 +827,85 @@ public class AuthController : ControllerBase
         return dto;
     }
 
-    private static UserProfileDto MapToUserDto(Customer c) => new()
+    private static UserProfileDto MapToUserDto(Customer c, string birthDatePersian = "", string legalProvince = "")
     {
-        Id = c.Id,
-        FirstName = c.Firstname ?? string.Empty,
-        LastName = c.Lastname ?? string.Empty,
-        FullName = $"{c.Firstname} {c.Lastname}".Trim(),
-        Phone = c.Phone ?? string.Empty,
-        Email = c.Email ?? string.Empty,
-        Username = c.Username ?? string.Empty,
-        NationalCode = c.NationalCode ?? string.Empty,
-        EconomicCode = c.EconomicCode ?? string.Empty,
-        IbanNumber = c.IBANNumber ?? string.Empty,
-        Company = c.Company ?? string.Empty,
-        UseLegalInfo = c.UseLegalInfo ?? false,
-        Gender = c.Gender ?? string.Empty,
-        TierName = "سطح برنزی"
-    };
+        var firstName = c.Firstname ?? string.Empty;
+        var lastName = c.Lastname ?? string.Empty;
+        var fullName = $"{firstName} {lastName}".Trim();
+        var phone = c.Phone ?? string.Empty;
+        var email = c.Email ?? string.Empty;
+        var nationalCode = c.NationalCode ?? string.Empty;
+        var company = c.Company ?? string.Empty;
+        var economicCode = c.EconomicCode ?? string.Empty;
+        var companyNationalId = c.NationalId ?? string.Empty;
+        var registrationNumber = c.RegistrationNumber ?? string.Empty;
+        var iban = c.IBANNumber ?? string.Empty;
+        var landlinePhone = c.Fax ?? string.Empty;
+        var useLegal = c.UseLegalInfo ?? false;
+        var birthDate = !string.IsNullOrWhiteSpace(birthDatePersian)
+            ? birthDatePersian
+            : (c.DateOfBirth.HasValue ? c.DateOfBirth.Value.ToString("yyyy-MM-dd") : string.Empty);
+
+        var hasIndividual = !string.IsNullOrWhiteSpace(firstName) && (!string.IsNullOrWhiteSpace(nationalCode) || !string.IsNullOrWhiteSpace(phone));
+        var hasLegal = !string.IsNullOrWhiteSpace(company) && (!string.IsNullOrWhiteSpace(economicCode) || !string.IsNullOrWhiteSpace(companyNationalId));
+
+        return new UserProfileDto
+        {
+            Id = c.Id,
+            FirstName = firstName,
+            LastName = lastName,
+            FullName = fullName,
+            Phone = phone,
+            Email = email,
+            Username = c.Username ?? string.Empty,
+            NationalCode = nationalCode,
+            EconomicCode = economicCode,
+            NationalId = companyNationalId,
+            CompanyNationalId = companyNationalId,
+            RegistrationNumber = registrationNumber,
+            IbanNumber = iban,
+            ShebaNumber = iban,
+            BirthDate = birthDate,
+            LandlinePhone = landlinePhone,
+            Company = company,
+            LegalProvince = legalProvince,
+            LegalCity = c.City ?? string.Empty,
+            LegalAddress = c.StreetAddress ?? string.Empty,
+            LegalZipPostalCode = c.ZipPostalCode ?? string.Empty,
+            UseLegalInfo = useLegal,
+            BuyerType = useLegal ? "legal" : "individual",
+            HasIndividualProfile = hasIndividual,
+            HasLegalProfile = hasLegal,
+            IndividualProfile = new IndividualBuyerProfileDto
+            {
+                FirstName = firstName,
+                LastName = lastName,
+                FullName = fullName,
+                Phone = phone,
+                Email = email,
+                NationalCode = nationalCode,
+                Gender = c.Gender ?? string.Empty,
+                IbanNumber = iban,
+                BirthDate = birthDate
+            },
+            LegalProfile = new LegalBuyerProfileDto
+            {
+                Company = company,
+                EconomicCode = economicCode,
+                CompanyNationalId = companyNationalId,
+                RegistrationNumber = registrationNumber,
+                LandlinePhone = landlinePhone,
+                RepresentativeFirstName = firstName,
+                RepresentativeLastName = lastName,
+                Province = legalProvince,
+                City = c.City ?? string.Empty,
+                Address1 = c.StreetAddress ?? string.Empty,
+                ZipPostalCode = c.ZipPostalCode ?? string.Empty
+            },
+            Gender = c.Gender ?? string.Empty,
+            TierName = "سطح برنزی"
+        };
+    }
 
     public sealed class RegisterRequest
     {
@@ -781,14 +943,84 @@ public class AuthController : ControllerBase
         public string? NationalCode { get; set; }
         [JsonProperty("economicCode")]
         public string? EconomicCode { get; set; }
+        [JsonProperty("nationalId")]
+        public string? NationalId { get; set; }
+        [JsonProperty("companyNationalId")]
+        public string? CompanyNationalId { get; set; }
+        [JsonProperty("registrationNumber")]
+        public string? RegistrationNumber { get; set; }
         [JsonProperty("ibanNumber")]
         public string? IbanNumber { get; set; }
+        [JsonProperty("shebaNumber")]
+        public string? ShebaNumber { get; set; }
+        [JsonProperty("birthDate")]
+        public string? BirthDate { get; set; }
+        [JsonProperty("landlinePhone")]
+        public string? LandlinePhone { get; set; }
         [JsonProperty("company")]
         public string? Company { get; set; }
+        [JsonProperty("legalProvince")]
+        public string? LegalProvince { get; set; }
+        [JsonProperty("legalCity")]
+        public string? LegalCity { get; set; }
+        [JsonProperty("legalAddress")]
+        public string? LegalAddress { get; set; }
+        [JsonProperty("legalZipPostalCode")]
+        public string? LegalZipPostalCode { get; set; }
         [JsonProperty("useLegalInfo")]
         public bool? UseLegalInfo { get; set; }
+        [JsonProperty("buyerType")]
+        public string? BuyerType { get; set; }
         [JsonProperty("gender")]
         public string? Gender { get; set; }
+    }
+
+    public sealed class IndividualBuyerProfileDto
+    {
+        [JsonProperty("firstName")]
+        public string FirstName { get; set; } = string.Empty;
+        [JsonProperty("lastName")]
+        public string LastName { get; set; } = string.Empty;
+        [JsonProperty("fullName")]
+        public string FullName { get; set; } = string.Empty;
+        [JsonProperty("phone")]
+        public string Phone { get; set; } = string.Empty;
+        [JsonProperty("email")]
+        public string Email { get; set; } = string.Empty;
+        [JsonProperty("nationalCode")]
+        public string NationalCode { get; set; } = string.Empty;
+        [JsonProperty("gender")]
+        public string Gender { get; set; } = string.Empty;
+        [JsonProperty("ibanNumber")]
+        public string IbanNumber { get; set; } = string.Empty;
+        [JsonProperty("birthDate")]
+        public string BirthDate { get; set; } = string.Empty;
+    }
+
+    public sealed class LegalBuyerProfileDto
+    {
+        [JsonProperty("company")]
+        public string Company { get; set; } = string.Empty;
+        [JsonProperty("economicCode")]
+        public string EconomicCode { get; set; } = string.Empty;
+        [JsonProperty("companyNationalId")]
+        public string CompanyNationalId { get; set; } = string.Empty;
+        [JsonProperty("registrationNumber")]
+        public string RegistrationNumber { get; set; } = string.Empty;
+        [JsonProperty("landlinePhone")]
+        public string LandlinePhone { get; set; } = string.Empty;
+        [JsonProperty("representativeFirstName")]
+        public string RepresentativeFirstName { get; set; } = string.Empty;
+        [JsonProperty("representativeLastName")]
+        public string RepresentativeLastName { get; set; } = string.Empty;
+        [JsonProperty("province")]
+        public string Province { get; set; } = string.Empty;
+        [JsonProperty("city")]
+        public string City { get; set; } = string.Empty;
+        [JsonProperty("address1")]
+        public string Address1 { get; set; } = string.Empty;
+        [JsonProperty("zipPostalCode")]
+        public string ZipPostalCode { get; set; } = string.Empty;
     }
 
     public sealed class UserProfileDto
@@ -811,12 +1043,42 @@ public class AuthController : ControllerBase
         public string NationalCode { get; set; } = string.Empty;
         [JsonProperty("economicCode")]
         public string EconomicCode { get; set; } = string.Empty;
+        [JsonProperty("nationalId")]
+        public string NationalId { get; set; } = string.Empty;
+        [JsonProperty("companyNationalId")]
+        public string CompanyNationalId { get; set; } = string.Empty;
+        [JsonProperty("registrationNumber")]
+        public string RegistrationNumber { get; set; } = string.Empty;
         [JsonProperty("ibanNumber")]
         public string IbanNumber { get; set; } = string.Empty;
+        [JsonProperty("shebaNumber")]
+        public string ShebaNumber { get; set; } = string.Empty;
+        [JsonProperty("birthDate")]
+        public string BirthDate { get; set; } = string.Empty;
+        [JsonProperty("landlinePhone")]
+        public string LandlinePhone { get; set; } = string.Empty;
         [JsonProperty("company")]
         public string Company { get; set; } = string.Empty;
+        [JsonProperty("legalProvince")]
+        public string LegalProvince { get; set; } = string.Empty;
+        [JsonProperty("legalCity")]
+        public string LegalCity { get; set; } = string.Empty;
+        [JsonProperty("legalAddress")]
+        public string LegalAddress { get; set; } = string.Empty;
+        [JsonProperty("legalZipPostalCode")]
+        public string LegalZipPostalCode { get; set; } = string.Empty;
         [JsonProperty("useLegalInfo")]
         public bool UseLegalInfo { get; set; }
+        [JsonProperty("buyerType")]
+        public string BuyerType { get; set; } = "individual";
+        [JsonProperty("hasIndividualProfile")]
+        public bool HasIndividualProfile { get; set; }
+        [JsonProperty("hasLegalProfile")]
+        public bool HasLegalProfile { get; set; }
+        [JsonProperty("individualProfile")]
+        public IndividualBuyerProfileDto IndividualProfile { get; set; } = new();
+        [JsonProperty("legalProfile")]
+        public LegalBuyerProfileDto LegalProfile { get; set; } = new();
         [JsonProperty("gender")]
         public string Gender { get; set; } = string.Empty;
         [JsonProperty("pointsBalance")]

@@ -231,13 +231,13 @@
                         <label class="font-color-gray">
                             @T("State.Name.Invoice"):
                         </label>
-                        <span>@Model.BillingAddress.StateProvinceName</span>
+                        <span>@(string.IsNullOrWhiteSpace(Model.BillingAddress.StateProvinceName) ? Model.BillingAddress.County : Model.BillingAddress.StateProvinceName)</span>
                     </td>
                     <td>
                         <label class="font-color-gray">
                             @T("City.Name.Invoice"):
                         </label>
-                        <span>@Model.BillingAddress.CityName</span>
+                        <span>@(string.IsNullOrWhiteSpace(Model.BillingAddress.CityName) ? Model.BillingAddress.City : Model.BillingAddress.CityName)</span>
                     </td>
                     <td>
                         <label class="font-color-gray">
@@ -261,16 +261,20 @@
                         <label class="font-color-gray">
                             @T("Address.Name.Invoice"):
                         </label>
-                        @if (Model.PickupInStore)
-                        {
-                            <span>@Model.BillingAddress.Address1</span>
-                        }
-                        else
-                        {
-                            <span>@Model.ShippingAddress.Address1</span>
-                        }
+                        <span>@Model.BillingAddress.Address1 @Model.BillingAddress.Address2</span>
                     </td>
                 </tr>
+                @if (!Model.PickupInStore && Model.ShippingAddress != null && (!string.Equals(Model.ShippingAddress.FirstName + " " + Model.ShippingAddress.LastName, Model.BillingAddress.FirstName + " " + Model.BillingAddress.LastName, StringComparison.OrdinalIgnoreCase) || !string.Equals(Model.ShippingAddress.Address1, Model.BillingAddress.Address1, StringComparison.OrdinalIgnoreCase)))
+                {
+                    <tr>
+                        <td class="">
+                            <label class="font-color-gray">
+                                تحویل‌گیرنده (Ship To):
+                            </label>
+                            <span>@(Model.ShippingAddress.FirstName + " " + Model.ShippingAddress.LastName) — @Model.ShippingAddress.PhoneNumber — @Model.ShippingAddress.City، @Model.ShippingAddress.Address1 @Model.ShippingAddress.Address2</span>
+                        </td>
+                    </tr>
+                }
             </tbody>
         </table>
 
