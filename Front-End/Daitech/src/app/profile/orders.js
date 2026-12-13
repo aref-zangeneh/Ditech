@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useOrders } from "@/hooks/useCheckout";
 import { formatPrice } from "@/lib/formatPrice";
 import ProfilePagination from "../../../components/profile/ProfilePagination";
+import OrderInvoiceModal, {
+  downloadOrderInvoicePdf,
+} from "../../../components/profile/OrderInvoiceModal";
 import {
   DEMO_ORDERS,
   toPersianDigits,
@@ -255,7 +258,22 @@ function StepBadge({ state }) {
 /**
  * Pixel-faithful Order Detail View (Figma node 693:10892)
  */
-function OrderDetailView({ order, onBack }) {
+function OrderDetailView({ order, onBack, demoMode = false }) {
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleDownloadInvoice = async () => {
+    if (demoMode || !order?.id || typeof order.id !== "number") {
+      setInvoiceOpen(true);
+      return;
+    }
+    setDownloadingPdf(true);
+    const res = await downloadOrderInvoicePdf(order.id, order.orderNumber);
+    setDownloadingPdf(false);
+    if (!res.ok) {
+      setInvoiceOpen(true);
+    }
+  };
   const stepStates = useMemo(() => {
     if (order.statusKey === "delivered") {
       return ["done", "done", "done"];
@@ -358,15 +376,32 @@ function OrderDetailView({ order, onBack }) {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => typeof window !== "undefined" && window.print()}
-          className="h-[44px] px-[12px] rounded-[10px] border border-[#E6E7EF] bg-white hover:bg-[#F9F9FD] inline-flex items-center gap-[8px] text-[13px] text-[#6F7285] hover:text-[#292A33] transition-colors cursor-pointer"
-        >
-          <span>دانلود فاکتور</span>
-          <DownloadIcon />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setInvoiceOpen(true)}
+            className="h-[44px] px-[12px] rounded-[10px] border border-[#E6E7EF] bg-white hover:bg-[#F9F9FD] inline-flex items-center gap-[8px] text-[13px] text-[#6F7285] hover:text-[#292A33] transition-colors cursor-pointer"
+          >
+            <span>مشاهده فاکتور</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadInvoice}
+            disabled={downloadingPdf}
+            className="h-[44px] px-[12px] rounded-[10px] border border-[#F57313]/30 bg-[#FFF3EB] hover:bg-[#FFE4D1] disabled:opacity-60 inline-flex items-center gap-[8px] text-[13px] font-[500] text-[#F57313] transition-colors cursor-pointer"
+          >
+            <span>{downloadingPdf ? "در حال دریافت..." : "دانلود فاکتور"}</span>
+            <DownloadIcon />
+          </button>
+        </div>
       </div>
+
+      <OrderInvoiceModal
+        open={invoiceOpen}
+        onClose={() => setInvoiceOpen(false)}
+        order={order}
+        demoMode={demoMode}
+      />
 
       {/* 3-Step Horizontal Stepper — Figma 693:11582 */}
       {order.statusKey === "cancelled" ? (
@@ -617,6 +652,21 @@ const Orders = ({
   const { data: apiOrders = [], isLoading } = useOrders();
   const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [invoiceModalOrder, setInvoiceModalOrder] = useState(null);
+  const [downloadingOrderId, setDownloadingOrderId] = useState(null);
+
+  const handleQuickInvoiceDownload = async (order) => {
+    if (demoMode || !order?.id || typeof order.id !== "number") {
+      setInvoiceModalOrder(order);
+      return;
+    }
+    setDownloadingOrderId(order.id);
+    const res = await downloadOrderInvoicePdf(order.id, order.orderNumber);
+    setDownloadingOrderId(null);
+    if (!res.ok) {
+      setInvoiceModalOrder(order);
+    }
+  };
 
   const normalizedOrders = useMemo(() => {
     const rawList = demoMode
@@ -646,6 +696,7 @@ const Orders = ({
       <OrderDetailView
         order={selectedOrder}
         onBack={() => onSelectOrder?.(null)}
+        demoMode={demoMode}
       />
     );
   }
@@ -731,14 +782,30 @@ const Orders = ({
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onSelectOrder?.(order.id)}
-                        className="bg-[#FFF3EB] hover:bg-[#FFE4D1] text-[#F57313] rounded-full px-[12px] py-[6px] inline-flex items-center gap-[6px] text-[13px] font-[400] transition-colors cursor-pointer"
-                      >
-                        <span>مشاهده جزئیات</span>
-                        <ChevronLeftOrange />
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleQuickInvoiceDownload(order)}
+                          disabled={downloadingOrderId === order.id}
+                          className="bg-white hover:bg-[#F9F9FD] text-[#6F7285] hover:text-[#292A33] border border-[#E6E7EF] rounded-full px-[12px] py-[6px] inline-flex items-center gap-[6px] text-[12.5px] font-[500] transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <DownloadIcon />
+                          <span>
+                            {downloadingOrderId === order.id
+                              ? "در حال دانلود..."
+                              : "دانلود فاکتور"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onSelectOrder?.(order.id)}
+                          className="bg-[#FFF3EB] hover:bg-[#FFE4D1] text-[#F57313] rounded-full px-[12px] py-[6px] inline-flex items-center gap-[6px] text-[13px] font-[400] transition-colors cursor-pointer"
+                        >
+                          <span>مشاهده جزئیات</span>
+                          <ChevronLeftOrange />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[8px] text-[13px] text-[#292A33]">
@@ -804,6 +871,13 @@ const Orders = ({
           />
         </div>
       )}
+
+      <OrderInvoiceModal
+        open={Boolean(invoiceModalOrder)}
+        onClose={() => setInvoiceModalOrder(null)}
+        order={invoiceModalOrder}
+        demoMode={demoMode}
+      />
     </div>
   );
 };

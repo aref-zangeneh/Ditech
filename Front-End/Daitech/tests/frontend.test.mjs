@@ -330,9 +330,37 @@ test("Audit Hygiene: Storefront layout sets DaiTech title & favicons and Checkou
     path.join(FRONTEND_ROOT, "src/app/profile/orders.js"),
     "utf8"
   );
-  for (const token of ["paymentCategoryLabel", "paymentLogoUrl", "installmentCount", "installmentAmount", "transactionCode"]) {
+  for (const token of ["paymentCategoryLabel", "paymentLogoUrl", "installmentCount", "installmentAmount", "transactionCode", "OrderInvoiceModal", "downloadOrderInvoicePdf"]) {
     assert.ok(ordersSrc.includes(token), `Expected ${token} in profile/orders.js`);
   }
+});
+
+test("Audit Hygiene: Customer Official Invoice Modal & PDF Download wire dynamic seller, buyer & Toman currency", () => {
+  const modalSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components/profile/OrderInvoiceModal.js"),
+    "utf8"
+  );
+  for (const token of [
+    "downloadOrderInvoicePdf",
+    "/orders/${orderId}/invoice/pdf",
+    "/invoice/seller",
+    "مشخصات فروشنده",
+    "مشخصات خریدار",
+    "مشخصات کالا",
+    "مهر و امضا فروشنده",
+    "مهر و امضا خریدار",
+    "تومان",
+  ]) {
+    assert.ok(modalSrc.includes(token), `Expected "${token}" in OrderInvoiceModal.js`);
+  }
+  assert.ok(!modalSrc.includes("ریال"), "Invoice modal must use تومان, never ریال");
+
+  const respSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components/checkout/OrderResponseView.js"),
+    "utf8"
+  );
+  assert.ok(respSrc.includes("downloadOrderInvoicePdf"), "Expected invoice download button in OrderResponseView.js");
+  assert.ok(respSrc.includes("OrderInvoiceModal"), "Expected OrderInvoiceModal in OrderResponseView.js");
 });
 
 // ---------------------------------------------------------------------------
@@ -442,6 +470,7 @@ const PROXY_JSON_ROUTES = [
   "/api/product-requests/content",
   "/api/profile/club",
   "/api/checkout/payment-methods",
+  "/api/invoice/seller",
 ];
 
 for (const ep of PROXY_JSON_ROUTES) {

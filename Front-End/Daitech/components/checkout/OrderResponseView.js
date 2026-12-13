@@ -1,9 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import CartStepIndicator from "./CartStepIndicator";
 import { formatPrice } from "@/lib/formatPrice";
+import OrderInvoiceModal, {
+  downloadOrderInvoicePdf,
+} from "../profile/OrderInvoiceModal";
 import {
   DEMO_ORDER_SUCCESS,
   DEMO_ORDER_FAILED,
@@ -22,6 +25,22 @@ export default function OrderResponseView({
   showStepper = true,
 }) {
   const isSuccess = status === "success";
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+  const resolvedOrderId = Number(order?.id || order?.orderId || 0);
+
+  const handleInvoiceAction = async () => {
+    if (resolvedOrderId > 0) {
+      setDownloadingInvoice(true);
+      const res = await downloadOrderInvoicePdf(
+        resolvedOrderId,
+        order?.orderNumber
+      );
+      setDownloadingInvoice(false);
+      if (res.ok) return;
+    }
+    setInvoiceOpen(true);
+  };
 
   const orderNumber = toPersianDigits(
     order?.orderNumber ||
@@ -168,12 +187,22 @@ export default function OrderResponseView({
 
           {/* Primary Orange Button (224x50px, rounded-[10px]) — Figma 669:4089 & 672:2777 */}
           {isSuccess ? (
-            <Link
-              href={detailsHref}
-              className="w-full sm:w-[224px] h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] active:scale-[0.99] text-white text-[13px] font-[600] flex items-center justify-center transition-all"
-            >
-              مشاهده جزئیات
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-3 w-full">
+              <Link
+                href={detailsHref}
+                className="w-full sm:w-[224px] h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] active:scale-[0.99] text-white text-[13px] font-[600] flex items-center justify-center transition-all"
+              >
+                مشاهده جزئیات
+              </Link>
+              <button
+                type="button"
+                onClick={handleInvoiceAction}
+                disabled={downloadingInvoice}
+                className="w-full sm:w-[190px] h-[50px] rounded-[10px] border border-[#E6E7EF] bg-white hover:bg-[#F9F9FD] disabled:opacity-60 text-[#292A33] text-[13px] font-[600] flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <span>{downloadingInvoice ? "در حال دریافت..." : "دانلود فاکتور"}</span>
+              </button>
+            </div>
           ) : onRetry ? (
             <button
               type="button"
@@ -290,6 +319,31 @@ export default function OrderResponseView({
           </div>
         )}
       </section>
+
+      {isSuccess && (
+        <OrderInvoiceModal
+          open={invoiceOpen}
+          onClose={() => setInvoiceOpen(false)}
+          order={{
+            id: resolvedOrderId || 0,
+            orderNumber: order?.orderNumber || DEMO_ORDER_SUCCESS.orderNumber,
+            total: totalAmount,
+            shippingFee: shippingCost,
+            shippingMethod,
+            paymentGateway: gatewayName,
+            paymentCategory,
+            paymentCategoryLabel,
+            installmentCount,
+            installmentAmount,
+            transactionCode: order?.transactionCode || "",
+            paymentStatus: "پرداخت‌شده",
+            recipientName,
+            recipientPhone,
+            items: order?.items || [],
+          }}
+          demoMode={!resolvedOrderId}
+        />
+      )}
     </div>
   );
 }
