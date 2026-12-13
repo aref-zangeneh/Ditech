@@ -11,7 +11,8 @@
 @using System.Globalization
 
 @{
-    var supportRtl = (await workContext.GetWorkingLanguageAsync()).Rtl && !localizationSettings.IgnoreRtlPropertyForAdminArea;
+    var workingLang = await workContext.GetWorkingLanguageAsync();
+    var supportRtl = (workingLang == null || workingLang.Rtl) && !localizationSettings.IgnoreRtlPropertyForAdminArea;
     var returnUrl = webHelper.GetRawUrl(Context.Request);
     var culture = CultureInfo.CurrentCulture;
     var uiCulture = CultureInfo.CurrentUICulture;
@@ -70,6 +71,10 @@ else
 <link rel="stylesheet" href="~/css/admin/kendo-font-fix.css">
 
 @SiteGeekHtml.GenerateCssFiles()
+@if (supportRtl)
+{
+    <!link rel="stylesheet" href="/css/admin/daitech-rtl.css?v=daitech" />
+}
 
 @{
     // Use Html.Raw to bypass the script tag helper entirely

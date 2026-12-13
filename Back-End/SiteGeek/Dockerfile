@@ -28,8 +28,10 @@ COPY src/6.API/ src/6.API/
 RUN --mount=type=cache,id=daitech-nuget,target=/root/.nuget/packages \
     dotnet publish src/6.API/API/API.csproj -c Release -o /app/publish --no-restore /p:UseAppHost=false
 
-# Copy shared App_Data assets needed by SiteGeek installer/localization
+# Copy shared App_Data assets needed by SiteGeek installer/localization & DaiTech PDF invoices
 COPY src/7.Presentation/Presentation/App_Data/Localization /app/publish/App_Data/Localization
+COPY src/7.Presentation/Presentation/wwwroot/css/admin/fonts/FaNum /app/publish/App_Data/InvoiceAssets/fonts
+COPY src/7.Presentation/Presentation/wwwroot/images/daitech-naav.png /app/publish/App_Data/InvoiceAssets/daitech-naav.png
 
 # Stage 2: Runtime (ASP.NET Core)
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

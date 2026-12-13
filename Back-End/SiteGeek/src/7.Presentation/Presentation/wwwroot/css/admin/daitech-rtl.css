@@ -1,0 +1,154 @@
+/* DaiTech Admin Panel — Complete Persian RTL Polish */
+html[dir="rtl"],
+html[dir="rtl"] body {
+  direction: rtl !important;
+  text-align: right;
+  font-family: yekanbakh, "Vazirmatn", Tahoma, sans-serif !important;
+}
+
+html[dir="rtl"] .main-sidebar,
+html[dir="rtl"] .nav-sidebar,
+html[dir="rtl"] .content-wrapper,
+html[dir="rtl"] .main-header,
+html[dir="rtl"] .main-footer,
+html[dir="rtl"] .card,
+html[dir="rtl"] .table,
+html[dir="rtl"] .form-control,
+html[dir="rtl"] .btn,
+html[dir="rtl"] .dropdown-menu,
+html[dir="rtl"] .modal-content,
+html[dir="rtl"] .select2-container {
+  font-family: yekanbakh, "Vazirmatn", Tahoma, sans-serif !important;
+}
+
+/* Header & Navbar RTL alignment */
+html[dir="rtl"] .main-header .navbar-nav.ml-auto {
+  margin-right: auto !important;
+  margin-left: 0 !important;
+}
+
+html[dir="rtl"] .main-header .dropdown-menu-right {
+  left: 0 !important;
+  right: auto !important;
+  text-align: right;
+}
+
+/* Content Header RTL: Page Title on RIGHT, Action Buttons on LEFT */
+html[dir="rtl"] .content-header h1.float-left {
+  float: right !important;
+  text-align: right;
+}
+
+html[dir="rtl"] .content-header > div.float-right {
+  float: left !important;
+}
+
+html[dir="rtl"] .content-header h1 small {
+  margin-right: 8px;
+  margin-left: 0;
+  font-size: 14px;
+}
+
+/* Sidebar Persian RTL Menu Polish & DaiTech Orange Active Accent */
+html[dir="rtl"] .nav-sidebar .nav-item > .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: right;
+}
+
+html[dir="rtl"] .nav-sidebar .nav-item > .nav-link .nav-icon {
+  margin-left: 6px !important;
+  margin-right: 0 !important;
+  text-align: center;
+  width: 1.4rem;
+  flex-shrink: 0;
+}
+
+html[dir="rtl"] .nav-sidebar .nav-item > .nav-link p {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+}
+
+html[dir="rtl"] .nav-sidebar .nav-item > .nav-link .right {
+  position: static !important;
+  margin-right: auto;
+  margin-left: 0;
+  transition: transform 0.2s ease;
+}
+
+html[dir="rtl"] .nav-sidebar .menu-open > .nav-link .right {
+  transform: rotate(-90deg);
+}
+
+html[dir="rtl"] .nav-sidebar .nav-treeview {
+  padding-right: 14px !important;
+  padding-left: 0 !important;
+}
+
+html[dir="rtl"] .sidebar-dark-primary .nav-sidebar > .nav-item > .nav-link.active,
+html[dir="rtl"] .sidebar-dark-primary .nav-sidebar .nav-treeview > .nav-item > .nav-link.active {
+  background-color: #F57313 !important;
+  color: #ffffff !important;
+}
+
+/* Card headers, labels & info-boxes in RTL */
+html[dir="rtl"] .card-header .card-title {
+  float: right !important;
+}
+
+html[dir="rtl"] .card-header .card-tools {
+  float: left !important;
+  margin-right: auto;
+  margin-left: 0;
+}
+
+html[dir="rtl"] .form-horizontal .col-form-label,
+html[dir="rtl"] .form-group .col-form-label {
+  text-align: right;
+}
+
+html[dir="rtl"] .table th,
+html[dir="rtl"] .table td {
+  vertical-align: middle;
+}
+
+html[dir="rtl"] .info-box .info-box-content {
+  text-align: right;
+  padding: 5px 12px;
+}
+
+html[dir="rtl"] .dropdown-menu {
+  text-align: right;
+}
+
+html[dir="rtl"] .alert {
+  text-align: right;
+}
+
+html[dir="rtl"] .mr-1 {
+  margin-left: 0.25rem !important;
+  margin-right: 0 !important;
+}
+
+html[dir="rtl"] .ml-1 {
+  margin-right: 0.25rem !important;
+  margin-left: 0 !important;
+}
+
+html[dir="rtl"] .btn i {
+  margin-left: 5px;
+  margin-right: 0;
+}
+
+/* Brand Logo Centering */
+.main-sidebar .brand-link.logo-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 57px;
+  padding: 8px 12px;
+}

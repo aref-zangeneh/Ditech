@@ -3220,6 +3220,420 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
             self.assertTrue(found.get("paymentLogoUrl"))
             self.assertEqual(found["transactionCode"], d_ver["transactionCode"])
 
+    def _admin_panel_opener(self):
+        """Returns a urllib opener authenticated into Admin Panel (/Admin) via cookie login."""
+        import http.cookiejar
+
+        cj = http.cookiejar.CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        opener.addheaders = [
+            (
+                "User-Agent",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+            )
+        ]
+        with opener.open(f"{ADMIN_NIMA}/login?returnUrl=%2FAdmin", timeout=15) as r:
+            html = r.read().decode("utf-8", errors="ignore")
+        m = re.search(
+            r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', html
+        )
+        token = m.group(1) if m else ""
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        form = urllib.parse.urlencode(
+            {
+                "Email": admin_email,
+                "Password": admin_password,
+                "__RequestVerificationToken": token,
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"{ADMIN_NIMA}/login?returnUrl=%2FAdmin",
+            data=form,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        with opener.open(req, timeout=15) as _:
+            pass
+        return opener
+
+    def test_33_admin_persian_rtl_layout_and_dynamic_invoice_seller_settings(self):
+        """Verify Admin Panel is 100% Persian RTL and Seller Info is dynamically editable via Admin & API."""
+        import html as html_lib
+
+        opener = self._admin_panel_opener()
+
+        # 1. Admin Dashboard must be Persian RTL with all DaiTech sidebar menus & zero sitegeek.com help links
+        with opener.open(f"{ADMIN_NIMA}/Admin", timeout=20) as r:
+            self.assertEqual(r.status, 200)
+            admin_html = html_lib.unescape(r.read().decode("utf-8", errors="ignore"))
+
+        self.assertIn('lang="fa"', admin_html)
+        self.assertIn('dir="rtl"', admin_html)
+        self.assertIn("styles.rtl.css", admin_html)
+        self.assertIn("daitech-rtl.css", admin_html)
+        self.assertNotIn("sitegeek.com", admin_html.lower())
+        self.assertNotIn("nopcommerce", admin_html.lower())
+        for persian_menu in (
+            "سفارشات",
+            "تنظیمات فروشنده و فاکتور رسمی",
+            "پیام‌های تماس با ما",
+            "درخواست محصولات ناموجود",
+            "درگاه‌های پرداخت",
+            "خروج",
+        ):
+            self.assertIn(persian_menu, admin_html, f"Missing Persian menu/label: {persian_menu}")
+
+        # 2. Admin Invoice Seller Settings page renders in Persian RTL
+        with opener.open(f"{ADMIN_NIMA}/Admin/InvoiceSettings", timeout=15) as r:
+            self.assertEqual(r.status, 200)
+            inv_cfg_html = html_lib.unescape(r.read().decode("utf-8", errors="ignore"))
+        self.assertIn('dir="rtl"', inv_cfg_html)
+        self.assertIn("مشخصات فروشنده", inv_cfg_html)
+        self.assertIn("شناسه ملی", inv_cfg_html)
+
+        # 3. Admin JWT dynamic Seller Settings API: unauth -> 401, Admin GET/PUT + public GET + restore
+        s_unauth, _, _ = api_request(FRONTEND_PROXY, "/api/admin/invoice-seller")
+        self.assertEqual(s_unauth, 401)
+
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        s_orig, d_orig, _ = api_request(
+            FRONTEND_PROXY, "/api/admin/invoice-seller", headers=admin_hdrs
+        )
+        self.assertEqual(s_orig, 200)
+        orig_seller = d_orig["seller"]
+
+        try:
+            updated_payload = {
+                "sellerName": "شرکت بازرگانی دای‌تک تست (سهامی خاص)",
+                "nationalId": "14009998877",
+                "economicCode": "411999888777",
+                "registrationNumber": "654321",
+                "province": "تهران",
+                "city": "تهران",
+                "postalCode": "1511943999",
+                "address": "تهران، خیابان ولیعصر، برج دای‌تک، طبقه ۵",
+                "phone": "021-91314014",
+                "invoiceTitle": "صورتحساب فروش کالا",
+                "watermarkText": "دای‌تک",
+                "signatureTitle": "شرکت بازرگانی دای‌تک تست",
+            }
+            s_put, d_put, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/invoice-seller",
+                "PUT",
+                updated_payload,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_put, 200, f"Seller PUT failed: {d_put}")
+            self.assertEqual(
+                d_put["seller"]["sellerName"], "شرکت بازرگانی دای‌تک تست (سهامی خاص)"
+            )
+
+            # Public endpoint immediately reflects dynamic seller change
+            s_pub, d_pub, _ = api_request(FRONTEND_PROXY, "/api/invoice/seller")
+            self.assertEqual(s_pub, 200)
+            self.assertEqual(
+                d_pub["seller"]["sellerName"], "شرکت بازرگانی دای‌تک تست (سهامی خاص)"
+            )
+            self.assertEqual(d_pub["seller"]["economicCode"], "411999888777")
+        finally:
+            s_rest, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/invoice-seller",
+                "PUT",
+                orig_seller,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_rest, 200)
+
+    def test_34_customer_and_admin_official_invoice_json_and_pdf_download(self):
+        """End-to-end Official DaiTech Invoice verification for Individual + Legal/BNPL orders, PDF generation, access control & Admin download."""
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        # Snapshot original seller settings so we can test live dynamic seller reflection on invoice
+        s_orig, d_orig, _ = api_request(
+            FRONTEND_PROXY, "/api/admin/invoice-seller", headers=admin_hdrs
+        )
+        self.assertEqual(s_orig, 200)
+        orig_seller = d_orig["seller"]
+
+        # Create Customer A (Legal buyer + SnappPay BNPL Installment) & Customer B (Individual + Online IPG)
+        hdrs_a = self._create_authenticated_user()
+        hdrs_b = self._create_authenticated_user()
+
+        # Update Customer A Legal Profile
+        s_pa, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {
+                "firstName": "رضا",
+                "lastName": "کریمی",
+                "nationalCode": "0071234567",
+                "company": "شرکت مهندسی هوشمند دای‌تک پارس",
+                "companyNationalId": "14005556677",
+                "economicCode": "411555666777",
+                "registrationNumber": "492810",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "تهران، بلوار کشاورز، پلاک ۸۸",
+                "zipPostalCode": "1415512345",
+                "useLegalInfo": True,
+            },
+            headers=hdrs_a,
+        )
+        self.assertEqual(s_pa, 200)
+
+        # Distinct Ship-To address for Customer A
+        s_aa, d_aa, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "سارا",
+                "lastName": "موسوی",
+                "phoneNumber": "09127778899",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "تهران، سعادت‌آباد، خیابان سرو پلاک ۱۲",
+                "zipPostalCode": "1998812345",
+            },
+            headers=hdrs_a,
+        )
+        self.assertEqual(s_aa, 200)
+        addr_a = d_aa["address"]["id"]
+
+        # Add product #8 to Customer A cart and place Legal (from Customer Legal Profile) + SnappPay BNPL + Distinct Ship-To
+        api_request(FRONTEND_PROXY, "/api/cart/items", "POST", {"productId": 8, "quantity": 1}, headers=hdrs_a)
+        s_oa, d_oa, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": addr_a,
+                "billingSameAsShipping": True,
+                "shippingMethodId": "post",
+                "paymentMethod": "installment",
+                "paymentGateway": "snapppay",
+                "buyerType": "legal",
+            },
+            headers=hdrs_a,
+        )
+        self.assertEqual(s_oa, 200, f"Order A failed: {d_oa}")
+        order_a_id = d_oa["order"]["id"]
+        CREATED_ORDER_IDS.append(order_a_id)
+        # Settle Order A BNPL sandbox payment
+        api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/sandbox/verify",
+            "POST",
+            {"orderId": order_a_id, "token": d_oa["paymentToken"], "status": "success"},
+            headers=hdrs_a,
+        )
+
+        # Customer B: Individual + Online IPG
+        s_pb, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {
+                "firstName": "هادی",
+                "lastName": "محمدپور",
+                "nationalCode": "0081112233",
+            },
+            headers=hdrs_b,
+        )
+        self.assertEqual(s_pb, 200)
+        s_ab, d_ab, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "هادی",
+                "lastName": "محمدپور",
+                "phoneNumber": "09142700385",
+                "province": "آذربایجان غربی",
+                "city": "ارومیه",
+                "address1": "خیابان پزشکیان، کوی سوم، پلاک ۶۱",
+                "zipPostalCode": "5714898585",
+                "nationalCode": "0081112233",
+            },
+            headers=hdrs_b,
+        )
+        self.assertEqual(s_ab, 200)
+        addr_b = d_ab["address"]["id"]
+        api_request(FRONTEND_PROXY, "/api/cart/items", "POST", {"productId": 9, "quantity": 1}, headers=hdrs_b)
+        s_ob, d_ob, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": addr_b,
+                "billingSameAsShipping": True,
+                "shippingMethodId": "pickup",
+                "paymentMethod": "online",
+                "paymentGateway": "sandbox",
+                "buyerType": "individual",
+            },
+            headers=hdrs_b,
+        )
+        self.assertEqual(s_ob, 200, f"Order B failed: {d_ob}")
+        order_b_id = d_ob["order"]["id"]
+        CREATED_ORDER_IDS.append(order_b_id)
+        api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/sandbox/verify",
+            "POST",
+            {"orderId": order_b_id, "token": d_ob["paymentToken"], "status": "success"},
+            headers=hdrs_b,
+        )
+
+        try:
+            # Update Seller Name dynamically to verify immediate reflection in BOTH Customer & Admin invoices
+            dynamic_seller = dict(orig_seller)
+            dynamic_seller["sellerName"] = "فروشگاه رسمی دای‌تک — تست داینامیک"
+            s_put, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/invoice-seller",
+                "PUT",
+                dynamic_seller,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_put, 200)
+
+            # 1. Customer A JSON Invoice (Legal + BNPL + Distinct Ship-To + Dynamic Seller)
+            s_ia, d_ia, _ = api_request(
+                FRONTEND_PROXY, f"/api/orders/{order_a_id}/invoice", headers=hdrs_a
+            )
+            self.assertEqual(s_ia, 200, f"Invoice A JSON failed: {d_ia}")
+            inv_a = d_ia["invoice"]
+            self.assertEqual(inv_a["seller"]["sellerName"], "فروشگاه رسمی دای‌تک — تست داینامیک")
+            self.assertTrue(inv_a["buyer"]["isLegal"])
+            self.assertEqual(inv_a["buyer"]["displayName"], "شرکت مهندسی هوشمند دای‌تک پارس")
+            self.assertEqual(inv_a["buyer"]["companyNationalId"], "14005556677")
+            self.assertEqual(inv_a["buyer"]["economicCode"], "411555666777")
+            self.assertEqual(inv_a["buyer"]["registrationNumber"], "492810")
+            self.assertTrue(inv_a["recipient"]["isDifferentFromBuyer"])
+            self.assertEqual(inv_a["recipient"]["fullName"], "سارا موسوی")
+            self.assertEqual(inv_a["payment"]["category"], "installment")
+            self.assertEqual(inv_a["payment"]["installmentCount"], 4)
+            self.assertTrue(inv_a["payment"]["isPaid"])
+            self.assertTrue(str(inv_a["payment"]["transactionCode"]).startswith("BNPL-"))
+            self.assertEqual(len(inv_a["items"]), 1)
+            self.assertEqual(float(inv_a["shippingCost"]), 100000.0)
+            self.assertIn("تومان", inv_a["grandTotalInWords"])
+
+            # 2. Customer A real PDF download via Next.js proxy
+            s_pa_pdf, pdf_a_bytes, hdrs_pa_pdf = api_request(
+                FRONTEND_PROXY,
+                f"/api/orders/{order_a_id}/invoice/pdf",
+                headers=hdrs_a,
+                expect_json=False,
+            )
+            self.assertEqual(s_pa_pdf, 200)
+            self.assertTrue(pdf_a_bytes.startswith(b"%PDF-"), "Expected valid PDF header")
+            self.assertGreater(len(pdf_a_bytes), 5000, "Expected non-trivial QuestPDF invoice binary")
+            ct_lower = {k.lower(): v for k, v in hdrs_pa_pdf.items()}.get("content-type", "")
+            self.assertIn("application/pdf", ct_lower)
+
+            # 3. Customer B JSON & PDF Invoice (Individual + Online IPG)
+            s_ib, d_ib, _ = api_request(
+                FRONTEND_PROXY, f"/api/orders/{order_b_id}/invoice", headers=hdrs_b
+            )
+            self.assertEqual(s_ib, 200)
+            inv_b = d_ib["invoice"]
+            self.assertFalse(inv_b["buyer"]["isLegal"])
+            self.assertEqual(inv_b["buyer"]["displayName"], "هادی محمدپور")
+            self.assertEqual(inv_b["buyer"]["nationalCode"], "0081112233")
+            self.assertEqual(inv_b["payment"]["category"], "online_gateway")
+            self.assertTrue(inv_b["payment"]["isPaid"])
+
+            s_pb_pdf, pdf_b_bytes, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/orders/{order_b_id}/invoice/pdf",
+                headers=hdrs_b,
+                expect_json=False,
+            )
+            self.assertEqual(s_pb_pdf, 200)
+            self.assertTrue(pdf_b_bytes.startswith(b"%PDF-"))
+            self.assertGreater(len(pdf_b_bytes), 5000)
+
+            # 4. Security Isolation: unauth -> 401, Customer B accessing Customer A's invoice -> 403
+            s_u, _, _ = api_request(FRONTEND_PROXY, f"/api/orders/{order_a_id}/invoice")
+            self.assertEqual(s_u, 401)
+            s_forb1, _, _ = api_request(
+                FRONTEND_PROXY, f"/api/orders/{order_a_id}/invoice", headers=hdrs_b
+            )
+            self.assertEqual(s_forb1, 403)
+            s_forb2, _, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/orders/{order_a_id}/invoice/pdf",
+                headers=hdrs_b,
+                expect_json=False,
+            )
+            self.assertEqual(s_forb2, 403)
+
+            # 5. Admin access: Admin JWT API download + Admin Panel HTML/Print view + Admin Panel PDF download
+            s_adm_pdf, adm_api_pdf, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/orders/{order_a_id}/invoice/pdf",
+                headers=admin_hdrs,
+                expect_json=False,
+            )
+            self.assertEqual(s_adm_pdf, 200)
+            self.assertTrue(adm_api_pdf.startswith(b"%PDF-"))
+
+            opener = self._admin_panel_opener()
+            import html as html_lib
+            with opener.open(
+                f"{ADMIN_NIMA}/Admin/Order/CustomPdfInvoice?orderId={order_a_id}", timeout=20
+            ) as r:
+                self.assertEqual(r.status, 200)
+                inv_html = html_lib.unescape(r.read().decode("utf-8", errors="ignore"))
+            self.assertIn("صورتحساب فروش کالا", inv_html)
+            self.assertIn("فروشگاه رسمی دای‌تک — تست داینامیک", inv_html)
+            self.assertIn("شرکت مهندسی هوشمند دای‌تک پارس", inv_html)
+            self.assertIn("مشخصات فروشنده", inv_html)
+            self.assertIn("مشخصات خریدار", inv_html)
+            self.assertIn("مشخصات کالا", inv_html)
+
+            with opener.open(
+                f"{ADMIN_NIMA}/Admin/Order/PdfInvoice?orderId={order_a_id}", timeout=20
+            ) as r:
+                self.assertEqual(r.status, 200)
+                admin_pdf_bytes = r.read()
+            self.assertTrue(admin_pdf_bytes.startswith(b"%PDF-"))
+            self.assertGreater(len(admin_pdf_bytes), 5000)
+        finally:
+            s_rest, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/invoice-seller",
+                "PUT",
+                orig_seller,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_rest, 200)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

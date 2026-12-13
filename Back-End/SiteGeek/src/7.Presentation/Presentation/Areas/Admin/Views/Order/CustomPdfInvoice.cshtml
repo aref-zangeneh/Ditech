@@ -1,567 +1,694 @@
-﻿@using Framework.TagHelpers.Shared
-@using Framework.UI
-@model Presentation.Areas.Admin.Models.Orders.OrderModel
+﻿@model Framework.Invoices.DaiTechInvoiceModel
+@using Framework.Invoices
 @{
-    Layout = "";
-    int rowNumber = 0;
-    int childRowNumber = 0;
-    Html.AppendCssFileParts("~/Themes/DefaultClean/Content/css/print.css");
-    DateTime ChangedVatDate = new DateTime(2024, 3, 20);
+    Layout = null;
+    string Fa(string? s) => DaiTechInvoicePdfGenerator.ToPersianDigits(s);
+    string Toman(decimal v) => DaiTechInvoicePdfGenerator.FormatToman(v);
+    string OrDash(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s.Trim();
+    var seller = Model.Seller;
+    var buyer = Model.Buyer;
+    var recipient = Model.Recipient;
+    var payment = Model.Payment;
+    var stampDataUri = Model.StampImageBytes != null && Model.StampImageBytes.Length > 0
+        ? $"data:image/png;base64,{Convert.ToBase64String(Model.StampImageBytes)}"
+        : null;
 }
-
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/paper-css/0.3.0/paper.css"/>
-<script>var rootAppPath = "/"</script>
-<link href="/lib_npm/jquery-ui-dist/jquery-ui.min.css" rel="stylesheet"/>
-<link href="/lib_npm/bootstrap-touchspin/jquery.bootstrap-touchspin.min.css" rel="stylesheet"/>
-<link href="/lib/kendo/2020.1.406/styles/web/kendo.common.min.css" rel="stylesheet"/>
-<link href="/lib/kendo/2020.1.406/styles/web/kendo.default.min.css" rel="stylesheet"/>
-<link href="/lib/kendo/2020.1.406/styles/web/kendo.rtl.min.css" rel="stylesheet"/>
-<link href="/lib_npm/datatables.net-bs4/css/dataTables.bootstrap4.min.css" rel="stylesheet"/>
-<link href="/lib_npm/datatables.net-buttons-bs4/css/buttons.bootstrap4.min.css" rel="stylesheet"/>
-<link href="/lib_npm/overlayscrollbars/css/OverlayScrollbars.min.css" rel="stylesheet"/>
-<link href="/lib/adminLTE/css/adminlte-rtl.min.css" rel="stylesheet"/>
-<link href="/Themes/DefaultClean/Content/css/print.css" rel="stylesheet"/>
-<link href="/lib_npm/ionicons/css/ionicons.min.css" rel="stylesheet"/>
-
-<style>
-    @@media print {
-        @@page {
-            size: A4 lansdscape;
-            margin: 1cm;
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>صورتحساب فروش کالا — @Model.OrderNumber | دای‌تک</title>
+    <link rel="icon" type="image/png" href="/images/daitech-naav.png" />
+    <style>
+        @@font-face {
+            font-family: 'YekanBakh';
+            src: url('/css/admin/fonts/FaNum/Yekan Bakh FaNum 04 Regular.woff') format('woff'),
+                 url('/css/admin/fonts/FaNum/Yekan Bakh FaNum 04 Regular.ttf') format('truetype');
+            font-weight: 400;
+            font-style: normal;
         }
-    }
+        @@font-face {
+            font-family: 'YekanBakh';
+            src: url('/css/admin/fonts/FaNum/Yekan Bakh FaNum 05 Medium.woff') format('woff'),
+                 url('/css/admin/fonts/FaNum/Yekan Bakh FaNum 05 Medium.ttf') format('truetype');
+            font-weight: 500;
+            font-style: normal;
+        }
+        @@font-face {
+            font-family: 'YekanBakh';
+            src: url('/css/admin/fonts/FaNum/Yekan Bakh FaNum 06 Bold.woff') format('woff'),
+                 url('/css/admin/fonts/FaNum/Yekan Bakh FaNum 06 Bold.ttf') format('truetype');
+            font-weight: 700;
+            font-style: normal;
+        }
 
-    hr {
-        margin: 6px;
-    }
-</style>
-<div class="main-box">
-</div>
-<div class="custome-invoice A4" style="direction:rtl">
-    <div class="invoice-header">
-        <div class="logo-box">
-            <img src="/css/admin/images/faresbazar-adminlogo.png" />
+        * { box-sizing: border-box; }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            direction: rtl;
+            font-family: 'YekanBakh', Tahoma, Arial, sans-serif;
+            background: #f3f4f6;
+            color: #252930;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        .action-bar {
+            max-width: 960px;
+            margin: 18px auto 12px;
+            padding: 12px 18px;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+        }
+
+        .action-bar-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            font-weight: 700;
+            color: #1f2937;
+        }
+
+        .action-bar-title img {
+            height: 24px;
+            width: auto;
+        }
+
+        .action-btns {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn-action {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 16px;
+            border-radius: 9px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: opacity .15s ease, transform .1s ease;
+        }
+        .btn-action:hover { opacity: .9; }
+        .btn-primary-orange { background: #F57313; color: #ffffff; }
+        .btn-dark { background: #1f2937; color: #ffffff; }
+        .btn-outline { background: #ffffff; color: #374151; border-color: #d1d5db; }
+
+        .invoice-sheet {
+            position: relative;
+            max-width: 960px;
+            margin: 0 auto 32px;
+            background: #ffffff;
+            padding: 28px 30px 36px;
+            border-radius: 10px;
+            box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
+            overflow: hidden;
+        }
+
+        /* Faint diagonal DaiTech watermark spanning behind Buyer & Product cards (matches reference PDF) */
+        .invoice-watermark {
+            position: absolute;
+            top: 47%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-32deg);
+            font-size: 148px;
+            font-weight: 700;
+            color: rgba(148, 155, 166, 0.13);
+            letter-spacing: 6px;
+            white-space: nowrap;
+            pointer-events: none;
+            user-select: none;
+            z-index: 0;
+        }
+
+        .invoice-content {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Top bar */
+        .top-header {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            margin-bottom: 14px;
+            padding: 0 4px;
+            gap: 12px;
+        }
+        .top-header .order-no {
+            text-align: right;
+            font-size: 13px;
+            color: #4b5563;
+        }
+        .top-header .order-no strong {
+            color: #111827;
+            font-weight: 700;
+        }
+        .top-header .invoice-title {
+            text-align: center;
+            font-size: 18px;
+            font-weight: 700;
+            color: #111827;
+            margin: 0;
+        }
+        .top-header .invoice-date {
+            text-align: left;
+            font-size: 13px;
+            color: #4b5563;
+        }
+        .top-header .invoice-date strong {
+            color: #111827;
+            font-weight: 500;
+        }
+
+        /* Rounded Gray-Header Cards matching attached PDF */
+        .inv-card {
+            border: 1px solid #c4c7ce;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 16px;
+            background: rgba(255, 255, 255, 0.88);
+        }
+        .inv-card.solid-bg {
+            background: #ffffff;
+        }
+        .inv-card.items-card {
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        }
+        .inv-card-header {
+            background: #bfc2c7;
+            color: #23272f;
+            text-align: center;
+            font-size: 14.5px;
+            font-weight: 700;
+            padding: 8px 14px;
+        }
+        .inv-card-body {
+            padding: 14px 18px;
+        }
+
+        .info-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px 20px;
+            margin-bottom: 10px;
+            font-size: 13px;
+            line-height: 1.75;
+        }
+        .info-row:last-child { margin-bottom: 0; }
+        .info-field {
+            color: #252930;
+        }
+        .info-field .lbl {
+            color: #535863;
+            font-weight: 500;
+            margin-left: 4px;
+        }
+        .info-field .val {
+            font-weight: 500;
+            color: #1f2937;
+        }
+        .info-field .val.strong {
+            font-weight: 700;
+        }
+
+        .recipient-strip {
+            margin-top: 10px;
+            padding-top: 9px;
+            border-top: 1px dashed #d5d8de;
+            font-size: 12.2px;
+            color: #4b5563;
+            line-height: 1.7;
+        }
+        .recipient-strip strong { color: #1f2937; }
+
+        /* 10-column Product Table matching attached PDF */
+        .items-table-wrap {
+            padding: 6px 12px 0;
+            overflow-x: auto;
+        }
+        table.items-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        table.items-table thead th {
+            border-bottom: 1px solid #c9ccd2;
+            padding: 10px 5px;
+            text-align: center;
+            font-weight: 600;
+            color: #4b5563;
+            line-height: 1.45;
+            vertical-align: middle;
+        }
+        table.items-table tbody td {
+            border-bottom: 1px solid #e3e5ea;
+            padding: 11px 5px;
+            text-align: center;
+            color: #1f2937;
+            vertical-align: middle;
+        }
+        table.items-table tbody td.col-name {
+            text-align: right;
+            font-weight: 500;
+            line-height: 1.6;
+            min-width: 190px;
+        }
+        table.items-table tbody tr.total-row td {
+            border-bottom: none;
+            padding-top: 12px;
+            padding-bottom: 10px;
+            font-weight: 700;
+            color: #111827;
+        }
+
+        /* Bottom 2-column summary inside Items Card */
+        .summary-grid {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 24px;
+            padding: 14px 20px 20px;
+            flex-wrap: wrap;
+        }
+        .payment-meta-box {
+            flex: 1 1 360px;
+            font-size: 12.6px;
+            line-height: 2;
+            color: #374151;
+        }
+        .payment-meta-box .pm-row {
+            margin-bottom: 2px;
+        }
+        .payment-meta-box .pm-lbl {
+            color: #6b7280;
+            font-weight: 500;
+            margin-left: 5px;
+        }
+        .payment-meta-box .pm-val {
+            font-weight: 700;
+            color: #1f2937;
+        }
+        .payment-meta-box .amount-words {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed #e2e5ea;
+        }
+
+        .summary-pills {
+            flex: 0 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            min-width: 295px;
+        }
+        .pill-row {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 12px;
+        }
+        .pill-label {
+            font-size: 13px;
+            font-weight: 500;
+            color: #4b5563;
+            white-space: nowrap;
+        }
+        .pill-row.grand .pill-label {
+            font-size: 14px;
+            font-weight: 700;
+            color: #111827;
+        }
+        .pill-box {
+            min-width: 148px;
+            text-align: center;
+            padding: 7px 14px;
+            border: 1px solid #c4c7ce;
+            border-radius: 10px;
+            background: #ffffff;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #1f2937;
+        }
+        .pill-row.grand .pill-box {
+            border-color: #9ca3af;
+            border-width: 1.4px;
+            background: #f9fafb;
+            font-size: 15px;
+            font-weight: 700;
+            color: #111827;
+        }
+
+        /* Signatures Footer */
+        .signatures {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            margin-top: 26px;
+            padding: 8px 20px 10px;
+            text-align: center;
+        }
+        .sig-col .sig-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 10px;
+        }
+        .sig-col .sig-sub {
+            font-size: 13px;
+            font-weight: 700;
+            color: #4b5563;
+            margin-bottom: 8px;
+        }
+        .sig-col img.stamp-img {
+            max-width: 125px;
+            max-height: 85px;
+            object-fit: contain;
+            margin-top: 4px;
+        }
+
+        .footer-note {
+            margin-top: 14px;
+            text-align: center;
+            font-size: 11.5px;
+            color: #6b7280;
+            border-top: 1px solid #eceef2;
+            padding-top: 10px;
+        }
+
+        @@page {
+            size: A4 portrait;
+            margin: 10mm;
+        }
+
+        @@media print {
+            html, body {
+                background: #ffffff !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .invoice-sheet {
+                max-width: none;
+                margin: 0;
+                padding: 8px 10px;
+                box-shadow: none;
+                border-radius: 0;
+            }
+            .inv-card.items-card {
+                box-shadow: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="action-bar no-print">
+        <div class="action-bar-title">
+            <img src="/images/daitech-naav.png" alt="DaiTech" />
+            <span>پیش‌نمایش صورتحساب رسمی سفارش @Fa(Model.OrderNumber)</span>
         </div>
-        <div class="title">
-            <strong>@T("Invoice.Pdf")</strong>
+        <div class="action-btns">
+            <a href="@Url.Action("PdfInvoice", "Order", new { area = "Admin", orderId = Model.OrderId })" class="btn-action btn-primary-orange">
+                دانلود فایل PDF فاکتور
+            </a>
+            <button type="button" onclick="window.print()" class="btn-action btn-dark">
+                چاپ مستقیم
+            </button>
+            <a href="/Admin/InvoiceSettings" class="btn-action btn-outline">
+                ویرایش مشخصات فروشنده
+            </a>
+            <a href="@Url.Action("Edit", "Order", new { area = "Admin", id = Model.OrderId })" class="btn-action btn-outline">
+                بازگشت به سفارش
+            </a>
         </div>
-        <div class="details">
-            <div class="order-number--invoice">
-                <label>
-                    @T("Site.Order.Number"):
-                </label>
-                <span>@Model.CustomOrderNumber</span>
-            </div>
-            <div class="invoice-date">
-                <label>
-                    @T("Order.Invoice.Date"):
-                </label>
-                <div class="date-time">
-                    <span>@Model.CreatedOn.ToString("yyyy/MM/dd")</span>
-                    <span>@Model.CreatedOn.ToString("hh:mm:ss")</span>
+    </div>
+
+    <div class="invoice-sheet">
+        @if (!string.IsNullOrWhiteSpace(seller.WatermarkText))
+        {
+            <div class="invoice-watermark">@seller.WatermarkText</div>
+        }
+
+        <div class="invoice-content">
+            <!-- Top Header Bar -->
+            <div class="top-header">
+                <div class="order-no">
+                    شماره سفارش سایت: <strong>@Fa(Model.OrderNumber)</strong>
+                </div>
+                <h1 class="invoice-title">@seller.InvoiceTitle</h1>
+                <div class="invoice-date">
+                    تاریخ: <strong>@Model.ShamsiDateTime</strong>
                 </div>
             </div>
-        </div>
-    </div>
-    <section>
-        <table class="order-details">
-            <thead>
-                <tr>
-                    <th colspan="12">
-                        @T("Seller.Details")
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td colspan="9">
-                        <label class="font-color-gray">
-                            @T("company.SellerName"):
-                        </label>
-                        <span>@T("Admin.Seller.Name")</span>
-                    </td>
-                    <td colspan="1">
-                        <label class="font-color-gray">
-                            @T("company.registrationnumber"):
-                        </label>
-                        <span>@T("Admin.company.registrationnumber")</span>
-                    </td>
-                    <td colspan="1">
-                        <label class="font-color-gray">
-                            @T("company.NationalId"):
-                        </label>
-                        <span>@T("Admin.company.NationalId")</span>
-                    </td>
-                    <td colspan="1">
-                        <label class="font-color-gray">
-                            @T("company.economiccode"):
-                        </label>
-                        <span>@T("Admin.economiccode")</span>
-                    </td>
-                    @*    <td>
-                        <label class="font-color-gray">
-                        @T("National.ID"):
-                        </label class="font-color-gray">
-                        <span></span>
-                        </td>
-                        <td>
-                        <label class="font-color-gray">
-                        @T("Economical.Number.Invoice"):
-                        </label>
-                        <span></span>
-                        </td> *@
-                </tr>
-                <tr>
-                    <td colspan="1">
-                        <label class="font-color-gray">
-                            @T("State.Name.Invoice"):
-                        </label>
-                        <span> @T("State.Name.Invoice.Seller")</span>
-                    </td>
-                    <td colspan="1">
-                        <label class="font-color-gray">
-                            @T("City.Name.Invoice"):
-                        </label>
-                        <span> @T("City.Name.Invoice.Seller")</span>
-                    </td>
-                    <td colspan="10">
-                        <label class="font-color-gray">
-                            @T("Address.Name.Invoice"):
-                        </label>
-                        <span>@T("Address.Name.Invoice.Seller")</span>
-                    </td>
-                </tr>
-                <tr>
-                    <td>
-                        <label class="font-color-gray">
-                            @T("ZipPostal.Name.Invoice"):
-                        </label>
-                        <span>@T("ZipPostal.Name.Invoice.Seller")</span>
-                    </td>
-                    <td>
-                        <label class="font-color-gray">
-                            @T("Phone.Number.Invoice"):
-                        </label>
-                        <span>@T("admin.phone.number.invoice.num")</span>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </section>
 
-    <section>
-        <table class="order-details">
-            <thead>
-                <tr>
-                    <th colspan="6">
-                        @T("‌Buyer.Details")
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td colspan="1">
-                        <label class="font-color-gray">
-                            @T("Legal.Real.PersonName"):
-                        </label>
-                        @if (Model.LegalInvoice)
+            <!-- Box 1: Seller Info -->
+            <div class="inv-card solid-bg">
+                <div class="inv-card-header">مشخصات فروشنده</div>
+                <div class="inv-card-body">
+                    <div class="info-row">
+                        <div class="info-field"><span class="lbl">نام شخص حقیقی/حقوقی:</span><span class="val strong">@seller.SellerName</span></div>
+                        <div class="info-field"><span class="lbl">شناسه ملی:</span><span class="val">@Fa(OrDash(seller.NationalId))</span></div>
+                        <div class="info-field"><span class="lbl">شماره اقتصادی:</span><span class="val">@Fa(OrDash(seller.EconomicCode))</span></div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-field"><span class="lbl">استان:</span><span class="val">@seller.Province</span></div>
+                        <div class="info-field"><span class="lbl">شهر:</span><span class="val">@seller.City</span></div>
+                        <div class="info-field"><span class="lbl">کد پستی:</span><span class="val">@Fa(OrDash(seller.PostalCode))</span></div>
+                        @if (!string.IsNullOrWhiteSpace(seller.RegistrationNumber))
                         {
-                            <span>
-                                @Model.Customer.Company
-                                (@T("legal.cutomer"))
-                            </span>
-
+                            <div class="info-field"><span class="lbl">شماره ثبت:</span><span class="val">@Fa(seller.RegistrationNumber)</span></div>
                         }
-                        else
-                        {
-                            <span>@(Model.BillingAddress.FirstName + " " + Model.BillingAddress.LastName)(@T("real.cutomer"))</span>
-                        }
+                    </div>
+                    <div class="info-row">
+                        <div class="info-field"><span class="lbl">نشانی:</span><span class="val">@Fa(seller.Address)</span></div>
+                        <div class="info-field"><span class="lbl">تلفن:</span><span class="val" dir="ltr" style="display:inline-block;">@Fa(seller.Phone)</span></div>
+                    </div>
+                </div>
+            </div>
 
-                    </td>
-                    @if (Model.LegalInvoice)
+            <!-- Box 2: Buyer Info -->
+            <div class="inv-card">
+                <div class="inv-card-header">@(buyer.IsLegal ? "مشخصات خریدار (شخص حقوقی)" : "مشخصات خریدار (شخص حقیقی)")</div>
+                <div class="inv-card-body">
+                    @if (buyer.IsLegal)
                     {
-
-                        <td colspan="1">
-                            <label class="font-color-gray">
-                                @T("Registration.Number.Code"):
-                            </label>
-                            <span>@Model.Customer.RegistrationNumber</span>
-                        </td>
-                    }
-                    <td colspan="2">
-                        <label class="font-color-gray">
-                            @T("National.Code.ID.Code"):
-                        </label>
-                        @if (Model.LegalInvoice)
-                        {
-                            if(!string.IsNullOrEmpty(Model.Customer.NationalId))
-                            {
-                                <span>@Model.Customer.NationalId</span>
-                            }
-                            else
-                            {
-                                <span>@Model.Customer.CitizenCode</span>
-                            }
-                        }
-                        else
-                        {
-                            if (!string.IsNullOrEmpty(Model.Customer.NationalCode))
-                            {
-                                <span>@Model.Customer.NationalCode</span>
-                            }
-                            else
-                            {
-                                <span>@Model.Customer.CitizenCode</span>
-                            }
-                        }
-                    </td>
-                    
-                    <td colspan="1">
-                        @if (Model.LegalInvoice)
-                        {
-                            <label class="font-color-gray">
-                                @T("EconomicCode.Label"):
-                            </label>
-                            <span>@Model.Customer.EconomicCode</span>
-                        }
-                    </td>
-                </tr>
-                <tr>
-                    <td>
-                        <label class="font-color-gray">
-                            @T("State.Name.Invoice"):
-                        </label>
-                        <span>@(string.IsNullOrWhiteSpace(Model.BillingAddress.StateProvinceName) ? Model.BillingAddress.County : Model.BillingAddress.StateProvinceName)</span>
-                    </td>
-                    <td>
-                        <label class="font-color-gray">
-                            @T("City.Name.Invoice"):
-                        </label>
-                        <span>@(string.IsNullOrWhiteSpace(Model.BillingAddress.CityName) ? Model.BillingAddress.City : Model.BillingAddress.CityName)</span>
-                    </td>
-                    <td>
-                        <label class="font-color-gray">
-                            @T("Zip.Number.Invoice"):
-                        </label>
-                        <span>@Model.BillingAddress.ZipPostalCode</span>
-                    </td>
-                    <td>
-                        <label class="font-color-gray">
-                            @T("Phone.Number.Invoice"):
-                        </label>
-                        <span>@Model.BillingAddress.PhoneNumber</span>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-        <table class="address-extra--tb">
-            <tbody>
-                <tr>
-                    <td class="">
-                        <label class="font-color-gray">
-                            @T("Address.Name.Invoice"):
-                        </label>
-                        <span>@Model.BillingAddress.Address1 @Model.BillingAddress.Address2</span>
-                    </td>
-                </tr>
-                @if (!Model.PickupInStore && Model.ShippingAddress != null && (!string.Equals(Model.ShippingAddress.FirstName + " " + Model.ShippingAddress.LastName, Model.BillingAddress.FirstName + " " + Model.BillingAddress.LastName, StringComparison.OrdinalIgnoreCase) || !string.Equals(Model.ShippingAddress.Address1, Model.BillingAddress.Address1, StringComparison.OrdinalIgnoreCase)))
-                {
-                    <tr>
-                        <td class="">
-                            <label class="font-color-gray">
-                                تحویل‌گیرنده (Ship To):
-                            </label>
-                            <span>@(Model.ShippingAddress.FirstName + " " + Model.ShippingAddress.LastName) — @Model.ShippingAddress.PhoneNumber — @Model.ShippingAddress.City، @Model.ShippingAddress.Address1 @Model.ShippingAddress.Address2</span>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-
-    </section>
-
-    <section>
-        <table class="order-product-details">
-            <thead>
-                <tr>
-                    <th>
-                        <label>
-                            @T("Product.Row")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("Product.Code")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("Product.Name")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("Product.Number")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("Product.Price")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("Product.Total.Price")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            <span>@T("Product.Discount.Price")</span>
-                            <br />
-                            <span>@T("Product.Discount.Price.txt")</span>
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("Product.Total.Price.AfterDiscount")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("Taxes.Duties.Price")
-                        </label>
-                    </th>
-                    <th>
-                        <label>
-                            @T("TotalPrice.Taxes.Duties.Price")
-                        </label>
-                    </th>
-                </tr>
-            </thead>
-            <tbody>
-
-                @foreach (var item in Model.Items.Where(oi => !Model.Items.Any(i => i.BundleParentId == oi.Id)))
-                {
-                    rowNumber++;
-                    <tr class="product-items">
-                        <td>
-                            <span>@rowNumber</span>
-                        </td>
-                        <td>
-                            <span>@item.TadbirCode</span>
-                        </td>
-                        <td>
-                            <span>
-                                @item.ProductName
-                                @if (string.IsNullOrEmpty(item.AttributeInfo))
-                                {
-                                    if (item.GuarantyName != null)
-                                    {
-                                        <hr />
-                                        <span>گارانتی : @item.GuarantyName</span>
-                                    }
-
-                                }
-                                else
-                                {
-                                    <hr />
-                                    <span>
-                                        @Html.Raw(item.AttributeInfo)
-                                    </span>
-                                }
-                                @if (!string.IsNullOrEmpty(item.gtin))
-                                {
-                                    <hr />
-                                    <span>مدل نامبر : @item.gtin</span>
-                                }
-                            </span>
-
-                        </td>
-                        <td>
-                            <span>@item.Quantity</span>
-                        </td>
-                        <td>
-                            <span>@String.Format("{0:n0}", item.UnitPriceExclTaxValue)</span>
-                            <span>@T("store.global.price.label")</span>
-                        </td>
-                        <td>
-                            <span>@String.Format("{0:n0}", item.UnitPriceExclTaxValue * item.Quantity)</span>
-                            <span>@T("store.global.price.label")</span>
-                        </td>
-                        <td>
-                            <span>@String.Format("{0:n0}", item.DiscountInclTaxValue)</span>
-                            <span>@T("store.global.price.label")</span>
-                        </td>
-                        @if (Model.CreatedOn >= ChangedVatDate)
-                        {
-                            <td>
-                                <span>@String.Format("{0:n0}", ((item.SubTotalInclTaxValue * 100) / 110))</span>
-                                <span>@T("store.global.price.label")</span>
-                            </td>
-                        }
-                        else
-                        {
-                            <td>
-                                <span>@String.Format("{0:n0}", ((item.SubTotalInclTaxValue * 100) / 109))</span>
-                                <span>@T("store.global.price.label")</span>
-                            </td>
-                        }
-                        @if (Model.CreatedOn >= ChangedVatDate)
-                        {
-                            <td>
-                                <span>@String.Format("{0:n0}", (((item.SubTotalInclTaxValue *100) / 110) * 10 / 100))</span>
-                                <span>@T("store.global.price.label")</span>
-                            </td>
-                        }
-                        else
-                        {
-                            <td>
-                                <span>@String.Format("{0:n0}", (((item.SubTotalInclTaxValue *100) / 109) * 9 / 100))</span>
-                                <span>@T("store.global.price.label")</span>
-                            </td>
-                        }
-                        <td>
-                            <span>@String.Format("{0:n0}", item.SubTotalInclTaxValue)</span>
-                            <span>@T("store.global.price.label")</span>
-                        </td>
-                    </tr>
-
-                }
-                <tr>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                        <label>@T("Total.Price"):</label>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                        <span>@Model.OrderSubtotalInclTax</span>
-                    </td>
-                    <td></td>
-                    <td></td>
-                </tr>
-                <tr>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                        <label>@T("Shipping.Cost.Invoice"):</label>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td class="price-details">
-                        <span>@String.Format("{0:n0}", Model.OrderShippingInclTaxValue)</span>
-                        <span>@T("store.global.price.label")</span>
-                    </td>
-                    <td></td>
-                    <td></td>
-                </tr>
-                @if (Model.OrderTotalDiscountValue > 0)
-                {
-                    <tr>
-                        <td>
-                        </td>
-                        <td>
-                        </td>
-                        <td>
-                        </td>
-                        <td>
-                        </td>
-                        <td>
-                            <label>@T("Order.Total.Discount.Value"):</label>
-                        </td>
-                        <td>
-                        </td>
-                        <td>
-                        </td>
-                        <td class="price-details">
-                            <span>@String.Format("{0:n0}", Model.OrderTotalDiscountValue)</span>
-                            <span>@T("store.global.price.label")</span>
-                        </td>
-                        <td></td>
-                        <td></td>
-                    </tr>
-                }
-                <tr>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                        <label>@T("Price.To.Number"):</label>
-                    </td>
-                    <td>
-                    </td>
-                    <td>
-                    </td>
-                    <td class="price-details">
-                        <span>@String.Format("{0:n0}", Model.OrderTotalValue)</span>
-                        <span>@T("store.global.price.label")</span>
-                    </td>
-                    <td></td>
-                    <td></td>
-                </tr>
-                <tr>
-                    <td></td>
-                    <td class="terms-condition">
-                        <label>@T("Terms.conditions.ofsale"):</label>
-                        <div class="condition-sales">
-                            <label>@T("Non.Cash.payment")</label>
-                            <div class="bullet @(Model.IsOnlinePayment ? "active":"")"></div>
-                            <label>@T("Cash.payment")</label>
-                            <div class="bullet @(!Model.IsOnlinePayment ? "active":"")"></div>
+                        <div class="info-row">
+                            <div class="info-field"><span class="lbl">نام شخص حقوقی:</span><span class="val strong">@OrDash(buyer.DisplayName)</span></div>
+                            <div class="info-field"><span class="lbl">شناسه ملی:</span><span class="val">@Fa(OrDash(buyer.CompanyNationalId))</span></div>
+                            <div class="info-field"><span class="lbl">شماره اقتصادی:</span><span class="val">@Fa(OrDash(buyer.EconomicCode))</span></div>
                         </div>
+                        <div class="info-row">
+                            <div class="info-field"><span class="lbl">شماره ثبت:</span><span class="val">@Fa(OrDash(buyer.RegistrationNumber))</span></div>
+                            <div class="info-field"><span class="lbl">استان:</span><span class="val">@OrDash(buyer.Province)</span></div>
+                            <div class="info-field"><span class="lbl">شهر:</span><span class="val">@OrDash(buyer.City)</span></div>
+                            <div class="info-field"><span class="lbl">کد پستی:</span><span class="val">@Fa(OrDash(buyer.PostalCode))</span></div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-field"><span class="lbl">نشانی:</span><span class="val">@Fa(OrDash(buyer.Address))</span></div>
+                            <div class="info-field"><span class="lbl">تلفن:</span><span class="val">@Fa(OrDash(buyer.Phone))</span></div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(buyer.RepresentativeName))
+                        {
+                            <div class="info-row">
+                                <div class="info-field"><span class="lbl">نماینده خریدار:</span><span class="val">@buyer.RepresentativeName</span></div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="info-row">
+                            <div class="info-field"><span class="lbl">نام شخص حقیقی/حقوقی:</span><span class="val strong">@OrDash(buyer.DisplayName)</span></div>
+                            <div class="info-field"><span class="lbl">کد ملی:</span><span class="val">@Fa(OrDash(buyer.NationalCode))</span></div>
+                            <div class="info-field"><span class="lbl">تلفن:</span><span class="val">@Fa(OrDash(buyer.Phone))</span></div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-field"><span class="lbl">استان:</span><span class="val">@OrDash(buyer.Province)</span></div>
+                            <div class="info-field"><span class="lbl">شهر:</span><span class="val">@OrDash(buyer.City)</span></div>
+                            <div class="info-field"><span class="lbl">کد پستی:</span><span class="val">@Fa(OrDash(buyer.PostalCode))</span></div>
+                        </div>
+                        <div class="info-row">
+                            <div class="info-field"><span class="lbl">نشانی:</span><span class="val">@Fa(OrDash(buyer.Address))</span></div>
+                        </div>
+                    }
 
-                    </td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td class="decription">
-                        <label>@T("Order.Decription"):</label>
-                    </td>
-                    <td></td>
-                    <td></td>
-                </tr>
-            </tbody>
+                    @if (recipient != null && recipient.IsDifferentFromBuyer && !string.IsNullOrWhiteSpace(recipient.FullName))
+                    {
+                        var recLoc = string.Join("، ", new[] { recipient.Province, recipient.City, recipient.Address }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                        <div class="recipient-strip">
+                            <strong>تحویل‌گیرنده (ارسال به):</strong> @recipient.FullName
+                            @if (!string.IsNullOrWhiteSpace(recipient.Phone))
+                            {
+                                <span> | تلفن: @Fa(recipient.Phone)</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(recLoc))
+                            {
+                                <span> | نشانی: @Fa(recLoc)</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(recipient.PostalCode))
+                            {
+                                <span> | کد پستی: @Fa(recipient.PostalCode)</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
 
-        </table>
-    </section>
-    <div class="invoice-footer">
-        <div class="buyer-signature">
-            <strong class="font-color-gray">@T("Buyer.Signature")</strong>
-        </div>
-        <div class="seller-signature">
-            <strong class="font-color-gray">@T("Seller.Signature")</strong>
-            @*<div class="seller-signature-icon">
-                    <img src="/css/admin/images/seller-signature.png" />
-                </div>*@
+            <!-- Box 3: Goods Table & Summary -->
+            <div class="inv-card items-card">
+                <div class="inv-card-header">مشخصات کالا</div>
+                <div class="items-table-wrap">
+                    <table class="items-table">
+                        <thead>
+                            <tr>
+                                <th style="width:36px;">ردیف</th>
+                                <th style="width:92px;">کد کالا</th>
+                                <th>نام محصول</th>
+                                <th style="width:48px;">تعداد</th>
+                                <th style="width:92px;">فی</th>
+                                <th style="width:98px;">مبلغ کل<br />(@Model.CurrencyUnit)</th>
+                                <th style="width:86px;">مبلغ<br />تخفیف</th>
+                                <th style="width:98px;">مبلغ کل پس<br />از تخفیف</th>
+                                <th style="width:84px;">مالیات و<br />عوارض</th>
+                                <th style="width:104px;">مبلغ کل +<br />مالیات و عوارض</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Items)
+                            {
+                                <tr>
+                                    <td>@Fa(item.RowNumber.ToString())</td>
+                                    <td>@Fa(OrDash(item.Sku))</td>
+                                    <td class="col-name">
+                                        @item.Name
+                                        @if (!string.IsNullOrWhiteSpace(item.Warranty))
+                                        {
+                                            <span style="color:#6b7280;font-weight:400;"> — @item.Warranty</span>
+                                        }
+                                    </td>
+                                    <td>@Fa(item.Quantity.ToString())</td>
+                                    <td>@Toman(item.UnitPrice)</td>
+                                    <td>@Toman(item.GrossTotal)</td>
+                                    <td>@(item.DiscountAmount > 0 ? Toman(item.DiscountAmount) : "۰")</td>
+                                    <td>@Toman(item.NetTotal)</td>
+                                    <td>@(item.TaxAmount > 0 ? Toman(item.TaxAmount) : "۰")</td>
+                                    <td style="font-weight:700;">@Toman(item.FinalTotal)</td>
+                                </tr>
+                            }
+                            <tr class="total-row">
+                                <td colspan="4"></td>
+                                <td>جمع کل</td>
+                                <td>@(Model.GrossItemsTotal > 0 ? Toman(Model.GrossItemsTotal) : "-")</td>
+                                <td>@(Model.ItemsDiscountTotal > 0 ? Toman(Model.ItemsDiscountTotal) : "-")</td>
+                                <td>@(Model.ItemsNetTotal > 0 ? Toman(Model.ItemsNetTotal) : "-")</td>
+                                <td>@(Model.TaxTotal > 0 ? Toman(Model.TaxTotal) : "-")</td>
+                                <td>@Toman(Model.ItemsGrandTotal)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="summary-grid">
+                    <!-- Right Column: Payment Method, Installments, Shipping, Amount in Words -->
+                    <div class="payment-meta-box">
+                        <div class="pm-row">
+                            <span class="pm-lbl">نحوه پرداخت:</span>
+                            <span class="pm-val">@payment.CategoryLabel — @payment.MethodTitle</span>
+                        </div>
+                        @if (string.Equals(payment.Category, "installment", StringComparison.OrdinalIgnoreCase) && payment.InstallmentCount > 1)
+                        {
+                            <div class="pm-row">
+                                <span class="pm-lbl">طرح اقساطی:</span>
+                                <span class="pm-val">@Fa(payment.InstallmentCount.ToString()) قسط ماهانه به مبلغ @Toman(payment.InstallmentAmount) @Model.CurrencyUnit</span>
+                            </div>
+                        }
+                        <div class="pm-row">
+                            <span class="pm-lbl">وضعیت پرداخت:</span>
+                            <span class="pm-val">@OrDash(payment.Status)</span>
+                            @if (!string.IsNullOrWhiteSpace(payment.TransactionCode))
+                            {
+                                <span style="margin-right:10px;color:#6b7280;">| کد پیگیری: <strong style="color:#1f2937;">@Fa(payment.TransactionCode)</strong></span>
+                            }
+                        </div>
+                        <div class="pm-row">
+                            <span class="pm-lbl">روش ارسال:</span>
+                            <span class="pm-val">@Model.ShippingMethod</span>
+                        </div>
+                        <div class="pm-row amount-words">
+                            <span class="pm-lbl">مبلغ قابل پرداخت به حروف:</span>
+                            <span class="pm-val">@Model.GrandTotalInWords</span>
+                        </div>
+                    </div>
+
+                    <!-- Left Column: Rounded Summary Pills matching attached PDF -->
+                    <div class="summary-pills">
+                        @if (Model.OrderDiscount + Model.ClubDiscount > 0)
+                        {
+                            <div class="pill-row">
+                                <span class="pill-label">تخفیف سفارش (@Model.CurrencyUnit) :</span>
+                                <div class="pill-box">@Toman(Model.OrderDiscount + Model.ClubDiscount)</div>
+                            </div>
+                        }
+                        @if (Model.GiftCardDiscount > 0)
+                        {
+                            <div class="pill-row">
+                                <span class="pill-label">کارت هدیه (@Model.CurrencyUnit) :</span>
+                                <div class="pill-box">@Toman(Model.GiftCardDiscount)</div>
+                            </div>
+                        }
+                        <div class="pill-row">
+                            <span class="pill-label">هزینه ارسال (@Model.CurrencyUnit) :</span>
+                            <div class="pill-box">@Toman(Model.ShippingCost)</div>
+                        </div>
+                        <div class="pill-row">
+                            <span class="pill-label">سربار قیمت (@Model.CurrencyUnit) :</span>
+                            <div class="pill-box">@Toman(Model.PaymentAdditionalFee)</div>
+                        </div>
+                        <div class="pill-row grand">
+                            <span class="pill-label">مبلغ به عدد (@Model.CurrencyUnit) :</span>
+                            <div class="pill-box">@Toman(Model.GrandTotal)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer Signatures -->
+            <div class="signatures">
+                <div class="sig-col">
+                    <div class="sig-title">مهر و امضا خریدار</div>
+                </div>
+                <div class="sig-col">
+                    <div class="sig-title">مهر و امضا فروشنده</div>
+                    <div class="sig-sub">@seller.SignatureTitle</div>
+                    @if (!string.IsNullOrEmpty(stampDataUri))
+                    {
+                        <img class="stamp-img" src="@stampDataUri" alt="مهر و امضای فروشنده" />
+                    }
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(seller.FooterNote))
+            {
+                <div class="footer-note">@seller.FooterNote</div>
+            }
         </div>
     </div>
-</div>
-
-<script>
-    setTimeout(function () {
-        print();
-    }, 2000);
-
-</script>
+</body>
+</html>

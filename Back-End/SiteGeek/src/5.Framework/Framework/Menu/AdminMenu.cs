@@ -146,6 +146,22 @@ public partial class AdminMenu : IAdminMenu
                         },
                         new()
                         {
+                            SystemName = "Product feedback",
+                            Title = "گزارش‌های نارضایتی محصول",
+                            PermissionNames = new List<string> { "ManageProducts" },
+                            Url = GetMenuItemUrl("ProductFeedback", "Index"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "Product requests",
+                            Title = "درخواست محصولات ناموجود",
+                            PermissionNames = new List<string> { "ManageProducts" },
+                            Url = GetMenuItemUrl("ProductRequests", "Index"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
                             SystemName = "Attributes",
                             Title = await _localizationService.GetResourceAsync("Admin.Catalog.Attributes"),
                             IconClass = "far fa-dot-circle",
@@ -234,6 +250,14 @@ public partial class AdminMenu : IAdminMenu
                             PermissionNames = new List<string> { "ManageCurrentCarts" },
                             Url = GetMenuItemUrl("ShoppingCart", "CurrentCarts"),
                             IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "Invoice seller settings",
+                            Title = "تنظیمات فروشنده و فاکتور رسمی",
+                            PermissionNames = new List<string> { "ManageOrders" },
+                            Url = GetMenuItemUrl("InvoiceSettings", "Index"),
+                            IconClass = "far fa-dot-circle"
                         }
                     }
                 },
@@ -251,6 +275,14 @@ public partial class AdminMenu : IAdminMenu
                             Title = await _localizationService.GetResourceAsync("Admin.Customers.Customers"),
                             PermissionNames = new List<string> { "ManageCustomers" },
                             Url = GetMenuItemUrl("Customer", "List"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "Customer wallets",
+                            Title = "کیف پول مشتریان",
+                            PermissionNames = new List<string> { "ManageCustomers" },
+                            Url = GetMenuItemUrl("Wallet", "List"),
                             IconClass = "far fa-dot-circle"
                         },
                         new()
@@ -428,6 +460,30 @@ public partial class AdminMenu : IAdminMenu
                             Title = await _localizationService.GetResourceAsync("Admin.ContentManagement.Forums"),
                             PermissionNames = new List<string> { "ManageForums" },
                             Url = GetMenuItemUrl("Forum", "List"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "Contact messages",
+                            Title = "پیام‌های تماس با ما",
+                            PermissionNames = new List<string> { "ManageTopics" },
+                            Url = GetMenuItemUrl("ContactMessages", "Index"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "Corporate sales",
+                            Title = "خرید سازمانی (B2B)",
+                            PermissionNames = new List<string> { "ManageTopics" },
+                            Url = GetMenuItemUrl("CorporateSales", "Index"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "Search and offers settings",
+                            Title = "تنظیمات جست‌وجو و بنر تخفیف",
+                            PermissionNames = new List<string> { "ManageSettings" },
+                            Url = GetMenuItemUrl("SearchOffersSettings", "Index"),
                             IconClass = "far fa-dot-circle"
                         }
                     }
@@ -634,6 +690,14 @@ public partial class AdminMenu : IAdminMenu
                                     "ManagePaymentMethods"
                                 },
                             Url = GetMenuItemUrl("Payment", "MethodRestrictions"),
+                            IconClass = "far fa-dot-circle"
+                        },
+                        new()
+                        {
+                            SystemName = "Social links",
+                            Title = "شبکه‌های اجتماعی",
+                            PermissionNames = new List<string> { "ManageSettings" },
+                            Url = GetMenuItemUrl("SocialLinks", "Index"),
                             IconClass = "far fa-dot-circle"
                         },
                         new()
@@ -956,63 +1020,6 @@ public partial class AdminMenu : IAdminMenu
                             }
                         }
                     }
-                },
-                //help
-                new()
-                {
-                    SystemName = "Help",
-                    Title = await _localizationService.GetResourceAsync("Admin.Help"),
-                    IconClass = "fas fa-question-circle",
-                    ChildNodes = new List<AdminMenuItem>
-                    {
-                        new()
-                        {
-                            SystemName = "Training",
-                            Title = await _localizationService.GetResourceAsync("Admin.Help.Training"),
-                            Url = "https://www.sitegeek.com/training?utm_source=admin-panel&utm_medium=menu&utm_campaign=course&utm_content=help",
-                            IconClass = "far fa-dot-circle",
-                            OpenUrlInNewTab = true
-                        },
-                        new()
-                        {
-                            SystemName = "Documentation",
-                            Title = await _localizationService.GetResourceAsync("Admin.Help.Documentation"),
-                            Url = "https://docs.sitegeek.com?utm_source=admin-panel&utm_medium=menu&utm_campaign=documentation&utm_content=help",
-                            IconClass = "far fa-dot-circle",
-                            OpenUrlInNewTab = true
-                        },
-                        new()
-                        {
-                            SystemName = "Community forums",
-                            Title = await _localizationService.GetResourceAsync("Admin.Help.Forums"),
-                            Url = "https://www.sitegeek.com/boards?utm_source=admin-panel&utm_medium=menu&utm_campaign=forum&utm_content=help",
-                            IconClass = "far fa-dot-circle",
-                            OpenUrlInNewTab = true
-                        },
-                        new()
-                        {
-                            SystemName = "Premium support services",
-                            Title = await _localizationService.GetResourceAsync("Admin.Help.SupportServices"),
-                            Url = "https://www.sitegeek.com/sitegeek-premium-support-services?utm_source=admin-panel&utm_medium=menu&utm_campaign=premium_support&utm_content=help",
-                            IconClass = "far fa-dot-circle",
-                            OpenUrlInNewTab = true
-                        },
-                        new()
-                        {
-                            SystemName = "Solution partners",
-                            Title = await _localizationService.GetResourceAsync("Admin.Help.SolutionPartners"),
-                            Url = "https://www.sitegeek.com/solution-partners?utm_source=admin-panel&utm_medium=menu&utm_campaign=solution_partners&utm_content=help",
-                            IconClass = "far fa-dot-circle",
-                            OpenUrlInNewTab = true
-                        }
-                    }
-                },
-                //third party plugins
-                new()
-                {
-                    SystemName = "Third party plugins",
-                    Title = await _localizationService.GetResourceAsync("Admin.Plugins"),
-                    IconClass = "fas fa-bars"
                 }
             }
             };
@@ -1023,14 +1030,14 @@ public partial class AdminMenu : IAdminMenu
             _baseRootMenuItem = new AdminMenuItem
             {
                 SystemName = "Home",
-                Title = "Admin (Error loading menu)",
+                Title = "پنل مدیریت دای‌تک",
                 Url = "~/Admin/Home/Index",
                 ChildNodes = new List<AdminMenuItem>
                 {
                     new()
                     {
                         SystemName = "Error",
-                        Title = $"Menu Error: {ex.Message}",
+                        Title = $"خطا در بارگذاری منو: {ex.Message}",
                         Url = "~/Admin/Home/Index",
                         IconClass = "fas fa-exclamation-triangle"
                     }
