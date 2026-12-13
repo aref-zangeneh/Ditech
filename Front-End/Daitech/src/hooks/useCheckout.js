@@ -25,6 +25,32 @@ export function useCreateAddress() {
   });
 }
 
+export function useUpdateAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }) => {
+      const res = await axiosInstance.put(`/addresses/${id}`, payload);
+      return res.data?.address;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["addresses"] });
+    },
+  });
+}
+
+export function useSetDefaultAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id) => {
+      const res = await axiosInstance.patch(`/addresses/${id}/default`);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["addresses"] });
+    },
+  });
+}
+
 export function useDeleteAddress() {
   const qc = useQueryClient();
   return useMutation({

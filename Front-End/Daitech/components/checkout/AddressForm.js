@@ -72,12 +72,14 @@ export default function AddressForm({
   onSubmit,
   isPending = false,
   error = "",
-  title = "ثبت آدرس و اطلاعات خریدار",
+  title = "ثبت اطلاعات گیرنده و نشانی تحویل",
   submitLabel = "ثبت آدرس",
   compact = false,
+  mode = "shipping", // "shipping" (Ship To / گیرنده) | "billing" (Bill To)
 }) {
   const form = { ...EMPTY_ADDRESS_FORM, ...value };
-  const isLegal = form.buyerType === "legal";
+  const isShippingMode = mode === "shipping";
+  const isLegal = !isShippingMode && form.buyerType === "legal";
 
   const setField = (field) => (e) => {
     onChange({ ...form, [field]: e.target.value });
@@ -96,42 +98,44 @@ export default function AddressForm({
         compact ? "p-4 space-y-3.5" : "p-5 space-y-4"
       } yekanImp`}
     >
-      {/* Header + Figma 775:5724 / 1062:8843 Buyer Type Switcher */}
+      {/* Header — Ship-To (Recipient) is decoupled from Buyer Bill-To legal/individual identity */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E6E7EF]">
         <p className="text-[13px] font-[600] text-[#292A33]">{title}</p>
 
-        <div
-          className="inline-flex items-center gap-1.5 bg-[#F1F1FB] p-1 rounded-[12px]"
-          role="radiogroup"
-          aria-label="نوع خریدار"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!isLegal}
-            onClick={() => onChange({ ...form, buyerType: "individual" })}
-            className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
-              !isLegal
-                ? "bg-[#F57313] text-white shadow-xs"
-                : "text-[#6F7285] hover:text-[#292A33]"
-            }`}
+        {!isShippingMode && (
+          <div
+            className="inline-flex items-center gap-1.5 bg-[#F1F1FB] p-1 rounded-[12px]"
+            role="radiogroup"
+            aria-label="نوع خریدار"
           >
-            خریدار حقیقی
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={isLegal}
-            onClick={() => onChange({ ...form, buyerType: "legal" })}
-            className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
-              isLegal
-                ? "bg-[#F57313] text-white shadow-xs"
-                : "text-[#6F7285] hover:text-[#292A33]"
-            }`}
-          >
-            خریدار حقوقی
-          </button>
-        </div>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!isLegal}
+              onClick={() => onChange({ ...form, buyerType: "individual" })}
+              className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
+                !isLegal
+                  ? "bg-[#F57313] text-white shadow-xs"
+                  : "text-[#6F7285] hover:text-[#292A33]"
+              }`}
+            >
+              خریدار حقیقی
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isLegal}
+              onClick={() => onChange({ ...form, buyerType: "legal" })}
+              className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
+                isLegal
+                  ? "bg-[#F57313] text-white shadow-xs"
+                  : "text-[#6F7285] hover:text-[#292A33]"
+              }`}
+            >
+              خریدار حقوقی
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -140,16 +144,24 @@ export default function AddressForm({
         </div>
       )}
 
-      {/* Buyer Identity Fields */}
+      {/* Recipient / Buyer Identity Fields */}
       <div className="space-y-3">
         <p className="text-[12px] font-[600] text-[#6F7285]">
-          {isLegal ? "اطلاعات خریدار حقوقی (سازمان / شرکت)" : "اطلاعات خریدار حقیقی"}
+          {isShippingMode
+            ? "مشخصات تحویل‌گیرنده مرسوله (Ship To)"
+            : isLegal
+            ? "اطلاعات خریدار حقوقی (سازمان / شرکت)"
+            : "اطلاعات خریدار حقیقی"}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelClass}>
-              {isLegal ? "نام نماینده / تحویل‌گیرنده *" : "نام *"}
+              {isShippingMode
+                ? "نام تحویل‌گیرنده *"
+                : isLegal
+                ? "نام نماینده / تحویل‌گیرنده *"
+                : "نام *"}
             </label>
             <input
               type="text"
@@ -161,7 +173,9 @@ export default function AddressForm({
           </div>
 
           <div>
-            <label className={labelClass}>نام خانوادگی</label>
+            <label className={labelClass}>
+              {isShippingMode ? "نام خانوادگی تحویل‌گیرنده" : "نام خانوادگی"}
+            </label>
             <input
               type="text"
               value={form.lastName}

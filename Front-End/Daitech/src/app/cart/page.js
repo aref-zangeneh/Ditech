@@ -102,7 +102,7 @@ function CartPageContent() {
   const [step, setStep] = useState("basket"); // basket | shipping | payment | success
   const [errorMsg, setErrorMsg] = useState("");
 
-  // Buyer info state (Figma Step 2)
+  // Buyer info state (Bill To — Single Buyer's Individual & Legal tax identities)
   const [buyerType, setBuyerType] = useState("individual");
   const [buyerInfo, setBuyerInfo] = useState({
     firstName: "",
@@ -110,6 +110,9 @@ function CartPageContent() {
     nationalCode: "",
     company: "",
     economicCode: "",
+    companyNationalId: "",
+    registrationNumber: "",
+    landlinePhone: "",
   });
 
   // Shipping (Ship To) state
@@ -398,15 +401,32 @@ function CartPageContent() {
     !isEmptyPreviewMode &&
     (cartLoading || (isFilledPreviewMode && previewItems === null && catalogLoading));
 
-  // Pre-fill buyer & address form with logged-in user info
+  // Pre-fill buyer (Bill To) & initial recipient (Ship To) from logged-in user profile
   useEffect(() => {
     if (!currentUser) return;
     setBuyerInfo((prev) => ({
       firstName: prev.firstName || currentUser.firstName || "",
       lastName: prev.lastName || currentUser.lastName || "",
       nationalCode: prev.nationalCode || currentUser.nationalCode || "",
-      company: prev.company || currentUser.company || "",
-      economicCode: prev.economicCode || currentUser.economicCode || "",
+      company: prev.company || currentUser.company || currentUser.legalProfile?.company || "",
+      economicCode:
+        prev.economicCode || currentUser.economicCode || currentUser.legalProfile?.economicCode || "",
+      companyNationalId:
+        prev.companyNationalId ||
+        currentUser.companyNationalId ||
+        currentUser.nationalId ||
+        currentUser.legalProfile?.companyNationalId ||
+        "",
+      registrationNumber:
+        prev.registrationNumber ||
+        currentUser.registrationNumber ||
+        currentUser.legalProfile?.registrationNumber ||
+        "",
+      landlinePhone:
+        prev.landlinePhone ||
+        currentUser.landlinePhone ||
+        currentUser.legalProfile?.landlinePhone ||
+        "",
     }));
     setNewAddr((prev) => ({
       ...prev,
@@ -473,13 +493,16 @@ function CartPageContent() {
   const handleSaveNewAddress = async (e) => {
     e.preventDefault();
     setErrorMsg("");
-    const vErr = validateAddressForm(newAddr);
+    const vErr = validateAddressForm({ ...newAddr, buyerType: "individual" });
     if (vErr) {
       setErrorMsg(vErr);
       return;
     }
     try {
-      const saved = await createAddress.mutateAsync(newAddr);
+      const saved = await createAddress.mutateAsync({
+        ...newAddr,
+        buyerType: "individual",
+      });
       if (saved?.id) {
         setSelectedAddressId(saved.id);
         setShowNewAddressForm(false);
@@ -727,20 +750,67 @@ function CartPageContent() {
             </div>
 
             <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5 border border-[#E6E7EF]/60">
-              <p className="text-[#292A33] text-[12px] font-[600]">
-                صورت‌حساب و صدور فاکتور (Bill To)
-              </p>
-              <p className="font-[600] text-[#292A33]">
-                {(completedOrder.billingAddress || completedOrder.address)?.receiver} —{" "}
-                <span className="faNum">
-                  {(completedOrder.billingAddress || completedOrder.address)?.phoneNumber}
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[#292A33] text-[12px] font-[600]">
+                  صورت‌حساب و صدور فاکتور (Bill To)
+                </p>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-[500] bg-[#FFF3EB] text-[#F57313]">
+                  {completedOrder.legalInvoice || completedOrder.buyerType === "legal"
+                    ? "فاکتور رسمی حقوقی"
+                    : "فاکتور حقیقی"}
                 </span>
-              </p>
-              {(completedOrder.billingAddress || completedOrder.address)?.company && (
-                <p className="text-[12px] text-[#292A33]">
-                  شرکت: {(completedOrder.billingAddress || completedOrder.address).company}
+              </div>
+              {(completedOrder.billingInfo?.company ||
+                completedOrder.billingAddress?.company) && (
+                <p className="font-[600] text-[#292A33]">
+                  {completedOrder.billingInfo?.company ||
+                    completedOrder.billingAddress?.company}
                 </p>
               )}
+              <p className="font-[500] text-[#292A33]">
+                {completedOrder.billingInfo?.fullName ||
+                  (completedOrder.billingAddress || completedOrder.address)?.receiver}{" "}
+                —{" "}
+                <span className="faNum">
+                  {completedOrder.billingInfo?.phone ||
+                    (completedOrder.billingAddress || completedOrder.address)?.phoneNumber}
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#6F7285] faNum">
+                {(completedOrder.billingInfo?.companyNationalId ||
+                  completedOrder.billingAddress?.companyNationalId) && (
+                  <span>
+                    شناسه ملی:{" "}
+                    {completedOrder.billingInfo?.companyNationalId ||
+                      completedOrder.billingAddress?.companyNationalId}
+                  </span>
+                )}
+                {(completedOrder.billingInfo?.economicCode ||
+                  completedOrder.billingAddress?.economicCode) && (
+                  <span>
+                    کد اقتصادی:{" "}
+                    {completedOrder.billingInfo?.economicCode ||
+                      completedOrder.billingAddress?.economicCode}
+                  </span>
+                )}
+                {(completedOrder.billingInfo?.registrationNumber ||
+                  completedOrder.billingAddress?.registrationNumber) && (
+                  <span>
+                    شماره ثبت:{" "}
+                    {completedOrder.billingInfo?.registrationNumber ||
+                      completedOrder.billingAddress?.registrationNumber}
+                  </span>
+                )}
+                {!(completedOrder.legalInvoice || completedOrder.buyerType === "legal") &&
+                  (completedOrder.billingInfo?.nationalCode ||
+                    completedOrder.billingAddress?.nationalCode) && (
+                    <span>
+                      کد ملی:{" "}
+                      {completedOrder.billingInfo?.nationalCode ||
+                        completedOrder.billingAddress?.nationalCode}
+                    </span>
+                  )}
+              </div>
               <p className="text-[#6F7285] leading-6">
                 {(completedOrder.billingAddress || completedOrder.address)?.province
                   ? `${(completedOrder.billingAddress || completedOrder.address).province}، `
@@ -1009,8 +1079,20 @@ function CartPageContent() {
                             onChange={(e) =>
                               setBuyerInfo((p) => ({ ...p, company: e.target.value }))
                             }
-                            placeholder="نام شرکت / سازمان"
+                            placeholder="نام شرکت / سازمان *"
                             className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none sm:col-span-2"
+                          />
+                          <input
+                            type="text"
+                            value={buyerInfo.companyNationalId}
+                            onChange={(e) =>
+                              setBuyerInfo((p) => ({
+                                ...p,
+                                companyNationalId: e.target.value,
+                              }))
+                            }
+                            placeholder="شناسه ملی شرکت (۱۱ رقمی)"
+                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
                           />
                           <input
                             type="text"
@@ -1019,6 +1101,30 @@ function CartPageContent() {
                               setBuyerInfo((p) => ({ ...p, economicCode: e.target.value }))
                             }
                             placeholder="کد اقتصادی"
+                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
+                          />
+                          <input
+                            type="text"
+                            value={buyerInfo.registrationNumber}
+                            onChange={(e) =>
+                              setBuyerInfo((p) => ({
+                                ...p,
+                                registrationNumber: e.target.value,
+                              }))
+                            }
+                            placeholder="شماره ثبت"
+                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
+                          />
+                          <input
+                            type="tel"
+                            value={buyerInfo.landlinePhone}
+                            onChange={(e) =>
+                              setBuyerInfo((p) => ({
+                                ...p,
+                                landlinePhone: e.target.value,
+                              }))
+                            }
+                            placeholder="تلفن ثابت شرکت"
                             className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
                           />
                         </>
@@ -1112,8 +1218,9 @@ function CartPageContent() {
                               onChange={setNewBillingAddr}
                               onSubmit={handleSaveNewBillingAddress}
                               isPending={createAddress.isPending}
-                              title="ثبت آدرس و اطلاعات خریدار صورت‌حساب (Bill To)"
-                              submitLabel="ثبت و انتخاب آدرس صورت‌حساب"
+                              mode="billing"
+                              title="ثبت نشانی رسمی صورت‌حساب (Bill To)"
+                              submitLabel="ثبت و انتخاب نشانی صورت‌حساب"
                               compact
                             />
                           )}
@@ -1167,7 +1274,11 @@ function CartPageContent() {
                                       <span className="w-2 h-2 rounded-full bg-[#F57313]" />
                                     )}
                                   </span>
-                                  <AddressBuyerBadge addr={addr} />
+                                  {addr.isDefault && (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-[500] bg-[#FFF3EB] text-[#F57313]">
+                                      پیش‌فرض
+                                    </span>
+                                  )}
                                   <span className="font-[600] text-[#292A33]">
                                     {addr.receiver}
                                   </span>
@@ -1211,8 +1322,9 @@ function CartPageContent() {
                         onChange={setNewAddr}
                         onSubmit={handleSaveNewAddress}
                         isPending={createAddress.isPending}
-                        title="ثبت نشانی و اطلاعات خریدار (Ship To)"
-                        submitLabel="ثبت و انتخاب این آدرس"
+                        mode="shipping"
+                        title="ثبت اطلاعات تحویل‌گیرنده و نشانی ارسال (Ship To)"
+                        submitLabel="ثبت و انتخاب این تحویل‌گیرنده"
                       />
                     )}
                   </section>
