@@ -8,7 +8,7 @@ import resize from "../../public/images/icon/resize.svg";
 import maximize from "../../public/images/icon/maximize.svg";
 import lamp from "../../public/images/icon/lamp.svg";
 import colors from "../../public/images/icon/hugeicons_colors.svg";
-import { formatPrice } from "@/lib/formatPrice";
+import { formatPrice, toPersianDigits } from "@/lib/formatPrice";
 
 const SPEC_ICONS = [resize, maximize, lamp, colors];
 
@@ -23,7 +23,7 @@ function formatCountdown(endDateUtc) {
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
 
-  const pad = (n) => String(n).padStart(2, "0");
+  const pad = (n) => toPersianDigits(String(n).padStart(2, "0"));
   return `${pad(days)}:${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
@@ -64,7 +64,7 @@ const DiscountCard = ({ offer }) => {
             {offer.offPercent > 0 && (
               <div className="absolute top-0 right-0 z-20 bg-[#F57313] text-white rounded-[10px] w-[42px] h-[42px] flex flex-col items-center justify-center faNumImp pointer-events-none">
                 <span className="text-[13px] font-bold leading-none">
-                  {offer.offPercent}%
+                  {toPersianDigits(offer.offPercent)}%
                 </span>
                 <span className="text-[10px] font-light mt-0.5">تخفیف</span>
               </div>
