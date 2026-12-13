@@ -6,6 +6,8 @@ using Domain.Entities.Customers;
 using Domain.Entities.Discounts;
 using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
+using Domain.Entities.Wallet;
+using Domain.Entities.Wallet.Enums;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
@@ -34,6 +36,7 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<GiftCard> _giftCardRepository;
     private readonly IRepository<GiftCardUsageHistory> _giftCardUsageRepository;
     private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
+    private readonly IRepository<WalletHistory> _walletHistoryRepository;
     private readonly IRepository<CrossSellProduct> _crossSellRepository;
     private readonly IRepository<Setting> _settingRepository;
     private readonly IRepository<GenericAttribute> _genericAttributeRepository;
@@ -62,6 +65,7 @@ public class CheckoutController : ControllerBase
         IRepository<GiftCard> giftCardRepository,
         IRepository<GiftCardUsageHistory> giftCardUsageRepository,
         IRepository<RewardPointsHistory> rewardPointsRepository,
+        IRepository<WalletHistory> walletHistoryRepository,
         IRepository<CrossSellProduct> crossSellRepository,
         IRepository<Setting> settingRepository,
         IRepository<GenericAttribute> genericAttributeRepository,
@@ -81,6 +85,7 @@ public class CheckoutController : ControllerBase
         _giftCardRepository = giftCardRepository;
         _giftCardUsageRepository = giftCardUsageRepository;
         _rewardPointsRepository = rewardPointsRepository;
+        _walletHistoryRepository = walletHistoryRepository;
         _crossSellRepository = crossSellRepository;
         _settingRepository = settingRepository;
         _genericAttributeRepository = genericAttributeRepository;
@@ -123,7 +128,19 @@ public class CheckoutController : ControllerBase
             })
             .ToList();
 
-        return Ok(new { paymentMethods = active });
+        var authCustomerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
+        var walletBalance = 0m;
+        if (authCustomerId.HasValue)
+        {
+            var latestWallet = (await _walletHistoryRepository.GetAllAsync(
+                q => q.Where(w => w.CustomerId == authCustomerId.Value)))
+                .OrderByDescending(w => w.CreatedOnUtc)
+                .ThenByDescending(w => w.Id)
+                .FirstOrDefault();
+            walletBalance = latestWallet?.Balance ?? 0m;
+        }
+
+        return Ok(new { paymentMethods = active, walletBalance });
     }
 
     private async Task<Customer> ResolveCustomerAsync()
@@ -425,7 +442,22 @@ public class CheckoutController : ControllerBase
         var usages = await _giftCardUsageRepository.GetAllAsync(
             q => q.Where(u => u.GiftCardId == card.Id));
         var usedTotal = usages.Sum(u => u.UsedValue);
-        var remaining = Math.Max(0m, card.Amount - usedTotal);
+
+        var walletClaims = await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == WalletController.GiftCardWalletRedemptionKeyGroup && a.EntityId == card.Id));
+        decimal walletRedeemed = 0m;
+        foreach (var wc in walletClaims)
+        {
+            try
+            {
+                dynamic? parsed = JsonConvert.DeserializeObject<dynamic>(wc.Value);
+                if (parsed?.redeemedAmount != null)
+                    walletRedeemed += (decimal)parsed.redeemedAmount;
+            }
+            catch { }
+        }
+
+        var remaining = Math.Max(0m, card.Amount - usedTotal - walletRedeemed);
 
         if (remaining <= 0m)
             return (null, 0m, 0m, "اعتبار این کارت هدیه به پایان رسیده است.");
@@ -1008,6 +1040,27 @@ public class CheckoutController : ControllerBase
             };
         }
 
+        var isWalletPayment = string.Equals(paymentSystemName, "Payments.Wallet", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(paymentMethod, "wallet", StringComparison.OrdinalIgnoreCase);
+
+        var currentWalletBalance = 0m;
+        if (isWalletPayment)
+        {
+            var latestWallet = (await _walletHistoryRepository.GetAllAsync(
+                q => q.Where(w => w.CustomerId == customer.Id)))
+                .OrderByDescending(w => w.CreatedOnUtc)
+                .ThenByDescending(w => w.Id)
+                .FirstOrDefault();
+            currentWalletBalance = latestWallet?.Balance ?? 0m;
+            if (orderTotalWithFee > currentWalletBalance)
+            {
+                return BadRequest(new
+                {
+                    message = $"موجودی کیف پول شما ({currentWalletBalance:N0} تومان) برای پرداخت مبلغ {orderTotalWithFee:N0} تومان کافی نیست. لطفاً ابتدا کیف پول خود را شارژ کنید."
+                });
+            }
+        }
+
         var now = DateTime.UtcNow;
         var customOrderNumber = $"DT-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
         var sandboxToken = isSandboxRedirect ? $"SBX-{Guid.NewGuid():N}"[..16].ToUpperInvariant() : null;
@@ -1078,6 +1131,24 @@ public class CheckoutController : ControllerBase
         };
 
         await _orderRepository.InsertAsync(order, publishEvent: false);
+
+        // Deduct wallet credit if paid via Payments.Wallet (immediately visible in Admin -> Customers -> Wallet)
+        if (isWalletPayment && orderTotalWithFee > 0m)
+        {
+            var remainingWallet = Math.Max(0m, currentWalletBalance - orderTotalWithFee);
+            await _walletHistoryRepository.InsertAsync(new WalletHistory
+            {
+                StoreId = 1,
+                CustomerId = customer.Id,
+                TransactionTypeId = (int)WalletTransactionType.OrderPayment,
+                Amount = -orderTotalWithFee,
+                Balance = remainingWallet,
+                OrderId = order.Id,
+                Description = $"پرداخت سفارش {customOrderNumber}",
+                AdminComment = string.Empty,
+                CreatedOnUtc = now
+            }, publishEvent: false);
+        }
 
         // Freeze immutable Bill-To tax/legal snapshot onto the Order in GenericAttribute
         await _genericAttributeRepository.InsertAsync(new GenericAttribute

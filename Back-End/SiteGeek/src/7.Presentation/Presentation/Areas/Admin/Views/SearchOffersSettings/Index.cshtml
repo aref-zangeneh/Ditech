@@ -1,0 +1,72 @@
+@using SharedKernel.Settings.Storefront
+@model SearchAndOffersConfig
+
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "تنظیمات جست‌وجو و بنر تخفیف‌ها";
+    SiteGeekHtml.SetActiveMenuItemSystemName("SearchOffersSettings");
+
+    var termsJoined = string.Join("\n", Model?.PopularSearches ?? SearchAndOffersConfig.DefaultPopularSearches());
+    var endDateVal = Model?.OffersBannerEndDateUtc.HasValue == true
+        ? Model.OffersBannerEndDateUtc.Value.ToString("yyyy-MM-ddTHH:mm")
+        : "";
+}
+
+<div class="content-header clearfix" dir="rtl" style="text-align: right;">
+    <h1 class="float-right">تنظیمات جست‌وجوهای پرطرفدار و بنر تخفیف‌های شگفت‌انگیز</h1>
+    <div class="float-left">
+        <a href="http://localhost:3001/offers" target="_blank" class="btn btn-outline-warning btn-sm ml-2">
+            <i class="fas fa-external-link-alt"></i> مشاهده صفحه تخفیف‌ها
+        </a>
+        <a href="http://localhost:3001/search" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-search"></i> مشاهده صفحه جست‌وجو
+        </a>
+    </div>
+</div>
+
+<section class="content" dir="rtl" style="text-align: right;">
+    <div class="container-fluid">
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+
+            <div class="card card-default">
+                <div class="card-header">
+                    <h3 class="card-title float-right">جست‌وجوهای پرطرفدار (نمایش در باکس جست‌وجو و لندینگ سرچ)</h3>
+                </div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <label>عبارات پرطرفدار (هر عبارت در یک خط یا با ویرگول جدا شود — حداکثر ۱۶ مورد)</label>
+                        <textarea name="popularSearchesText" rows="7" class="form-control" dir="rtl">@termsJoined</textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card card-default">
+                <div class="card-header">
+                    <h3 class="card-title float-right">بنر تخفیف‌های شگفت‌انگیز (/offers)</h3>
+                </div>
+                <div class="card-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label>عنوان دلخواه بنر (در صورت خالی بودن، از نام جشنواره فعال استفاده می‌شود)</label>
+                            <input type="text" name="offersBannerTitle" value="@Model?.OffersBannerTitle" class="form-control" dir="rtl" placeholder="مثال: تخفیف‌های شگفت‌انگیز دای‌تک" />
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label>تاریخ و زمان پایان شمارنده (UTC — اختیاری؛ در صورت خالی بودن از جشنواره فعال خوانده می‌شود)</label>
+                            <input type="datetime-local" name="offersBannerEndDateUtc" value="@endDateVal" class="form-control" dir="ltr" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>زیرعنوان توضیحی بنر</label>
+                        <input type="text" name="offersBannerSubtitle" value="@Model?.OffersBannerSubtitle" class="form-control" dir="rtl" />
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> ذخیره تنظیمات
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</section>

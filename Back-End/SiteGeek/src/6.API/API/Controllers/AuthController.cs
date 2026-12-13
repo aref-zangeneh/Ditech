@@ -4,6 +4,7 @@ using Domain.Entities.Common;
 using Domain.Entities.Customers;
 using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
+using Domain.Entities.Wallet;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
@@ -26,6 +27,7 @@ public class AuthController : ControllerBase
     private readonly IRepository<CustomerCustomerRoleMapping> _customerRoleMappingRepository;
     private readonly IRepository<ShoppingCartItem> _cartRepository;
     private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
+    private readonly IRepository<WalletHistory> _walletHistoryRepository;
     private readonly IRepository<GenericAttribute> _genericAttributeRepository;
     private readonly IEncryptionService _encryptionService;
     private readonly IConfiguration _configuration;
@@ -42,6 +44,7 @@ public class AuthController : ControllerBase
         IRepository<CustomerCustomerRoleMapping> customerRoleMappingRepository,
         IRepository<ShoppingCartItem> cartRepository,
         IRepository<RewardPointsHistory> rewardPointsRepository,
+        IRepository<WalletHistory> walletHistoryRepository,
         IRepository<GenericAttribute> genericAttributeRepository,
         IEncryptionService encryptionService,
         IConfiguration configuration,
@@ -54,6 +57,7 @@ public class AuthController : ControllerBase
         _customerRoleMappingRepository = customerRoleMappingRepository;
         _cartRepository = cartRepository;
         _rewardPointsRepository = rewardPointsRepository;
+        _walletHistoryRepository = walletHistoryRepository;
         _genericAttributeRepository = genericAttributeRepository;
         _encryptionService = encryptionService;
         _configuration = configuration;
@@ -823,7 +827,19 @@ public class AuthController : ControllerBase
         var latest = history.FirstOrDefault();
         var balance = Math.Max(0, latest?.PointsBalance ?? history.Sum(h => h.Points));
         dto.PointsBalance = balance;
-        dto.TierName = balance >= 2000 ? "سطح طلایی" : balance >= 500 ? "سطح نقره‌ای" : "سطح برنزی";
+        dto.LoyaltyPoints = balance;
+        dto.TierName = balance >= 5000 ? "سطح الماس"
+            : balance >= 1000 ? "سطح پلاتینیوم"
+            : balance >= 250 ? "سطح طلایی"
+            : balance >= 50 ? "سطح نقره‌ای"
+            : "سطح برنزی";
+
+        var latestWallet = (await _walletHistoryRepository.GetAllAsync(
+            q => q.Where(w => w.CustomerId == c.Id)))
+            .OrderByDescending(w => w.CreatedOnUtc)
+            .ThenByDescending(w => w.Id)
+            .FirstOrDefault();
+        dto.WalletBalance = latestWallet?.Balance ?? 0m;
         return dto;
     }
 
@@ -1083,6 +1099,10 @@ public class AuthController : ControllerBase
         public string Gender { get; set; } = string.Empty;
         [JsonProperty("pointsBalance")]
         public int PointsBalance { get; set; }
+        [JsonProperty("loyaltyPoints")]
+        public int LoyaltyPoints { get; set; }
+        [JsonProperty("walletBalance")]
+        public decimal WalletBalance { get; set; }
         [JsonProperty("tierName")]
         public string TierName { get; set; } = "سطح برنزی";
     }

@@ -11,10 +11,12 @@ using Domain;
 using Domain.Entities.Topics;
 using Framework.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc;
+using Newtonsoft.Json;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Topics;
 using SharedKernel.Defaults;
+using SharedKernel.Settings.Topics;
 
 namespace Presentation.Areas.Admin.Controllers
 {
@@ -165,6 +167,54 @@ namespace Presentation.Areas.Admin.Controllers
             }
         }
 
+        protected virtual async Task SaveTextTemplateAsync(Topic topic, TopicModel model)
+        {
+            var sections = new List<TopicTextSection>();
+            if (!string.IsNullOrWhiteSpace(model.TextSectionsJson))
+            {
+                try
+                {
+                    var parsed = JsonConvert.DeserializeObject<List<TopicTextSection>>(model.TextSectionsJson);
+                    if (parsed != null)
+                    {
+                        sections = parsed
+                            .Where(s => s != null && (!string.IsNullOrWhiteSpace(s.Title) || !string.IsNullOrWhiteSpace(s.Content)))
+                            .Select(s => new TopicTextSection
+                            {
+                                Title = (s.Title ?? string.Empty).Trim(),
+                                Content = (s.Content ?? string.Empty).Trim()
+                            })
+                            .ToList();
+                    }
+                }
+                catch
+                {
+                    // ignore malformed JSON and fall back to HTML body parsing
+                }
+            }
+
+            if (sections.Count == 0 && !string.IsNullOrWhiteSpace(topic.Body))
+                sections = TopicTextTemplateConfig.ParseSectionsFromHtml(topic.Body, topic.Title);
+
+            if (sections.Count > 0)
+            {
+                topic.Body = TopicTextTemplateConfig.BuildHtmlFromSections(sections);
+                if (string.IsNullOrWhiteSpace(topic.MetaDescription) && !string.IsNullOrWhiteSpace(model.HeroSubtitle))
+                    topic.MetaDescription = model.HeroSubtitle.Trim();
+                await _topicService.UpdateTopicAsync(topic);
+            }
+
+            var cfg = new TopicTextTemplateConfig
+            {
+                HeroTitle = !string.IsNullOrWhiteSpace(model.HeroTitle) ? model.HeroTitle.Trim() : (topic.Title ?? string.Empty).Trim(),
+                HeroSubtitle = !string.IsNullOrWhiteSpace(model.HeroSubtitle) ? model.HeroSubtitle.Trim() : (topic.MetaDescription ?? string.Empty).Trim(),
+                TemplateStyle = TopicTextTemplateConfig.DefaultTemplateStyle,
+                Sections = sections
+            };
+
+            await _genericAttributeService.SaveAttributeAsync(topic, TopicTextTemplateConfig.AttributeKey, TopicTextTemplateConfig.Serialize(cfg));
+        }
+
         #endregion
 
         #region List
@@ -250,6 +300,9 @@ namespace Presentation.Areas.Admin.Controllers
                 //locales
                 await UpdateLocalesAsync(topic, model);
 
+                //DaiTech structured text-page template
+                await SaveTextTemplateAsync(topic, model);
+
                 _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.ContentManagement.Topics.Added"));
 
                 //activity log
@@ -327,6 +380,9 @@ namespace Presentation.Areas.Admin.Controllers
 
                 //locales
                 await UpdateLocalesAsync(topic, model);
+
+                //DaiTech structured text-page template
+                await SaveTextTemplateAsync(topic, model);
 
                 _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.ContentManagement.Topics.Updated"));
 

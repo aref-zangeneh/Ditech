@@ -1,4 +1,5 @@
-﻿using Application.Localization.Interfaces;
+﻿using Application.Common.Interfaces;
+using Application.Localization.Interfaces;
 using Application.Seo;
 using Application.Topics;
 using Domain;
@@ -9,10 +10,12 @@ using Framework.Models.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Newtonsoft.Json;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Topics;
 using SharedKernel.Extensions.Data;
 using SharedKernel.Settings.Catalog;
+using SharedKernel.Settings.Topics;
 
 namespace Presentation.Areas.Admin.Factories
 {
@@ -27,6 +30,7 @@ namespace Presentation.Areas.Admin.Factories
         private readonly IAclSupportedModelFactory _aclSupportedModelFactory;
         private readonly IActionContextAccessor _actionContextAccessor;
         private readonly IBaseAdminModelFactory _baseAdminModelFactory;
+        private readonly IGenericAttributeService _genericAttributeService;
         private readonly ILocalizationService _localizationService;
         private readonly ILocalizedModelFactory _localizedModelFactory;
         private readonly IStoreMappingSupportedModelFactory _storeMappingSupportedModelFactory;
@@ -43,6 +47,7 @@ namespace Presentation.Areas.Admin.Factories
             IAclSupportedModelFactory aclSupportedModelFactory,
             IActionContextAccessor actionContextAccessor,
             IBaseAdminModelFactory baseAdminModelFactory,
+            IGenericAttributeService genericAttributeService,
             ILocalizationService localizationService,
             ILocalizedModelFactory localizedModelFactory,
             IStoreMappingSupportedModelFactory storeMappingSupportedModelFactory,
@@ -55,6 +60,7 @@ namespace Presentation.Areas.Admin.Factories
             _aclSupportedModelFactory = aclSupportedModelFactory;
             _actionContextAccessor = actionContextAccessor;
             _baseAdminModelFactory = baseAdminModelFactory;
+            _genericAttributeService = genericAttributeService;
             _localizationService = localizationService;
             _localizedModelFactory = localizedModelFactory;
             _storeMappingSupportedModelFactory = storeMappingSupportedModelFactory;
@@ -161,6 +167,20 @@ namespace Presentation.Areas.Admin.Factories
                     model.SeName = await _urlRecordService.GetSeNameAsync(topic, 0, true, false);
                 }
 
+                var rawTemplateJson = await _genericAttributeService.GetAttributeAsync<string>(topic, TopicTextTemplateConfig.AttributeKey);
+                var templateCfg = TopicTextTemplateConfig.Deserialize(rawTemplateJson);
+                if (string.IsNullOrWhiteSpace(model.HeroTitle))
+                    model.HeroTitle = !string.IsNullOrWhiteSpace(templateCfg?.HeroTitle) ? templateCfg.HeroTitle : topic.Title;
+                if (string.IsNullOrWhiteSpace(model.HeroSubtitle))
+                    model.HeroSubtitle = !string.IsNullOrWhiteSpace(templateCfg?.HeroSubtitle) ? templateCfg.HeroSubtitle : topic.MetaDescription;
+                if (string.IsNullOrWhiteSpace(model.TextSectionsJson))
+                {
+                    var sections = templateCfg?.Sections != null && templateCfg.Sections.Count > 0
+                        ? templateCfg.Sections
+                        : TopicTextTemplateConfig.ParseSectionsFromHtml(topic.Body, topic.Title);
+                    model.TextSectionsJson = JsonConvert.SerializeObject(sections);
+                }
+
                 model.Url = _urlHelperFactory.GetUrlHelper(_actionContextAccessor.ActionContext)
                     .RouteUrl("Topic", new { SeName = await _urlRecordService.GetSeNameAsync(topic) }, _webHelper.GetCurrentRequestProtocol());
 
@@ -181,6 +201,8 @@ namespace Presentation.Areas.Admin.Factories
             {
                 model.DisplayOrder = 1;
                 model.Published = true;
+                if (string.IsNullOrWhiteSpace(model.TextSectionsJson))
+                    model.TextSectionsJson = "[]";
             }
 
             //prepare localized models

@@ -3,12 +3,14 @@ using Domain.Entities.Catalog.Enums;
 using Domain.Entities.Common;
 using Domain.Entities.Configuration;
 using Domain.Entities.Festival;
+using Domain.Entities.Topics;
 using Domain.Interfaces.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Persistence;
 using SharedKernel.Settings.Social;
+using SharedKernel.Settings.Topics;
 
 namespace API.Data;
 
@@ -621,8 +623,361 @@ public static class DaitechCatalogSeeder
             }
         }
 
+        // 5. Ensure DaiTech Persian CMS text pages exist & follow Figma Text Template (777:5351)
+        await EnsureDaiTechTextPagesAsync(services, logger);
+
         logger.LogInformation("DaiTech catalog enrichment completed for {Count} products.", allProducts.Count);
     }
+
+    private static async Task EnsureDaiTechTextPagesAsync(IServiceProvider services, ILogger logger)
+    {
+        var topicRepo = services.GetRequiredService<IRepository<Topic>>();
+        var attrRepo = services.GetRequiredService<IRepository<GenericAttribute>>();
+
+        var seedPages = new[]
+        {
+            new SeedTextPage(
+                SystemName: "ConditionsOfUse",
+                Title: "قوانین و مقررات",
+                HeroTitle: "قوانین و مقررات استفاده از\nفروشگاه تخصصی دای‌تک",
+                HeroSubtitle: "این توافق‌نامه تحت قوانین کشور جمهوری اسلامی ایران، قانون تجارت الکترونیک و قانون حمایت از حقوق مصرف‌کننده تنظیم و منعقد گردیده است و به معنی توافق کامل کاربر با شرایط استفاده از دای‌تک خواهد بود.",
+                IncludeCol1: true,
+                IncludeCol2: true,
+                DisplayOrder: 3,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "قوانین سایت",
+                        Content = "توافق کامل شما با شرایط مندرج در متن، شرط عضویت و پذیرش شما به عنوان عضو و همراه سایت «دای‌تک» (DaiTech) می‌باشد. ورود کاربران به سایت دای‌تک هنگام استفاده از پروفایل شخصی، طرح‌های تشویقی، مجله خبری، تخفیف‌های شگفت‌انگیز و سایر خدمات ارائه‌شده توسط دای‌تک به معنای آگاه بودن و پذیرفتن شرایط و قوانین و همچنین نحوه استفاده از سرویس‌ها و خدمات دای‌تک است. توجه داشته باشید که ثبت سفارش نیز در هر زمان به معنی پذیرفتن کامل کلیه شرایط و قوانین دای‌تک از سوی کاربر است."
+                    },
+                    new()
+                    {
+                        Title = "تأیید نهایی سفارش",
+                        Content = "پس از تکمیل فرآیند انتخاب کالا، ثبت اطلاعات خریدار (حقیقی یا حقوقی) و انتخاب آدرس تحویل‌گیرنده، سفارش شما در سامانه دای‌تک ثبت می‌گردد. کلیه سفارش‌ها پیش از ارسال از نظر موجودی انبار، سلامت فیزیکی و اصالت گارانتی بررسی شده و در زمان انتخاب‌شده توسط کاربر به روش ارسال مدنظر تحویل داده می‌شوند."
+                    },
+                    new()
+                    {
+                        Title = "قوانین و مقررات صدور فاکتور و گارانتی",
+                        Content = "در فروشگاه دای‌تک امکان صدور فاکتور رسمی برای اشخاص حقیقی و شرکت‌ها/سازمان‌ها (خریدار حقوقی) فراهم است. اطلاعات مالیاتی ثبت‌شده در زمان خرید در سند سفارش منجمد می‌شود و تمامی ویدئو پروژکتورها و تجهیزات عرضه‌شده همراه با تضمین اصالت کالا و کارت گارانتی معتبر تحویل می‌گردند."
+                    },
+                    new()
+                    {
+                        Title = "تعریف مشتری",
+                        Content = "هر شخص حقیقی یا حقوقی و سازمانی که در سایت دای‌تک ثبت‌نام کرده و محصولی سفارش دهد یا از خدمات مشاوره، پشتیبانی و بلاگ سایت استفاده نماید مشتری شناخته می‌شود."
+                    },
+                    new()
+                    {
+                        Title = "تعریف فروشنده",
+                        Content = "محصولاتی که در سایت برای سفارش موجود هستند توسط دای‌تک تهیه و به مشتریان عرضه می‌شوند؛ این محصولات مستقیماً از تامین‌کنندگان رسمی و با گارانتی‌های معتبر عرضه می‌گردند تا تجربه خریدی مطمئن، شفاف و بدون دغدغه برای کاربران فراهم شود."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "AboutUs",
+                Title: "درباره ما",
+                HeroTitle: "روشنایی دقیق، تصویر بی‌نقص — ما\nدای‌تک هستیم!",
+                HeroSubtitle: "فروشگاه تخصصی دای‌تک ارائه‌دهنده جدیدترین ویدئو پروژکتورهای خانگی، اداری، آموزشی و سالنی، پرده نمایش و تجهیزات سینمای خانگی با تضمین اصالت و گارانتی معتبر در سراسر ایران است.",
+                IncludeCol1: true,
+                IncludeCol2: false,
+                DisplayOrder: 1,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "درباره فروشگاه تخصصی دای‌تک",
+                        Content = "مجموعه دای‌تک با هدف ایجاد یک مرجع تخصصی، شفاف و قابل اعتماد برای انتخاب، مقایسه و خرید تجهیزات تصویری و ویدئو پروژکتور فعالیت خود را آغاز کرد. ما معتقدیم انتخاب پروژکتور مناسب بر اساس روشنایی محیط، فاصله پرتاب تصویر، رزولوشن و کاربری (خانگی، گیمینگ، آموزشی یا سالنی) نیازمند مشاوره دقیق و فنی است."
+                    },
+                    new()
+                    {
+                        Title = "تضمین اصالت کالا و گارانتی ۲۴ ماهه",
+                        Content = "تمامی دستگاه‌های عرضه‌شده از برندهای معتبر جهانی از جمله اپسون (Epson)، پاناسونیک (Panasonic)، سونی (Sony)، بنکیو (BenQ)، اپتما (Optoma) و شیائومی (Xiaomi) با تضمین اصالت فیزیکی و گارانتی خدمات پس از فروش دای‌تک به دست مشتریان می‌رسند."
+                    },
+                    new()
+                    {
+                        Title = "تجهیز مراکز آموزشی، شرکت‌ها و سالن‌های همایش",
+                        Content = "علاوه بر فروش تکی و سینمای خانگی، تیم مهندسی فروش دای‌تک آماده ارائه پیش‌فاکتور رسمی، مشاوره طراحی سیستم تصویر و صدا و تامین تجهیزات برای دانشگاه‌ها، مدارس هوشمند، شرکت‌ها و سازمان‌های دولتی و خصوصی است."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "ContactUs",
+                Title: "تماس با ما",
+                HeroTitle: "همیشه در کنار شما هستیم —\nتماس با تیم پشتیبانی دای‌تک",
+                HeroSubtitle: "برای دریافت مشاوره تخصصی خرید ویدئو پروژکتور، پیگیری سفارش‌ها، درخواست پیش‌فاکتور سازمانی یا طرح سوالات فنی می‌توانید از راه‌های زیر با کارشناسان دای‌تک در ارتباط باشید.",
+                IncludeCol1: true,
+                IncludeCol2: false,
+                DisplayOrder: 2,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "شماره تماس و پشتیبانی فروش",
+                        Content = "تلفن مشاوره و پشتیبانی: ۰۲۱-۹۱۳۱۴۰۱۴\nساعات پاسخگویی: شنبه تا چهارشنبه از ساعت ۹ صبح تا ۱۸ عصر، و پنج‌شنبه‌ها از ساعت ۹ تا ۱۴."
+                    },
+                    new()
+                    {
+                        Title = "نشانی دفتر مرکزی و فروشگاه حضوری",
+                        Content = "تهران، میدان ولیعصر، بلوار کشاورز، بعد از خیابان فلسطین، نبش کبکانیان، پلاک ۳، طبقه ۳، واحد ۱۳ — مجموعه تخصصی دای‌تک."
+                    },
+                    new()
+                    {
+                        Title = "پست الکترونیک و شبکه‌های اجتماعی",
+                        Content = "برای ارسال درخواست‌های سازمانی و مکاتبات رسمی می‌توانید به نشانی ایمیل info@daitech.ir پیام ارسال کنید یا از طریق شبکه‌های اجتماعی رسمی دای‌تک (تلگرام، اینستاگرام و واتساپ) با ما در ارتباط باشید."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "Faq",
+                Title: "سوالات متداول",
+                HeroTitle: "درمورد خرید و ثبت سفارش سوالی دارید؟\nپاسخ سوالات متداول دای‌تک",
+                HeroSubtitle: "پاسخ پرتکرارترین پرسش‌های کاربران درباره انتخاب ویدئو پروژکتور، نحوه ثبت سفارش، صدور فاکتور رسمی، ارسال سریع و شرایط گارانتی محصولات در این صفحه گردآوری شده است.",
+                IncludeCol1: true,
+                IncludeCol2: false,
+                DisplayOrder: 4,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "چگونه ویدئو پروژکتور مناسب محیط خود را انتخاب کنم؟",
+                        Content = "برای فضاهای روشن، کلاس درس یا اتاق جلسات پیشنهاد می‌شود دستگاهی با شدت روشنایی بالای ۳۵۰۰ انسی لومن انتخاب کنید. برای سینمای خانگی در محیط کم‌نور، کنتراست بالا و رزولوشن Full HD یا 4K اولویت بیشتری دارد. کارشناسان دای‌تک به‌صورت رایگان شما را راهنمایی می‌کنند."
+                    },
+                    new()
+                    {
+                        Title = "آیا امکان دریافت فاکتور رسمی برای شرکت‌ها وجود دارد؟",
+                        Content = "بله؛ کافی است در بخش اطلاعات کاربری یا هنگام تکمیل خرید، گزینه «خریدار حقوقی» را انتخاب کرده و مشخصات شرکت (نام شرکت، کد اقتصادی و شناسه ملی ۱۱ رقمی) را ثبت کنید تا فاکتور رسمی به‌نام سازمان صادر شود."
+                    },
+                    new()
+                    {
+                        Title = "زمان و روش ارسال سفارش‌ها چگونه است؟",
+                        Content = "سفارش‌های شهر تهران از طریق پیک اکسپرس ویژه تهران در همان روز یا بازه زمانی انتخابی شما ارسال می‌شوند. سفارش‌های سایر شهرها با بسته‌بندی ایمن از طریق پست پیشتاز یا تیپاکس ارسال شده و کد رهگیری در پروفایل کاربری ثبت می‌شود."
+                    },
+                    new()
+                    {
+                        Title = "آیا می‌توانم گیرنده سفارش را فرد دیگری انتخاب کنم؟",
+                        Content = "بله؛ در سیستم دای‌تک اطلاعات خریدار (صدور فاکتور) کاملاً مجزا از اطلاعات تحویل‌گیرنده (آدرس ارسال) است و می‌توانید در هر سفارش، آدرس و نام تحویل‌گیرنده دلخواه خود را ثبت یا انتخاب نمایید."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "CorporateSales",
+                Title: "خرید سازمانی",
+                HeroTitle: "تأمین تجهیزات تصویری سازمان‌ها،\nشرکت‌ها و مراکز آموزشی",
+                HeroSubtitle: "دای‌تک با ارائه مشاوره تخصصی، قیمت‌گذاری همکاری، امکان صدور پیش‌فاکتور و فاکتور رسمی ارزش افزوده، همراه مطمئن پروژه‌های تجهیز سالن‌های کنفرانس و کلاس‌های هوشمند است.",
+                IncludeCol1: false,
+                IncludeCol2: true,
+                DisplayOrder: 5,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "مزایای خرید سازمانی از دای‌تک",
+                        Content = "در خریدهای تعدادی و سازمانی، کارشناسان فروش B2B دای‌تک بر اساس ابعاد سالن، نور محیط و بودجه پروژه، بهترین ترکیب ویدئو پروژکتور، پرده نمایش برقی یا دستی، پایه سقفی و کابل‌های استاندارد را پیشنهاد می‌دهند."
+                    },
+                    new()
+                    {
+                        Title = "صدور پیش‌فاکتور و فاکتور رسمی حقوقی",
+                        Content = "کلیه سفارش‌های سازمانی با ثبت اطلاعات حقوقی در سامانه دای‌تک قابلیت صدور فاکتور رسمی مورد تایید سازمان امور مالیاتی را دارند و از گارانتی معتبر و خدمات نصب بهره‌مند می‌شوند."
+                    },
+                    new()
+                    {
+                        Title = "نحوه ثبت درخواست سازمانی",
+                        Content = "برای دریافت پیش‌فاکتور و مشاوره رایگان پروژه می‌توانید با واحد فروش سازمانی به شماره ۰۲۱-۹۱۳۱۴۰۱۴ تماس بگیرید یا سفارش خود را مستقیماً با هویت خریدار حقوقی در سایت ثبت کنید."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "DeviceSetup",
+                Title: "تنظیمات دستگاه",
+                HeroTitle: "راهنمای نصب، کالیبراسیون و\nتنظیمات ویدئو پروژکتور",
+                HeroSubtitle: "نکات کاربردی برای دستیابی به بیشترین کیفیت تصویر، تنظیم دقیق زاویه، فوکوس لنز، نگهداری از لامپ و افزایش طول عمر ویدئو پروژکتور شما.",
+                IncludeCol1: false,
+                IncludeCol2: true,
+                DisplayOrder: 6,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "تنظیم فاصله پرتاب و اندازه تصویر",
+                        Content = "پیش از نصب ثابت پایه سقفی، نسبت پرتاب (Throw Ratio) دستگاه خود را با عرض پرده نمایش تطبیق دهید. قرار گرفتن لنز در مرکز افقی پرده باعث کاهش نیاز به اصلاح ذوزنقه دیجیتال (Keystone) و حفظ حداکثر شفافیت پیکسل‌ها می‌شود."
+                    },
+                    new()
+                    {
+                        Title = "تنظیمات رنگ و حالت Eco برای عمر بیشتر لامپ",
+                        Content = "در محیط‌های تاریک سینمای خانگی، فعال‌سازی حالت Cinema و Eco Mode علاوه بر بهبود عمق رنگ مشکی و کاهش صدای فن، طول عمر لامپ دستگاه را تا چند هزار ساعت افزایش می‌دهد."
+                    },
+                    new()
+                    {
+                        Title = "نگهداری فیلتر هوا و خاموش کردن اصولی",
+                        Content = "همیشه پیش از قطع برق دستگاه، از طریق دکمه Power اجازه دهید فن خنک‌کننده دستگاه چرخه سردسازی لامپ را کامل کند. همچنین تمیز کردن دوره‌ای فیلتر هوا هر ۳ تا ۶ ماه یک‌بار از داغ شدن بیش از حد سیستم نوری جلوگیری می‌کند."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "ShippingInfo",
+                Title: "فروش و ارسال کالا",
+                HeroTitle: "شرایط فروش، بسته‌بندی ایمن و\nارسال سریع سفارش‌های دای‌تک",
+                HeroSubtitle: "تمامی تجهیزات حساس اپتیکی و ویدئو پروژکتورها در دای‌تک با بسته‌بندی ضربه‌گیر استاندارد و بیمه حمل ارسال می‌شوند تا در کوتاه‌ترین زمان و با سلامت کامل به دست شما برسند.",
+                IncludeCol1: false,
+                IncludeCol2: true,
+                DisplayOrder: 7,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "ارسال اکسپرس ویژه شهر تهران",
+                        Content = "کاربران ساکن شهر تهران می‌توانند در مرحله تکمیل سفارش، گزینه «اکسپرس ویژه تهران» را انتخاب کرده و مرسوله خود را در بازه زمانی دلخواه با پیک اختصاصی دای‌تک تحویل بگیرند."
+                    },
+                    new()
+                    {
+                        Title = "ارسال به سراسر ایران با پست پیشتاز و تیپاکس",
+                        Content = "سفارش‌های سایر شهرها ظرف ۱ تا ۳ روز کاری از طریق پست پیشتاز یا تیپاکس ارسال می‌گردند. کد رهگیری مرسوله بلافاصله پس از تحویل به شرکت پستی در بخش سفارش‌های حساب کاربری قابل مشاهده خواهد بود."
+                    },
+                    new()
+                    {
+                        Title = "نکات هنگام تحویل مرسوله",
+                        Content = "لطفاً هنگام تحویل کالا از مامور ارسال، سلامت فیزیکی بسته‌بندی و پلمپ کالا را بررسی نمایید و در صورت مشاهده هرگونه آسیب ظاهری در حمل، موضوع را بلافاصله با پشتیبانی ۰۲۱-۹۱۳۱۴۰۱۴ در میان بگذارید."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "Warranty",
+                Title: "گارانتی محصولات",
+                HeroTitle: "تضمین اصالت کالا و\nگارانتی خدمات ۲۴ ماهه دای‌تک",
+                HeroSubtitle: "خرید تجهیزات تصویری یک سرمایه‌گذاری بلندمدت است؛ تمامی محصولات عرضه‌شده در دای‌تک با تضمین اصالت اورجینال و پشتیبانی فنی معتبر ارائه می‌شوند.",
+                IncludeCol1: false,
+                IncludeCol2: false,
+                DisplayOrder: 8,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "شرایط پوشش گارانتی دای‌تک",
+                        Content = "دستگاه‌های دارای برچسب و کارت گارانتی دای‌تک تحت پوشش خدمات فنی تخصصی، عیب‌یابی سخت‌افزاری، سرویس سیستم نوری و تامین قطعات اصلی در مرکز خدمات مجاز قرار دارند."
+                    },
+                    new()
+                    {
+                        Title = "تضمین اصالت و سلامت فیزیکی در تحویل",
+                        Content = "کلیه کالاها پیش از ارسال از نظر شماره سریال، اقلام همراه (ریموت کنترل، کابل برق، دفترچه راهنما) و سلامت ظاهری کنترل شده و با ضمانت اصالت برند تحویل داده می‌شوند."
+                    },
+                    new()
+                    {
+                        Title = "موارد خارج از شمول گارانتی",
+                        Content = "آسیب‌های ناشی از ضربه فیزیکی، نفوذ مایعات، نوسانات شدید برق بدون محافظ، دستکاری توسط مراکز غیرمجاز و پایان عمر طبیعی لامپ مصرفی مشمول شرایط استاندارد خدمات خارج از گارانتی (با تعرفه مصوب) خواهند بود."
+                    }
+                }
+            ),
+            new SeedTextPage(
+                SystemName: "PrivacyInfo",
+                Title: "حریم خصوصی",
+                HeroTitle: "حفاظت از اطلاعات شخصی و\nحریم خصوصی کاربران دای‌تک",
+                HeroSubtitle: "دای‌تک به حریم خصوصی کاربران خود احترام گذاشته و متعهد به حفاظت از تمامی اطلاعات هویتی، مالیاتی و نشانی‌های ثبت‌شده در حساب کاربری شما است.",
+                IncludeCol1: false,
+                IncludeCol2: false,
+                DisplayOrder: 9,
+                Sections: new List<TopicTextSection>
+                {
+                    new()
+                    {
+                        Title = "اطلاعاتی که برای پردازش سفارش ثبت می‌شود",
+                        Content = "اطلاعات هویتی خریدار (حقیقی یا حقوقی)، شماره تماس و نشانی تحویل‌گیرنده صرفاً برای پردازش سفارش، ارسال مرسوله، صدور فاکتور رسمی و ارائه خدمات گارانتی استفاده می‌شوند."
+                    },
+                    new()
+                    {
+                        Title = "عدم افشای اطلاعات به اشخاص ثالث",
+                        Content = "فروشگاه دای‌تک متعهد است اطلاعات شخصی و تماس کاربران را به هیچ عنوان در اختیار اشخاص یا شرکت‌های تبلیغاتی ثالث قرار ندهد و انتقال داده تنها در حدود الزامات قانونی و خدمات پستی انجام می‌شود."
+                    }
+                }
+            )
+        };
+
+        var existingTopics = (await topicRepo.GetAllAsync(q => q)).ToList();
+        var existingAttrs = (await attrRepo.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == TopicTextTemplateConfig.TopicKeyGroup &&
+                              a.Key == TopicTextTemplateConfig.AttributeKey))).ToList();
+
+        var seededOrUpgraded = 0;
+
+        foreach (var seed in seedPages)
+        {
+            var topic = existingTopics.FirstOrDefault(t =>
+                string.Equals(t.SystemName, seed.SystemName, StringComparison.OrdinalIgnoreCase));
+
+            var htmlBody = TopicTextTemplateConfig.BuildHtmlFromSections(seed.Sections);
+            var templateCfg = new TopicTextTemplateConfig
+            {
+                HeroTitle = seed.HeroTitle,
+                HeroSubtitle = seed.HeroSubtitle,
+                TemplateStyle = TopicTextTemplateConfig.DefaultTemplateStyle,
+                Sections = seed.Sections
+            };
+
+            if (topic == null)
+            {
+                topic = new Topic
+                {
+                    SystemName = seed.SystemName,
+                    Title = seed.Title,
+                    Body = htmlBody,
+                    MetaTitle = seed.Title,
+                    MetaDescription = seed.HeroSubtitle,
+                    Published = true,
+                    IncludeInSitemap = true,
+                    IncludeInFooterColumn1 = seed.IncludeCol1,
+                    IncludeInFooterColumn2 = seed.IncludeCol2,
+                    DisplayOrder = seed.DisplayOrder,
+                    TopicTemplateId = 1
+                };
+                await topicRepo.InsertAsync(topic, publishEvent: false);
+                existingTopics.Add(topic);
+                seededOrUpgraded++;
+            }
+            else if (TopicTextTemplateConfig.IsBoilerplateContent(topic.Title, topic.Body))
+            {
+                topic.Title = seed.Title;
+                topic.Body = htmlBody;
+                topic.MetaTitle = seed.Title;
+                topic.MetaDescription = seed.HeroSubtitle;
+                topic.Published = true;
+                topic.IncludeInFooterColumn1 = seed.IncludeCol1;
+                topic.IncludeInFooterColumn2 = seed.IncludeCol2;
+                topic.DisplayOrder = seed.DisplayOrder;
+                await topicRepo.UpdateAsync(topic, publishEvent: false);
+                seededOrUpgraded++;
+            }
+
+            // Ensure structured Text Template GenericAttribute exists (non-destructive if admin already saved one)
+            var attr = existingAttrs.FirstOrDefault(a => a.EntityId == topic.Id);
+            if (attr == null)
+            {
+                var newAttr = new GenericAttribute
+                {
+                    EntityId = topic.Id,
+                    KeyGroup = TopicTextTemplateConfig.TopicKeyGroup,
+                    Key = TopicTextTemplateConfig.AttributeKey,
+                    Value = TopicTextTemplateConfig.Serialize(templateCfg),
+                    StoreId = 0,
+                    CreatedOrUpdatedDateUtc = DateTime.UtcNow
+                };
+                await attrRepo.InsertAsync(newAttr, publishEvent: false);
+                existingAttrs.Add(newAttr);
+            }
+        }
+
+        if (seededOrUpgraded > 0)
+            logger.LogInformation("DaiTech CMS text pages seeded/upgraded: {Count} pages.", seededOrUpgraded);
+    }
+
+    private sealed record SeedTextPage(
+        string SystemName,
+        string Title,
+        string HeroTitle,
+        string HeroSubtitle,
+        bool IncludeCol1,
+        bool IncludeCol2,
+        int DisplayOrder,
+        List<TopicTextSection> Sections
+    );
 
     private sealed record SeedProduct(
         string Sku,

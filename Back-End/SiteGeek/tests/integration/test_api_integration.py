@@ -643,6 +643,583 @@ class Test03ContentStorefrontAndProxy(unittest.TestCase):
         st404, _, _ = api_request(BACKEND_NIMA, "/api/topics/NonExistentTopicXYZ")
         self.assertEqual(st404, 404)
 
+    def test_03b_cms_text_template_topics_list_and_admin_crud(self):
+        # 1. Public list of CMS text pages returns DaiTech Persian pages
+        s_list, d_list, _ = api_request(FRONTEND_PROXY, "/api/topics")
+        self.assertEqual(s_list, 200)
+        pages = d_list.get("pages", [])
+        sys_names = {p.get("systemName") for p in pages}
+        for expected in ("ConditionsOfUse", "AboutUs", "Faq", "ContactUs", "ShippingInfo", "CorporateSales", "Warranty"):
+            self.assertIn(expected, sys_names, f"Missing seeded CMS text page {expected}")
+
+        # 2. Fetch ConditionsOfUse directly and via alias 'rules' -> structured Figma template fields
+        s_rules, d_rules, _ = api_request(FRONTEND_PROXY, "/api/topics/ConditionsOfUse")
+        self.assertEqual(s_rules, 200)
+        self.assertEqual(d_rules.get("templateStyle"), "text-template")
+        self.assertTrue(d_rules.get("heroTitle"))
+        self.assertTrue(d_rules.get("heroSubtitle"))
+        self.assertGreaterEqual(len(d_rules.get("sections", [])), 3)
+
+        s_alias, d_alias, _ = api_request(FRONTEND_PROXY, "/api/topics/rules")
+        self.assertEqual(s_alias, 200)
+        self.assertEqual(d_alias.get("systemName"), "ConditionsOfUse")
+
+        # 3. Unauthenticated POST /api/topics must fail with 401
+        s_unauth, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/topics",
+            "POST",
+            {"systemName": "AutoTestUnauthPage", "title": "تست"},
+        )
+        self.assertEqual(s_unauth, 401)
+
+        # 4. Admin JWT full CRUD: Create -> Read -> Update -> Delete
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        test_sys = "AutoTestTextTemplatePage"
+        try:
+            s_cr, d_cr, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/topics",
+                "POST",
+                {
+                    "systemName": test_sys,
+                    "title": "صفحه تستی قالب متنی",
+                    "heroTitle": "عنوان بنر نارنجی\nصفحه تستی",
+                    "heroSubtitle": "زیرعنوان توضیحی داخل بنر نارنجی برای بررسی اتصال بک‌اند و فرانت‌اند.",
+                    "sections": [
+                        {"title": "بخش اول تست", "content": "متن پاراگراف اول برای بررسی نمایش بخش‌ها."},
+                        {"title": "بخش دوم تست", "content": "متن پاراگراف دوم برای بررسی ترتیب و فاصله."},
+                    ],
+                },
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_cr, 200)
+            self.assertEqual(d_cr.get("heroTitle"), "عنوان بنر نارنجی\nصفحه تستی")
+            self.assertEqual(len(d_cr.get("sections", [])), 2)
+            self.assertIn("<h2>بخش اول تست</h2>", d_cr.get("body", ""))
+
+            # Public read verifies persisted GenericAttribute + Body
+            s_get, d_get, _ = api_request(FRONTEND_PROXY, f"/api/topics/{test_sys}")
+            self.assertEqual(s_get, 200)
+            self.assertEqual(d_get.get("sections")[1]["title"], "بخش دوم تست")
+
+            # Admin update sections
+            s_upd, d_upd, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/topics/{test_sys}",
+                "PUT",
+                {
+                    "heroTitle": "عنوان ویرایش‌شده بنر",
+                    "sections": [
+                        {"title": "بخش ویرایش‌شده", "content": "محتوای جدید پس از ویرایش."}
+                    ],
+                },
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_upd, 200)
+            self.assertEqual(d_upd.get("heroTitle"), "عنوان ویرایش‌شده بنر")
+            self.assertEqual(len(d_upd.get("sections", [])), 1)
+        finally:
+            s_del, _, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/topics/{test_sys}",
+                "DELETE",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_del, 200)
+
+        s_gone, _, _ = api_request(FRONTEND_PROXY, f"/api/topics/{test_sys}")
+        self.assertEqual(s_gone, 404)
+
+    def test_03c_contact_page_info_and_messages_submission_admin_inbox(self):
+        # 1. Public contact page info returns Figma 780:6093 defaults
+        s_info, d_info, _ = api_request(FRONTEND_PROXY, "/api/contact/info")
+        self.assertEqual(s_info, 200)
+        self.assertTrue(d_info.get("officeAddress"))
+        self.assertTrue(d_info.get("primaryPhone"))
+        self.assertTrue(d_info.get("workingHours"))
+        self.assertTrue(d_info.get("email"))
+
+        # 2. Validation rejects invalid phone / empty message
+        s_bad, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/contact/messages",
+            "POST",
+            {
+                "fullName": "امیرحسین صفری",
+                "phone": "12345",
+                "email": "test@example.com",
+                "subject": "تست",
+                "message": "پیام تستی با شماره نامعتبر",
+            },
+        )
+        self.assertEqual(s_bad, 400)
+
+        # 3. Public submission with ALL 5 Figma fields (Persian digits phone accepted & normalized)
+        s_sub, d_sub, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/contact/messages",
+            "POST",
+            {
+                "fullName": "تست-اتوماتیک تماس",
+                "phone": "۰۹۱۲۳۴۵۶۷۸۹",
+                "email": "contact-test@daitech.ir",
+                "subject": "مشاوره خرید پروژکتور سالنی",
+                "message": "سلام، لطفاً برای تجهیز سالن کنفرانس ۵۰ نفره راهنمایی بفرمایید.",
+            },
+        )
+        self.assertEqual(s_sub, 200, f"Submit contact message failed: {d_sub}")
+        ticket = d_sub.get("ticket", {})
+        ticket_id = ticket.get("id")
+        self.assertTrue(ticket_id)
+        self.assertTrue(str(ticket.get("trackingCode", "")).startswith("DT-"))
+        self.assertEqual(ticket.get("phone"), "09123456789")
+        self.assertEqual(ticket.get("email"), "contact-test@daitech.ir")
+        self.assertEqual(ticket.get("subject"), "مشاوره خرید پروژکتور سالنی")
+        self.assertEqual(ticket.get("status"), "new")
+        self.assertFalse(ticket.get("isRead"))
+
+        # 4. Unauthenticated GET /api/contact/messages must return 401
+        s_unauth, _, _ = api_request(FRONTEND_PROXY, "/api/contact/messages")
+        self.assertEqual(s_unauth, 401)
+
+        # 5. Admin JWT inbox list, detail, status update, and delete cleanup
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        try:
+            s_lst, d_lst, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/contact/messages?q=contact-test@daitech.ir",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_lst, 200)
+            self.assertTrue(any(m.get("id") == ticket_id for m in d_lst.get("messages", [])))
+
+            s_upd, d_upd, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/contact/messages/{ticket_id}",
+                "PATCH",
+                {
+                    "isRead": True,
+                    "status": "answered",
+                    "adminNote": "پاسخ تلفنی ارائه شد.",
+                },
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_upd, 200)
+            self.assertTrue(d_upd["ticket"]["isRead"])
+            self.assertEqual(d_upd["ticket"]["status"], "answered")
+            self.assertEqual(d_upd["ticket"]["adminNote"], "پاسخ تلفنی ارائه شد.")
+        finally:
+            s_del, _, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/contact/messages/{ticket_id}",
+                "DELETE",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_del, 200)
+
+        s_gone_msg, _, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/contact/messages/{ticket_id}",
+            headers=admin_hdrs,
+        )
+        self.assertEqual(s_gone_msg, 404)
+
+    def test_03d_corporate_sales_cms_image_upload_and_requests_lifecycle(self):
+        # 1. Public GET /api/corporate-sales/content returns Figma 780:6445 defaults
+        s_cfg, orig_cfg, _ = api_request(FRONTEND_PROXY, "/api/corporate-sales/content")
+        self.assertEqual(s_cfg, 200)
+        self.assertTrue(orig_cfg.get("heroTitle"))
+        self.assertTrue(orig_cfg.get("heroDescription"))
+        self.assertTrue(orig_cfg.get("heroImageUrl"))
+        self.assertTrue(orig_cfg.get("consultationPhone"))
+        self.assertEqual(len(orig_cfg.get("benefits", [])), 3)
+        self.assertIn("فراتر از فروش", orig_cfg.get("introParagraph", ""))
+        self.assertTrue(orig_cfg.get("formTitle"))
+
+        # 2. Unauthenticated PUT /api/corporate-sales/content must return 401
+        s_unauth_put, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/corporate-sales/content",
+            "PUT",
+            {"heroTitle": "تست غیرمجاز"},
+        )
+        self.assertEqual(s_unauth_put, 401)
+
+        # 3. Validation rejects bad phone / missing fields
+        s_bad_req, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/corporate-sales/requests",
+            "POST",
+            {
+                "organizationName": "شرکت تست",
+                "phone": "1234",
+                "activityType": "فناوری اطلاعات",
+                "message": "پیام تستی با شماره نامعتبر",
+            },
+        )
+        self.assertEqual(s_bad_req, 400)
+
+        # 4. Public POST /api/corporate-sales/requests with ALL 4 Figma fields (Persian digits accepted)
+        s_sub, d_sub, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/corporate-sales/requests",
+            "POST",
+            {
+                "organizationName": "شرکت فناوری دای‌تک تست",
+                "phone": "۰۹۱۲۸۷۶۵۴۳۲",
+                "activityType": "آموزشی و کنفرانس",
+                "message": "سلام، درخواست پیش‌فاکتور رسمی برای تجهیز ۳ سالن همایش داریم.",
+            },
+        )
+        self.assertEqual(s_sub, 201, f"Submit corporate sales request failed: {d_sub}")
+        req_id = d_sub.get("id")
+        self.assertTrue(req_id)
+        self.assertTrue(str(d_sub.get("trackingCode", "")).startswith("CS-"))
+        self.assertEqual(d_sub.get("organizationName"), "شرکت فناوری دای‌تک تست")
+        self.assertEqual(d_sub.get("phone"), "09128765432")
+        self.assertEqual(d_sub.get("activityType"), "آموزشی و کنفرانس")
+        self.assertEqual(d_sub.get("status"), "new")
+
+        # 5. Unauthenticated GET /api/corporate-sales/requests must return 401
+        s_unauth_list, _, _ = api_request(FRONTEND_PROXY, "/api/corporate-sales/requests")
+        self.assertEqual(s_unauth_list, 401)
+
+        # 6. Admin JWT: test CMS text update, multipart hero-image upload -> /api/pictures/{id},
+        #    inbox list/detail/patch/delete, and restore original CMS content
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        try:
+            # 6a. Update textual & explanatory CMS content
+            edited_cfg = dict(orig_cfg)
+            edited_cfg["heroTitle"] = "عنوان ویرایش‌شده تست خرید سازمانی"
+            edited_cfg["introParagraph"] = "پاراگراف توضیحی ویرایش‌شده جهت تست CMS."
+            s_put, d_put, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/corporate-sales/content",
+                "PUT",
+                edited_cfg,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_put, 200)
+            self.assertEqual(d_put["heroTitle"], "عنوان ویرایش‌شده تست خرید سازمانی")
+            self.assertEqual(d_put["introParagraph"], "پاراگراف توضیحی ویرایش‌شده جهت تست CMS.")
+
+            # 6b. Upload real 1x1 PNG image via POST /api/corporate-sales/hero-image
+            import base64
+            png_bytes = base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+            )
+            boundary = "----DaitechCorpUploadBoundary7806445"
+            body_parts = (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="test-hero.png"\r\n'
+                f"Content-Type: image/png\r\n\r\n"
+            ).encode("utf-8") + png_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+            upload_req = urllib.request.Request(
+                f"{BACKEND_NIMA}/api/corporate-sales/hero-image",
+                data=body_parts,
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {d_alog['token']}",
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                },
+            )
+            with urllib.request.urlopen(upload_req, timeout=15) as up_resp:
+                self.assertEqual(up_resp.status, 200)
+                up_data = json.loads(up_resp.read().decode("utf-8"))
+            pic_id = up_data.get("pictureId")
+            self.assertTrue(pic_id and pic_id > 0)
+            self.assertEqual(up_data.get("heroImageUrl"), f"/api/pictures/{pic_id}")
+
+            # Verify /api/pictures/{pic_id} serves exact PNG binary through Next.js proxy
+            with urllib.request.urlopen(f"{FRONTEND_PROXY}/api/pictures/{pic_id}", timeout=15) as pic_resp:
+                self.assertEqual(pic_resp.status, 200)
+                self.assertIn("image/png", pic_resp.headers.get("Content-Type", ""))
+                self.assertEqual(pic_resp.read(), png_bytes)
+
+            # 6c. Admin inbox list, detail, PATCH status & adminNote
+            s_lst, d_lst, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/corporate-sales/requests?q=09128765432",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_lst, 200)
+            self.assertTrue(any(r.get("id") == req_id for r in d_lst.get("items", [])))
+
+            s_det, d_det, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/corporate-sales/requests/{req_id}",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_det, 200)
+            self.assertEqual(d_det.get("activityType"), "آموزشی و کنفرانس")
+
+            s_pat, d_pat, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/corporate-sales/requests/{req_id}",
+                "PATCH",
+                {
+                    "isRead": True,
+                    "status": "quoted",
+                    "adminNote": "پیش‌فاکتور رسمی ارسال شد.",
+                },
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_pat, 200)
+            self.assertTrue(d_pat.get("isRead"))
+            self.assertEqual(d_pat.get("status"), "quoted")
+            self.assertEqual(d_pat.get("adminNote"), "پیش‌فاکتور رسمی ارسال شد.")
+        finally:
+            # Always restore original CMS config & delete synthetic request
+            restore_payload = dict(orig_cfg)
+            if not restore_payload.get("heroImagePictureId"):
+                restore_payload["heroImagePictureId"] = 0
+            api_request(
+                FRONTEND_PROXY,
+                "/api/corporate-sales/content",
+                "PUT",
+                restore_payload,
+                headers=admin_hdrs,
+            )
+            s_del, _, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/corporate-sales/requests/{req_id}",
+                "DELETE",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_del, 200)
+
+        s_gone, _, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/corporate-sales/requests/{req_id}",
+            headers=admin_hdrs,
+        )
+        self.assertEqual(s_gone, 404)
+
+    def test_03e_product_requests_cms_image_upload_and_5field_lifecycle(self):
+        # 1. Public GET /api/product-requests/content returns Figma 1504:8468 defaults
+        s_cfg, orig_cfg, _ = api_request(FRONTEND_PROXY, "/api/product-requests/content")
+        self.assertEqual(s_cfg, 200)
+        self.assertTrue(orig_cfg.get("heroTitle"))
+        self.assertTrue(orig_cfg.get("heroDescription"))
+        self.assertTrue(orig_cfg.get("heroImageUrl"))
+        self.assertTrue(orig_cfg.get("consultationPhone"))
+        self.assertTrue(orig_cfg.get("formTitle"))
+
+        # 2. Unauthenticated PUT /api/product-requests/content must return 401
+        s_unauth_put, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/product-requests/content",
+            "PUT",
+            {"heroTitle": "تست غیرمجاز"},
+        )
+        self.assertEqual(s_unauth_put, 401)
+
+        # 3. Validation rejects unsafe javascript: productUrl & invalid phone
+        s_bad_url, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/product-requests",
+            "POST",
+            {
+                "productName": "Epson EH-LS12000B",
+                "productUrl": "javascript:alert(1)",
+                "phone": "09123456789",
+                "email": "user@daitech.ir",
+                "description": "تست امنیت لینک",
+            },
+        )
+        self.assertEqual(s_bad_url, 400)
+
+        s_bad_phone, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/product-requests",
+            "POST",
+            {
+                "productName": "Epson EH-LS12000B",
+                "productUrl": "https://epson.com/eh-ls12000b",
+                "phone": "12345",
+                "email": "user@daitech.ir",
+                "description": "تست شماره نامعتبر",
+            },
+        )
+        self.assertEqual(s_bad_phone, 400)
+
+        # 4. Public POST /api/product-requests with ALL 5 Figma fields (Persian digits & schemeless URL normalized)
+        s_sub, d_sub, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/product-requests",
+            "POST",
+            {
+                "productName": "ویدئو پروژکتور لیزری اپسون EH-LS12000B",
+                "productUrl": "epson.com/for-home/projectors/eh-ls12000b",
+                "phone": "۰۹۱۲۱۱۱۲۲۳۳",
+                "email": "requester-test@daitech.ir",
+                "description": "نیازمند ۲ دستگاه با گارانتی و رنگ مشکی هستم.",
+            },
+        )
+        self.assertEqual(s_sub, 201, f"Submit product request failed: {d_sub}")
+        req_id = d_sub.get("id")
+        self.assertTrue(req_id)
+        self.assertTrue(str(d_sub.get("trackingCode", "")).startswith("PR-"))
+        self.assertEqual(d_sub.get("productName"), "ویدئو پروژکتور لیزری اپسون EH-LS12000B")
+        self.assertEqual(d_sub.get("productUrl"), "https://epson.com/for-home/projectors/eh-ls12000b")
+        self.assertEqual(d_sub.get("phone"), "09121112233")
+        self.assertEqual(d_sub.get("email"), "requester-test@daitech.ir")
+        self.assertEqual(d_sub.get("description"), "نیازمند ۲ دستگاه با گارانتی و رنگ مشکی هستم.")
+        self.assertEqual(d_sub.get("status"), "new")
+
+        # 5. Unauthenticated GET /api/product-requests must return 401
+        s_unauth_list, _, _ = api_request(FRONTEND_PROXY, "/api/product-requests")
+        self.assertEqual(s_unauth_list, 401)
+
+        # 6. Admin JWT: test CMS text update, multipart hero-image upload -> /api/pictures/{id},
+        #    inbox list/detail/patch/delete, and restore original CMS content
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        try:
+            edited_cfg = dict(orig_cfg)
+            edited_cfg["heroTitle"] = "عنوان ویرایش‌شده تست درخواست محصول"
+            edited_cfg["heroDescription"] = "توضیحات ویرایش‌شده تست CMS درخواست محصول."
+            s_put, d_put, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/product-requests/content",
+                "PUT",
+                edited_cfg,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_put, 200)
+            self.assertEqual(d_put["heroTitle"], "عنوان ویرایش‌شده تست درخواست محصول")
+            self.assertEqual(d_put["heroDescription"], "توضیحات ویرایش‌شده تست CMS درخواست محصول.")
+
+            import base64
+            png_bytes = base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+            )
+            boundary = "----DaitechProdReqUploadBoundary15048468"
+            body_parts = (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="test-pr-hero.png"\r\n'
+                f"Content-Type: image/png\r\n\r\n"
+            ).encode("utf-8") + png_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+            upload_req = urllib.request.Request(
+                f"{BACKEND_NIMA}/api/product-requests/hero-image",
+                data=body_parts,
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {d_alog['token']}",
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                },
+            )
+            with urllib.request.urlopen(upload_req, timeout=15) as up_resp:
+                self.assertEqual(up_resp.status, 200)
+                up_data = json.loads(up_resp.read().decode("utf-8"))
+            pic_id = up_data.get("pictureId")
+            self.assertTrue(pic_id and pic_id > 0)
+            self.assertEqual(up_data.get("heroImageUrl"), f"/api/pictures/{pic_id}")
+
+            with urllib.request.urlopen(f"{FRONTEND_PROXY}/api/pictures/{pic_id}", timeout=15) as pic_resp:
+                self.assertEqual(pic_resp.status, 200)
+                self.assertIn("image/png", pic_resp.headers.get("Content-Type", ""))
+                self.assertEqual(pic_resp.read(), png_bytes)
+
+            s_lst, d_lst, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/product-requests?q=EH-LS12000B",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_lst, 200)
+            self.assertTrue(any(r.get("id") == req_id for r in d_lst.get("items", [])))
+
+            s_det, d_det, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/product-requests/{req_id}",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_det, 200)
+            self.assertEqual(d_det.get("email"), "requester-test@daitech.ir")
+
+            s_pat, d_pat, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/product-requests/{req_id}",
+                "PATCH",
+                {
+                    "isRead": True,
+                    "status": "sourcing",
+                    "adminNote": "در حال استعلام از تأمین‌کننده امارات.",
+                },
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_pat, 200)
+            self.assertTrue(d_pat.get("isRead"))
+            self.assertEqual(d_pat.get("status"), "sourcing")
+            self.assertEqual(d_pat.get("adminNote"), "در حال استعلام از تأمین‌کننده امارات.")
+        finally:
+            restore_payload = dict(orig_cfg)
+            if not restore_payload.get("heroImagePictureId"):
+                restore_payload["heroImagePictureId"] = 0
+            api_request(
+                FRONTEND_PROXY,
+                "/api/product-requests/content",
+                "PUT",
+                restore_payload,
+                headers=admin_hdrs,
+            )
+            s_del, _, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/product-requests/{req_id}",
+                "DELETE",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_del, 200)
+
+        s_gone_pr, _, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/product-requests/{req_id}",
+            headers=admin_hdrs,
+        )
+        self.assertEqual(s_gone_pr, 404)
+
     def test_04_nextjs_proxy_parity(self):
         endpoints = [
             "/api/products?pageSize=4",
@@ -1867,6 +2444,346 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
             headers=fresh_hdrs,
         )
         self.assertEqual(s_no_legal, 400)
+
+    def test_22_compare_products_api_matrix_cap_and_related(self):
+        # 1. Compare two real products via primary route & alias
+        for ep in ("/api/products/compare?ids=8,9", "/api/compare?ids=8,9"):
+            status, data, _ = api_request(FRONTEND_PROXY, ep)
+            self.assertEqual(status, 200, f"Compare endpoint {ep} failed: {data}")
+            self.assertEqual(data.get("maxSlots"), 4)
+            prods = data.get("products", [])
+            self.assertEqual(len(prods), 2)
+            self.assertEqual([p["id"] for p in prods], [8, 9])
+
+            groups = data.get("specGroups", [])
+            self.assertGreaterEqual(len(groups), 1)
+            for grp in groups:
+                self.assertTrue(grp.get("groupName"))
+                for row in grp.get("rows", []):
+                    self.assertTrue(row.get("name"))
+                    self.assertEqual(len(row.get("values", [])), 2)
+                    self.assertIsInstance(row.get("hasDifference"), bool)
+
+            related = data.get("relatedProducts", [])
+            self.assertTrue(all(r["id"] not in (8, 9) for r in related))
+
+        # 2. Max-4 cap when more than 4 IDs are requested
+        s_cap, d_cap, _ = api_request(
+            FRONTEND_PROXY, "/api/products/compare?ids=1,2,3,4,5,6,8,9"
+        )
+        self.assertEqual(s_cap, 200)
+        self.assertLessEqual(len(d_cap.get("products", [])), 4)
+
+        # 3. Empty IDs returns empty list gracefully without 500
+        s_empty, d_empty, _ = api_request(FRONTEND_PROXY, "/api/products/compare")
+        self.assertEqual(s_empty, 200)
+        self.assertEqual(d_empty.get("products"), [])
+        self.assertEqual(d_empty.get("maxSlots"), 4)
+
+    def test_23_search_suggestions_idle_persian_english_and_empty(self):
+        # 1. Idle state (empty query) returns popularSearches + categories + suggested products
+        s_idle, d_idle, _ = api_request(FRONTEND_PROXY, "/api/search/suggestions")
+        self.assertEqual(s_idle, 200)
+        self.assertGreaterEqual(len(d_idle.get("popularSearches", [])), 3)
+        self.assertIsInstance(d_idle.get("categories"), list)
+        self.assertIsInstance(d_idle.get("products"), list)
+
+        # 2. Persian query returns matching categories, products (capped by limit), totalProducts & availability fields
+        q_fa = urllib.parse.quote("پروژکتور")
+        s_fa, d_fa, _ = api_request(
+            FRONTEND_PROXY, f"/api/search/suggestions?q={q_fa}&limit=4"
+        )
+        self.assertEqual(s_fa, 200)
+        self.assertGreater(d_fa.get("totalProducts", 0), 0)
+        self.assertLessEqual(len(d_fa.get("products", [])), 4)
+        self.assertGreater(len(d_fa.get("categories", [])), 0)
+        for p in d_fa.get("products", []):
+            self.assertIn(
+                p.get("availabilityStatus"),
+                {"in_stock", "sourcing", "coming_soon", "out_of_stock"},
+            )
+            self.assertTrue(p.get("availabilityLabel"))
+
+        # 3. Arabic Kaf/Yeh normalization matches Persian catalog
+        q_ar = urllib.parse.quote("پروژكتور")
+        s_ar, d_ar, _ = api_request(
+            FRONTEND_PROXY, f"/api/search/suggestions?q={q_ar}&limit=4"
+        )
+        self.assertEqual(s_ar, 200)
+        self.assertEqual(d_ar.get("totalProducts"), d_fa.get("totalProducts"))
+
+        # 4. English model / SKU match (TW7100)
+        s_en, d_en, _ = api_request(
+            FRONTEND_PROXY, "/api/search/suggestions?q=TW7100&limit=4"
+        )
+        self.assertEqual(s_en, 200)
+        self.assertTrue(any(p["id"] == 8 for p in d_en.get("products", [])))
+
+        # 5. Unmatched query returns empty products cleanly
+        q_none = urllib.parse.quote("کالای-ناموجود-تست-۹۹۹")
+        s_none, d_none, _ = api_request(
+            FRONTEND_PROXY, f"/api/search/suggestions?q={q_none}"
+        )
+        self.assertEqual(s_none, 200)
+        self.assertEqual(d_none.get("products"), [])
+        self.assertEqual(d_none.get("totalProducts"), 0)
+
+    def test_24_offers_campaign_metadata_and_product_availability_fields(self):
+        # 1. Both offers campaign routes return valid title, subtitle, ISO expiresAtUtc & counts
+        for ep in ("/api/offers/campaign", "/api/products/offers/campaign"):
+            status, data, _ = api_request(FRONTEND_PROXY, ep)
+            self.assertEqual(status, 200, f"Offers campaign {ep} failed: {data}")
+            self.assertTrue(data.get("title"))
+            self.assertTrue(data.get("expiresAtUtc"))
+            self.assertGreaterEqual(int(data.get("totalProducts", -1)), 0)
+            self.assertGreaterEqual(int(data.get("maxOffPercent", -1)), 0)
+
+        # 2. /api/offers preserves backward-compatible JSON array contract
+        s_off, d_off, _ = api_request(FRONTEND_PROXY, "/api/offers")
+        self.assertEqual(s_off, 200)
+        self.assertIsInstance(d_off, list)
+        if d_off:
+            self.assertIn("endDateUtc", d_off[0])
+            self.assertTrue(d_off[0]["endDateUtc"])
+
+        # 3. /api/products emits availabilityStatus & availabilityLabel on every product
+        s_prod, d_prod, _ = api_request(FRONTEND_PROXY, "/api/products?pageSize=20")
+        self.assertEqual(s_prod, 200)
+        prods = d_prod.get("products", [])
+        self.assertGreater(len(prods), 0)
+        valid_statuses = {"in_stock", "sourcing", "coming_soon", "out_of_stock"}
+        valid_labels = {"موجود", "درحال تامین", "به‌زودی", "ناموجود"}
+        for p in prods:
+            self.assertIn(p.get("availabilityStatus"), valid_statuses)
+            self.assertIn(p.get("availabilityLabel"), valid_labels)
+
+    def test_25_wallet_charge_balance_checkout_deduction_and_insufficient_guard(self):
+        # 1. Unauthenticated access must return 401
+        s_unauth, _, _ = api_request(FRONTEND_PROXY, "/api/wallet")
+        self.assertEqual(s_unauth, 401)
+        s_unauth_gc, _, _ = api_request(FRONTEND_PROXY, "/api/wallet/giftcards")
+        self.assertEqual(s_unauth_gc, 401)
+
+        # 2. Fresh authenticated customer starts with 0 wallet balance everywhere
+        hdrs = self._create_authenticated_user()
+        s_me0, d_me0, _ = api_request(FRONTEND_PROXY, "/api/auth/me", headers=hdrs)
+        self.assertEqual(s_me0, 200)
+        self.assertEqual(float(d_me0["user"].get("walletBalance", -1)), 0.0)
+
+        s_w0, d_w0, _ = api_request(FRONTEND_PROXY, "/api/wallet", headers=hdrs)
+        self.assertEqual(s_w0, 200)
+        self.assertEqual(float(d_w0.get("balance", -1)), 0.0)
+
+        # 3. Minimum charge guard (< 10,000 -> 400)
+        s_low, _, _ = api_request(
+            FRONTEND_PROXY, "/api/wallet/charge", "POST", {"amount": 5000}, headers=hdrs
+        )
+        self.assertEqual(s_low, 400)
+
+        # 4. Charge wallet 5,000,000 Toman -> reflects in /api/wallet, /api/auth/me, /api/checkout/payment-methods
+        s_ch1, d_ch1, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/wallet/charge",
+            "POST",
+            {"amount": 5000000, "description": "تست شارژ اول"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_ch1, 200, f"Wallet charge failed: {d_ch1}")
+        self.assertEqual(float(d_ch1["balance"]), 5000000.0)
+
+        s_me1, d_me1, _ = api_request(FRONTEND_PROXY, "/api/auth/me", headers=hdrs)
+        self.assertEqual(s_me1, 200)
+        self.assertEqual(float(d_me1["user"]["walletBalance"]), 5000000.0)
+
+        s_pm1, d_pm1, _ = api_request(
+            FRONTEND_PROXY, "/api/checkout/payment-methods", headers=hdrs
+        )
+        self.assertEqual(s_pm1, 200)
+        self.assertEqual(float(d_pm1.get("walletBalance", -1)), 5000000.0)
+
+        # 5. Insufficient wallet balance checkout guard (product 8 costs 112M > 5M -> 400)
+        s_addr, d_addr, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "تست-کیف‌پول",
+                "lastName": "دای‌تک",
+                "phoneNumber": "09124445566",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "خیابان مطهری پلاک ۱۰",
+                "zipPostalCode": "1588612345",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_addr, 200)
+        addr_id = d_addr["address"]["id"]
+
+        api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items",
+            "POST",
+            {"productId": 8, "quantity": 1},
+            headers=hdrs,
+        )
+        s_insuff, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": addr_id,
+                "billingSameAsShipping": True,
+                "shippingMethodId": "pickup",
+                "paymentMethod": "wallet",
+                "buyerType": "individual",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_insuff, 400)
+
+        # 6. Top up wallet with 150,000,000 Toman -> place wallet order -> exact deduction persisted!
+        s_ch2, d_ch2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/wallet/charge",
+            "POST",
+            {"amount": 150000000, "description": "تست شارژ خرید"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_ch2, 200)
+        self.assertEqual(float(d_ch2["balance"]), 155000000.0)
+
+        s_ord, d_ord, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": addr_id,
+                "billingSameAsShipping": True,
+                "shippingMethodId": "pickup",
+                "paymentMethod": "wallet",
+                "buyerType": "individual",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_ord, 200, f"Wallet checkout failed: {d_ord}")
+        order_obj = d_ord["order"]
+        CREATED_ORDER_IDS.append(order_obj["id"])
+        order_total = float(order_obj["total"])
+
+        s_w_after, d_w_after, _ = api_request(FRONTEND_PROXY, "/api/wallet", headers=hdrs)
+        self.assertEqual(s_w_after, 200)
+        expected_remaining = 155000000.0 - order_total
+        self.assertAlmostEqual(float(d_w_after["balance"]), expected_remaining, places=1)
+        txs = d_w_after.get("transactions", [])
+        self.assertTrue(any(t.get("type") == "debit" and t.get("orderId") == order_obj["id"] for t in txs))
+
+    def test_26_customer_club_and_giftcards_api_validation(self):
+        # 1. Customer Club API works for guest and authenticated user
+        s_club, d_club, _ = api_request(FRONTEND_PROXY, "/api/profile/club")
+        self.assertEqual(s_club, 200)
+        self.assertGreaterEqual(len(d_club.get("tiers", [])), 3)
+        self.assertTrue(d_club.get("currentTier", {}).get("name"))
+        self.assertIsInstance(d_club.get("progressPercent"), int)
+
+        # 2. Authenticated Gift Cards list & invalid code rejection
+        hdrs = self._create_authenticated_user()
+        s_gc, d_gc, _ = api_request(FRONTEND_PROXY, "/api/wallet/giftcards", headers=hdrs)
+        self.assertEqual(s_gc, 200)
+        self.assertIsInstance(d_gc.get("cards"), list)
+
+        s_bad_gc, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/wallet/giftcards/redeem",
+            "POST",
+            {"code": "NON-EXISTENT-GIFT-9999"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_bad_gc, 400)
+
+    def test_27_admin_product_feedback_and_search_offers_config_live_sync(self):
+        # 1. Unauthenticated Admin endpoints must return 401
+        s_u1, _, _ = api_request(FRONTEND_PROXY, "/api/admin/product-feedback")
+        self.assertEqual(s_u1, 401)
+        s_u2, _, _ = api_request(FRONTEND_PROXY, "/api/admin/search-offers-config")
+        self.assertEqual(s_u2, 401)
+
+        # 2. Admin JWT login
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        # 3. Product dissatisfaction feedback -> appears in Admin API -> clean delete
+        marker_reason = "تست-خودکار-گزارش-نارضایتی-ادمین"
+        s_dis, d_dis, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/dissatisfaction",
+            "POST",
+            {"reason": marker_reason, "author": "کاربر تست"},
+            headers=admin_hdrs,
+        )
+        self.assertEqual(s_dis, 200, f"Submit dissatisfaction failed: {d_dis}")
+
+        s_fb, d_fb, _ = api_request(
+            FRONTEND_PROXY, "/api/admin/product-feedback", headers=admin_hdrs
+        )
+        self.assertEqual(s_fb, 200)
+        matched = [x for x in d_fb.get("items", []) if x.get("reason") == marker_reason]
+        self.assertTrue(len(matched) >= 1)
+        for item in matched:
+            s_del, _, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/admin/product-feedback/{item['id']}",
+                "DELETE",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_del, 200)
+
+        # 4. Search & Offers Config live sync between Admin Setting and Storefront APIs
+        s_orig, orig_cfg, _ = api_request(
+            FRONTEND_PROXY, "/api/admin/search-offers-config", headers=admin_hdrs
+        )
+        self.assertEqual(s_orig, 200)
+        try:
+            custom_cfg = {
+                "popularSearches": ["کلمه-تست-ادمین", "پروژکتور خانگی"],
+                "offersBannerTitle": "جشنواره تست ادمین",
+                "offersBannerSubtitle": "زیرعنوان تست ادمین",
+                "offersBannerEndDateUtc": None,
+            }
+            s_put, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/search-offers-config",
+                "PUT",
+                custom_cfg,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_put, 200)
+
+            s_sug, d_sug, _ = api_request(FRONTEND_PROXY, "/api/search/suggestions")
+            self.assertEqual(s_sug, 200)
+            self.assertIn("کلمه-تست-ادمین", d_sug.get("popularSearches", []))
+
+            s_off, d_off, _ = api_request(FRONTEND_PROXY, "/api/offers/campaign")
+            self.assertEqual(s_off, 200)
+            self.assertEqual(d_off.get("title"), "جشنواره تست ادمین")
+            self.assertEqual(d_off.get("subtitle"), "زیرعنوان تست ادمین")
+        finally:
+            s_rest, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/search-offers-config",
+                "PUT",
+                orig_cfg,
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_rest, 200)
 
 
 if __name__ == "__main__":

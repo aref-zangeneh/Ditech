@@ -32,6 +32,7 @@
 
             <sitegeek-cards id="topic-details-cards">
                 <sitegeek-card asp-name="topic-info" asp-icon="fas fa-info" asp-title="@T("Admin.ContentManagement.Topics.Info")" asp-hide-block-attribute-name="@hideInfoBlockAttributeName" asp-hide="@hideInfoBlock" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.Info", Model)</sitegeek-card>
+                <sitegeek-card asp-name="topic-text-template" asp-icon="fas fa-file-alt" asp-title="قالب صفحه متنی دای‌تک (بنر نارنجی و بخش‌ها)" asp-hide-block-attribute-name="TopicDetailsPage.HideTextTemplateBlock" asp-hide="false" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.TextTemplate", Model)</sitegeek-card>
                 <sitegeek-card asp-name="topic-display" asp-icon="fas fa-tv" asp-title="@T("Admin.ContentManagement.Topics.Display")" asp-hide-block-attribute-name="@hideDisplayBlockAttributeName" asp-hide="@hideDisplayBlock" asp-advanced="false">@await Html.PartialAsync("_CreateOrUpdate.Display", Model)</sitegeek-card>
                 <sitegeek-card asp-name="topic-seo" asp-icon="fas fa-search-plus" asp-title="@T("Admin.Common.SEO")" asp-hide-block-attribute-name="@hideSeoBlockAttributeName" asp-hide="@hideSeoBlock" asp-advanced="true">@await Html.PartialAsync("_CreateOrUpdate.Seo", Model)</sitegeek-card>
 

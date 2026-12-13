@@ -1129,7 +1129,7 @@ public class StorefrontController : ControllerBase
                 title = "تجهیز حرفه‌ای سالن کنفرانس و کلاس درس",
                 subtitle = "فاکتور رسمی، مشاوره نصب و شرایط ویژه سازمان‌ها",
                 image = "/images/salon_projector.png",
-                href = "/page/CorporateSales",
+                href = "/corporate-sales",
                 theme = "dark"
             }
         };

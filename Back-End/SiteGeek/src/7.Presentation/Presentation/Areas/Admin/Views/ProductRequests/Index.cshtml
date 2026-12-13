@@ -1,0 +1,275 @@
+@model List<SharedKernel.Settings.ProductRequests.ProductRequestRecord>
+@using SharedKernel.Settings.ProductRequests
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "درخواست محصول";
+    SiteGeekHtml.SetActiveMenuItemSystemName("ProductRequests");
+
+    int totalCount = ViewBag.TotalCount ?? 0;
+    int unreadCount = ViewBag.UnreadCount ?? 0;
+    string selectedStatus = ViewBag.SelectedStatus ?? "all";
+    string searchQuery = ViewBag.SearchQuery ?? string.Empty;
+    var pageContent = ViewBag.PageContent as ProductRequestPageConfig ?? ProductRequestPageConfig.CreateDefault();
+
+    string StatusLabel(string status) => (status ?? "new").ToLowerInvariant() switch
+    {
+        "sourcing" => "در حال پیگیری تأمین",
+        "available" => "موجود شد / اطلاع‌رسانی شد",
+        "unavailable" => "عدم امکان تأمین",
+        "archived" => "بایگانی شده",
+        _ => "جدید"
+    };
+
+    string StatusBadge(string status) => (status ?? "new").ToLowerInvariant() switch
+    {
+        "sourcing" => "badge-warning",
+        "available" => "badge-success",
+        "unavailable" => "badge-danger",
+        "archived" => "badge-secondary",
+        _ => "badge-primary"
+    };
+
+    string previewImageSrc = pageContent.HeroImagePictureId is > 0
+        ? Url.Action("HeroImage", "ProductRequests", new { pictureId = pageContent.HeroImagePictureId.Value })
+        : (pageContent.HeroImageUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            ? pageContent.HeroImageUrl
+            : $"http://localhost:3001{pageContent.HeroImageUrl}");
+}
+
+<style>
+    .daitech-pr-rtl { direction: rtl; text-align: right; }
+    .daitech-pr-rtl th, .daitech-pr-rtl td { vertical-align: middle !important; text-align: right; }
+    .daitech-pr-rtl .form-control, .daitech-pr-rtl select, .daitech-pr-rtl textarea { text-align: right; }
+    .daitech-pr-unread { background-color: #fff8f2 !important; font-weight: 600; }
+    .daitech-pr-hero-preview {
+        width: 222px;
+        height: 99px;
+        object-fit: contain;
+        border-radius: 12px;
+        border: 1px solid #dee2e6;
+        background: #ffffff;
+        padding: 4px;
+    }
+</style>
+
+<div class="content-header clearfix daitech-pr-rtl">
+    <h1 class="float-right" style="margin:0;">
+        درخواست محصول (محصولات ناموجود)
+        @if (unreadCount > 0)
+        {
+            <span class="badge badge-danger mr-2" style="font-size: 13px;">@unreadCount درخواست جدید</span>
+        }
+    </h1>
+    <div class="float-left">
+        <a href="http://localhost:3001/product-request" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-external-link-alt ml-1"></i> مشاهده صفحه درخواست محصول
+        </a>
+    </div>
+</div>
+
+<section class="content daitech-pr-rtl">
+    <div class="container-fluid">
+        <!-- Search & Filter -->
+        <div class="card card-default">
+            <div class="card-body">
+                <form asp-action="Index" method="get" class="row align-items-end">
+                    <div class="col-md-5 mb-2">
+                        <label class="font-weight-bold small">جستجو در نام محصول، لینک، شماره تماس، ایمیل یا توضیحات</label>
+                        <input type="text" name="q" value="@searchQuery" class="form-control" placeholder="مثال: کد پیگیری، مدل پروژکتور، شماره تماس..." />
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label class="font-weight-bold small">وضعیت درخواست</label>
+                        <select name="status" class="form-control">
+                            <option value="all" selected="@(selectedStatus == "all" ? "selected" : null)">همه درخواست‌ها (@totalCount)</option>
+                            <option value="unread" selected="@(selectedStatus == "unread" ? "selected" : null)">خوانده نشده (@unreadCount)</option>
+                            <option value="new" selected="@(selectedStatus == "new" ? "selected" : null)">جدید</option>
+                            <option value="sourcing" selected="@(selectedStatus == "sourcing" ? "selected" : null)">در حال پیگیری تأمین</option>
+                            <option value="available" selected="@(selectedStatus == "available" ? "selected" : null)">موجود شد / اطلاع‌رسانی شد</option>
+                            <option value="unavailable" selected="@(selectedStatus == "unavailable" ? "selected" : null)">عدم امکان تأمین</option>
+                            <option value="archived" selected="@(selectedStatus == "archived" ? "selected" : null)">بایگانی شده</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <button type="submit" class="btn btn-primary" style="background:#F57313; border-color:#F57313;">
+                            <i class="fas fa-search ml-1"></i> فیلتر و جستجو
+                        </button>
+                        <a asp-action="Index" class="btn btn-default mr-1">پاک کردن فیلتر</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Product Requests Inbox Table -->
+        <div class="card card-default">
+            <div class="card-header">
+                <h3 class="card-title float-right" style="margin:0;">صندوق درخواست‌های محصول کاربران (@Model.Count مورد)</h3>
+            </div>
+            <div class="card-body p-0">
+                @if (Model.Count == 0)
+                {
+                    <div class="p-5 text-center text-muted">
+                        <i class="fas fa-cart-plus fa-3x mb-3" style="opacity:0.35;"></i>
+                        <p class="mb-0">هنوز درخواست محصولی ثبت نشده است.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered mb-0">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th style="width:130px;">کد پیگیری</th>
+                                    <th>نام محصول</th>
+                                    <th style="width:110px;">لینک مرجع</th>
+                                    <th style="width:125px;">شماره تماس</th>
+                                    <th>ایمیل</th>
+                                    <th style="width:145px;">وضعیت</th>
+                                    <th style="width:150px;">تاریخ ثبت (UTC)</th>
+                                    <th style="width:145px;">عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model)
+                                {
+                                    <tr class="@(item.IsRead ? "" : "daitech-pr-unread")">
+                                        <td><code dir="ltr">@item.TrackingCode</code></td>
+                                        <td>
+                                            @if (!item.IsRead)
+                                            {
+                                                <span class="badge badge-danger ml-1">جدید</span>
+                                            }
+                                            @item.ProductName
+                                        </td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(item.ProductUrl))
+                                            {
+                                                <a href="@item.ProductUrl" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-secondary">
+                                                    <i class="fas fa-external-link-alt ml-1"></i> مشاهده لینک
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">—</span>
+                                            }
+                                        </td>
+                                        <td dir="ltr">@item.Phone</td>
+                                        <td dir="ltr">@(string.IsNullOrWhiteSpace(item.Email) ? "—" : item.Email)</td>
+                                        <td><span class="badge @StatusBadge(item.Status)">@StatusLabel(item.Status)</span></td>
+                                        <td dir="ltr">@item.CreatedOnUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>
+                                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-info btn-sm">
+                                                <i class="fas fa-eye ml-1"></i> مشاهده
+                                            </a>
+                                            <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف این درخواست محصول مطمئن هستید؟');">
+                                                <button type="submit" class="btn btn-danger btn-sm">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- CMS Content Editor (Explanatory, Textual & Hero Image — 5 Form Fields Remain Fixed) -->
+        <div class="card card-default mt-4" style="border-top: 3px solid #F57313;">
+            <div class="card-header">
+                <h3 class="card-title float-right" style="margin:0;">
+                    <i class="fas fa-edit ml-1" style="color:#F57313;"></i>
+                    تنظیمات محتوای متنی، توضیحی و تصویری صفحه «درخواست محصول»
+                </h3>
+                <div class="float-left">
+                    <button type="button" class="btn btn-tool" data-card-widget="collapse">
+                        <i class="fas fa-minus"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-light border mb-4" style="font-size: 13px;">
+                    <i class="fas fa-info-circle ml-1" style="color:#F57313;"></i>
+                    از این بخش می‌توانید تمامی <strong>متن‌ها، توضیحات، شماره مشاوره و تصویر بالای صفحه</strong> درخواست محصول را ویرایش کنید.
+                    فیلدهای فرم درخواست (<code>نام محصول</code>، <code>لینک محصول</code>، <code>شماره تماس</code>، <code>ایمیل</code> و <code>توضیحات</code>) مطابق طراحی و ساختار دیتابیس ثابت هستند.
+                </div>
+
+                <form asp-action="SaveContent" method="post" enctype="multipart/form-data">
+                    <!-- Hero Illustration / Image Block -->
+                    <div class="p-3 mb-4 rounded" style="background:#f8f9fc; border:1px solid #e6e7ef;">
+                        <h6 class="font-weight-bold mb-3">تصویر / ایلاستریشن بالای صفحه (پیشنهادی ۲۲۲×۹۹ یا نسبت افقی ۲.۲:۱)</h6>
+                        <div class="row align-items-center">
+                            <div class="col-md-auto mb-3 mb-md-0 text-center">
+                                <img src="@previewImageSrc"
+                                     alt="@pageContent.HeroImageAlt"
+                                     class="daitech-pr-hero-preview"
+                                     onerror="this.style.opacity='0.3';" />
+                                <div class="small text-muted mt-1" dir="ltr">
+                                    @(pageContent.HeroImagePictureId is > 0 ? $"DB Picture #{pageContent.HeroImagePictureId}" : "Static / URL")
+                                </div>
+                            </div>
+                            <div class="col-md">
+                                <div class="form-row">
+                                    <div class="form-group col-md-6">
+                                        <label class="font-weight-bold small">آپلود تصویر جدید (JPG / PNG / WEBP، حداکثر ۵ مگابایت)</label>
+                                        <input type="file" name="heroImageFile" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" class="form-control-file" />
+                                        <small class="text-muted d-block mt-1">تصویر آپلودشده مستقیم در دیتابیس ذخیره شده و بلافاصله روی سایت نمایش داده می‌شود.</small>
+                                    </div>
+                                    <div class="form-group col-md-6">
+                                        <label class="font-weight-bold small">یا آدرس مستقیم تصویر (URL)</label>
+                                        <input type="text" name="heroImageUrl" value="@pageContent.HeroImageUrl" dir="ltr" class="form-control" placeholder="/images/product-request-hero.jpg" />
+                                    </div>
+                                </div>
+                                <div class="form-row align-items-center">
+                                    <div class="form-group col-md-8 mb-0">
+                                        <label class="font-weight-bold small">متن جایگزین تصویر (Alt SEO)</label>
+                                        <input type="text" name="heroImageAlt" value="@pageContent.HeroImageAlt" class="form-control" />
+                                    </div>
+                                    <div class="form-group col-md-4 mb-0 pt-3">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input" id="resetHeroImage" name="resetHeroImage" value="true" />
+                                            <label class="custom-control-label small" for="resetHeroImage">بازگشت به تصویر پیش‌فرض دای‌تک</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Texts & Consultation CTA -->
+                    <div class="form-row">
+                        <div class="form-group col-md-12">
+                            <label class="font-weight-bold small">تیتر اصلی صفحه (Hero Title)</label>
+                            <textarea name="heroTitle" rows="2" class="form-control">@pageContent.HeroTitle</textarea>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-12">
+                            <label class="font-weight-bold small">متن توضیحی صفحه (Hero Description)</label>
+                            <textarea name="heroDescription" rows="3" class="form-control">@pageContent.HeroDescription</textarea>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small">عنوان دکمه مشاوره</label>
+                            <input type="text" name="consultationLabel" value="@pageContent.ConsultationLabel" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small">شماره تماس مشاوره</label>
+                            <input type="text" name="consultationPhone" value="@pageContent.ConsultationPhone" dir="ltr" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small">تیتر بالای فرم</label>
+                            <input type="text" name="formTitle" value="@pageContent.FormTitle" class="form-control" />
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary px-4" style="background:#F57313; border-color:#F57313;">
+                        <i class="fas fa-save ml-1"></i> ذخیره تغییرات محتوای صفحه درخواست محصول
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>
