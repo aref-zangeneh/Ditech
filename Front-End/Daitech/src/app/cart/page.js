@@ -1085,9 +1085,9 @@ function CartPageContent() {
         onEditAddress={(addr) => {
           setChooseAddressOpen(false);
           setEditingAddress(addr);
-          setPickedLocation(
-            addr.lat && addr.lng ? { lat: addr.lat, lng: addr.lng } : null
-          );
+          const lat = addr.latitude ?? addr.lat;
+          const lng = addr.longitude ?? addr.lng;
+          setPickedLocation(lat && lng ? { lat, lng } : null);
           setAddAddressOpen(true);
         }}
       />

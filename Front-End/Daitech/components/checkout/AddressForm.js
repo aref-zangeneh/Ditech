@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import NeshanMap from "../map/NeshanMap";
 
 export const EMPTY_ADDRESS_FORM = {
   buyerType: "individual", // "individual" (حقیقی) | "legal" (حقوقی)
@@ -19,6 +20,8 @@ export const EMPTY_ADDRESS_FORM = {
   plaque: "",
   unit: "",
   zipPostalCode: "",
+  latitude: null,
+  longitude: null,
 };
 
 export function validateAddressForm(form) {
@@ -78,8 +81,28 @@ export default function AddressForm({
   mode = "shipping", // "shipping" (Ship To / گیرنده) | "billing" (Bill To)
 }) {
   const form = { ...EMPTY_ADDRESS_FORM, ...value };
+  const [mapOpen, setMapOpen] = useState(false);
+  const [lastPickedAddr, setLastPickedAddr] = useState("");
   const isShippingMode = mode === "shipping";
   const isLegal = !isShippingMode && form.buyerType === "legal";
+
+  const hasCoords = Boolean(form.latitude && form.longitude);
+
+  const handleNeshanLocationChange = (loc) => {
+    if (!loc?.lat || !loc?.lng) return;
+    if (loc.formattedAddress) setLastPickedAddr(loc.formattedAddress);
+    onChange({
+      ...form,
+      latitude: loc.lat,
+      longitude: loc.lng,
+      province: loc.province || form.province,
+      city: loc.city || form.city,
+      address1:
+        !form.address1?.trim() && loc.formattedAddress
+          ? loc.formattedAddress
+          : form.address1,
+    });
+  };
 
   const setField = (field) => (e) => {
     onChange({ ...form, [field]: e.target.value });
@@ -269,9 +292,67 @@ export default function AddressForm({
         </div>
       </div>
 
-      {/* Address Location Details */}
+      {/* Address Location Details + Interactive Neshan Map Picker */}
       <div className="space-y-3 pt-2 border-t border-[#E6E7EF]">
-        <p className="text-[12px] font-[600] text-[#6F7285]">جزئیات نشانی</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[12px] font-[600] text-[#6F7285]">جزئیات نشانی و موقعیت روی نقشه نشان</p>
+          <button
+            type="button"
+            onClick={() => setMapOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF3EB] hover:bg-[#ffe5d2] text-[#F57313] text-[11px] font-[500] transition-colors cursor-pointer"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 21C12 21 18.5 15.6 18.5 10.2C18.5 6.61 15.59 3.7 12 3.7C8.41 3.7 5.5 6.61 5.5 10.2C5.5 15.6 12 21 12 21Z"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+              <circle cx="12" cy="10.2" r="2.2" fill="currentColor" />
+            </svg>
+            <span>
+              {mapOpen
+                ? "بستن نقشه نشان"
+                : hasCoords
+                ? "ویرایش موقعیت روی نقشه نشان"
+                : "انتخاب موقعیت روی نقشه نشان"}
+            </span>
+          </button>
+        </div>
+
+        {mapOpen && (
+          <div className="space-y-2">
+            <div className="w-full h-[290px] rounded-[14px] overflow-hidden">
+              <NeshanMap
+                mode="picker"
+                position={
+                  hasCoords
+                    ? { lat: Number(form.latitude), lng: Number(form.longitude) }
+                    : undefined
+                }
+                showSearch
+                showMyLocation
+                showAddressBar
+                onLocationChange={handleNeshanLocationChange}
+                className="w-full h-full min-h-[290px]"
+              />
+            </div>
+            {lastPickedAddr && (
+              <div className="flex items-center justify-between gap-2 bg-white border border-[#E6E7EF] rounded-[10px] px-3 py-2 text-[11px]">
+                <span className="text-[#6F7285] truncate">
+                  نشانی پیشنهادی نشان: <strong className="text-[#292A33] font-[500]">{lastPickedAddr}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...form, address1: lastPickedAddr })}
+                  className="text-[#F57313] font-[500] shrink-0 hover:underline cursor-pointer"
+                >
+                  اعمال در نشانی
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>

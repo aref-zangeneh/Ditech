@@ -3,6 +3,12 @@
 import React, { useEffect, useState } from "react";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useContactInfo, useSubmitContactMessage } from "@/hooks/useContact";
+import {
+  DEFAULT_NESHAN_CENTER,
+  getNeshanNavigationUrl,
+  useNeshanConfig,
+} from "@/hooks/useNeshanMap";
+import NeshanMap from "../map/NeshanMap";
 
 const DEFAULT_CONTACT_INFO = {
   heroTitle: "روشنایی دقیق، تصویر بی‌نقص — ما\nدای‌تک هستیم!",
@@ -140,7 +146,14 @@ function MailAtIcon() {
 export default function ContactPageView() {
   const { data: currentUser } = useCurrentUser();
   const { data: remoteInfo } = useContactInfo();
+  const { data: neshanConfig } = useNeshanConfig();
   const submitMessage = useSubmitContactMessage();
+
+  const storeLoc = neshanConfig?.storeLocation || {
+    ...DEFAULT_NESHAN_CENTER,
+    label: "فروشگاه تخصصی دای‌تک",
+    address: DEFAULT_CONTACT_INFO.officeAddress,
+  };
 
   const info = {
     ...DEFAULT_CONTACT_INFO,
@@ -490,6 +503,48 @@ export default function ContactPageView() {
           </form>
         </section>
       </div>
+
+      {/* Interactive DaiTech Office Location on Neshan Maps Platform */}
+      <section
+        aria-label="موقعیت دفتر دای‌تک روی نقشه نشان"
+        className="w-full max-w-[983px] mx-auto bg-white border border-[#E6E7EF] rounded-[20px] p-[18px] lg:p-[24px] flex flex-col gap-[16px]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-[12px]">
+          <div className="flex items-center gap-[10px] text-right">
+            <span className="w-[38px] h-[38px] rounded-[12px] bg-[#FFF3EB] flex items-center justify-center shrink-0">
+              <LocationIcon />
+            </span>
+            <div className="flex flex-col gap-[2px]">
+              <h2 className="text-[15px] lg:text-[16px] font-[600] text-[#292A33]">
+                موقعیت دفتر دای‌تک روی نقشه نشان
+              </h2>
+              <p className="text-[12px] text-[#6F7285] leading-[22px]">
+                {info.officeAddress || storeLoc.address}
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={getNeshanNavigationUrl(storeLoc.lat, storeLoc.lng)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="h-[38px] px-[16px] rounded-[10px] bg-[#FFF3EB] hover:bg-[#ffe5d2] text-[#F57313] text-[12px] font-[500] inline-flex items-center gap-[6px] transition-colors"
+          >
+            <span>مسیریابی با نشان</span>
+          </a>
+        </div>
+
+        <div className="w-full h-[300px] lg:h-[360px] rounded-[16px] overflow-hidden">
+          <NeshanMap
+            mode="view"
+            position={{ lat: storeLoc.lat, lng: storeLoc.lng }}
+            markerTitle={storeLoc.label || "فروشگاه تخصصی دای‌تک"}
+            markerAddress={info.officeAddress || storeLoc.address}
+            showNeshanNavButton
+            className="w-full h-full min-h-[300px]"
+          />
+        </div>
+      </section>
     </main>
   );
 }

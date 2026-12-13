@@ -1,13 +1,22 @@
-'use client'
-import dynamic from 'next/dynamic';
+"use client";
 
-const LeafletMap = dynamic(() => import('./LeafletMapClient'), {
-    ssr: false,
-    loading: () => (
-        <div className="min-h-[140px] w-full rounded-lg bg-gray-100 animate-pulse flex items-center justify-center text-xs text-gray-400">
-            در حال بارگذاری نقشه...
-        </div>
-    ),
-});
+import React from "react";
+import NeshanMap from "../map/NeshanMap";
 
-export default LeafletMap;
+/**
+ * Backward-compatible wrapper: any legacy import of LeafletMap automatically
+ * renders DaiTech's central Neshan Maps Platform component.
+ */
+export default function LeafletMap({
+  viewOnly = false,
+  mode,
+  ...props
+}) {
+  return (
+    <NeshanMap
+      mode={mode || (viewOnly ? "view" : "picker")}
+      viewOnly={viewOnly}
+      {...props}
+    />
+  );
+}

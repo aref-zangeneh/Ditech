@@ -398,6 +398,57 @@ test("Audit Hygiene: Footer renders dynamic sections, descriptions, links, and b
   }
 });
 
+test("Audit Hygiene: Permanent Neshan Maps Platform (NeshanMap + hooks) is reusable & wired across Checkout, Profile & Contact", () => {
+  const hookSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "src/hooks/useNeshanMap.js"),
+    "utf8"
+  );
+  for (const token of [
+    "/maps/neshan/config",
+    "/maps/neshan/reverse",
+    "/maps/neshan/search",
+    "/maps/neshan/geocode",
+    "/api/maps/neshan/static",
+    "https://nshn.ir/",
+    "resolveAddressPosition",
+  ]) {
+    assert.ok(hookSrc.includes(token), `Expected "${token}" in src/hooks/useNeshanMap.js`);
+  }
+
+  const clientSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components/map/NeshanMapClient.js"),
+    "utf8"
+  );
+  for (const token of [
+    "static.neshan.org/sdk/leaflet",
+    "reverseGeocodeNeshan",
+    "searchNeshanPlaces",
+    "getNeshanStaticMapUrl",
+    "getNeshanNavigationUrl",
+    "مسیریابی در نشان",
+    "نقشه نشان",
+  ]) {
+    assert.ok(clientSrc.includes(token), `Expected "${token}" in components/map/NeshanMapClient.js`);
+  }
+
+  const wrapperSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components/common/LeafletMap.js"),
+    "utf8"
+  );
+  assert.ok(wrapperSrc.includes("NeshanMap"), "Expected LeafletMap.js to delegate to NeshanMap");
+
+  for (const relPath of [
+    "components/checkout/CheckoutModals.js",
+    "components/checkout/CheckoutShippingStep.js",
+    "components/checkout/AddressForm.js",
+    "src/app/profile/addresses.js",
+    "components/common/ContactPageView.js",
+  ]) {
+    const fileSrc = fs.readFileSync(path.join(FRONTEND_ROOT, relPath), "utf8");
+    assert.ok(fileSrc.includes("NeshanMap"), `Expected NeshanMap usage in ${relPath}`);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 3. Live Next.js SSR Route & API Proxy Smoke Tests
 // ---------------------------------------------------------------------------
@@ -506,6 +557,10 @@ const PROXY_JSON_ROUTES = [
   "/api/profile/club",
   "/api/checkout/payment-methods",
   "/api/invoice/seller",
+  "/api/maps/neshan/config",
+  "/api/maps/neshan/reverse?lat=35.7097&lng=51.4046",
+  "/api/maps/neshan/search?term=%D9%88%D9%84%DB%8C%D8%B9%D8%B5%D8%B1&lat=35.7097&lng=51.4046",
+  "/api/maps/neshan/geocode?address=%D8%AA%D9%87%D8%B1%D8%A7%D9%86",
 ];
 
 for (const ep of PROXY_JSON_ROUTES) {

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import LeafletMap from "../common/LeafletMap";
+import React, { useEffect, useRef, useState } from "react";
+import NeshanMap from "../map/NeshanMap";
 import { formatPrice } from "@/lib/formatPrice";
 import {
   IRAN_PROVINCES,
@@ -514,28 +514,12 @@ export function ChooseAddressModal({
                   </div>
                 </div>
 
-                {/* Left: Map Thumbnail Box — Figma 190x172px #F1F1FB rounded-[16px] */}
-                <div className="w-full sm:w-[190px] h-[130px] sm:h-[172px] rounded-[16px] bg-[#F1F1FB] shrink-0 relative overflow-hidden flex items-center justify-center">
-                  <svg
-                    className="w-full h-full opacity-55"
-                    viewBox="0 0 190 172"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg"
-                    aria-hidden="true"
-                  >
-                    <path d="M0 44H190M0 112H190M62 0V172M138 0V172" stroke="#E3E6F8" strokeWidth="4" />
-                    <path d="M0 84L190 54" stroke="#E6E7EF" strokeWidth="3" />
-                  </svg>
-                  <span className="absolute w-[34px] h-[34px] rounded-full bg-white shadow-xs flex items-center justify-center">
-                    <img
-                      src="/images/checkout/location-pin.svg"
-                      alt=""
-                      width={18}
-                      height={18}
-                      className="w-[18px] h-[18px]"
-                    />
-                  </span>
-                </div>
+                {/* Left: Neshan Map Thumbnail Box — Figma 190x172px #F1F1FB rounded-[16px] */}
+                <NeshanMap
+                  mode="thumbnail"
+                  address={addr}
+                  className="w-full sm:w-[190px] h-[130px] sm:h-[172px]"
+                />
               </div>
             );
           })}
@@ -546,37 +530,46 @@ export function ChooseAddressModal({
 }
 
 /**
- * Modal 3b: موقعیت مکانی — Figma 679:3406 (bottom card)
+ * Modal 3b: موقعیت مکانی (نقشه نشان) — Figma 679:3406 (bottom card)
  */
 export function LocationPickerModal({ open, initialPosition, onClose, onConfirm }) {
-  const [pos, setPos] = useState(
-    initialPosition || { lat: 35.7097, lng: 51.4046 }
+  const [picked, setPicked] = useState(
+    initialPosition?.lat && initialPosition?.lng
+      ? initialPosition
+      : { lat: 35.7097, lng: 51.4046 }
   );
 
   useEffect(() => {
     if (open && initialPosition?.lat && initialPosition?.lng) {
-      setPos(initialPosition);
+      setPicked(initialPosition);
     }
   }, [open, initialPosition]);
 
   return (
-    <ModalBackdrop open={open} onClose={onClose} label="موقعیت مکانی">
-      <ModalHeader title="موقعیت مکانی" onClose={onClose} />
+    <ModalBackdrop open={open} onClose={onClose} label="موقعیت مکانی روی نقشه نشان">
+      <ModalHeader title="انتخاب موقعیت مکانی روی نقشه نشان" onClose={onClose} />
 
-      <div className="w-full h-[340px] sm:h-[400px] rounded-[16px] bg-[#F1F1FB] overflow-hidden border border-[#E6E7EF] relative">
-        <LeafletMap
-          className="w-full h-full min-h-[340px]"
-          position={pos}
-          onMapClick={(next) => {
-            if (next?.lat && next?.lng) setPos({ lat: next.lat, lng: next.lng });
+      <div className="w-full h-[360px] sm:h-[420px] rounded-[16px] bg-[#F1F1FB] overflow-hidden relative">
+        <NeshanMap
+          mode="picker"
+          className="w-full h-full min-h-[360px]"
+          position={{ lat: picked.lat, lng: picked.lng }}
+          showSearch
+          showMyLocation
+          showAddressBar
+          onLocationChange={(loc) => {
+            if (loc?.lat && loc?.lng) {
+              setPicked((prev) => ({ ...prev, ...loc }));
+            }
           }}
         />
       </div>
 
-      <div className="flex items-center justify-between text-[12px] text-[#6F7285] faNum">
-        <span>برای تغییر موقعیت، روی نقطه دلخواه نقشه کلیک کنید.</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6F7285] faNum">
+        <span>مکان مورد نظر را جست‌وجو کنید یا نشانگر را روی نقشه جابه‌جا نمایید.</span>
         <span dir="ltr">
-          {Number(pos.lat).toFixed(4)}, {Number(pos.lng).toFixed(4)}
+          {toPersianDigits(Number(picked.lat).toFixed(4))},{" "}
+          {toPersianDigits(Number(picked.lng).toFixed(4))}
         </span>
       </div>
 
@@ -590,10 +583,10 @@ export function LocationPickerModal({ open, initialPosition, onClose, onConfirm 
         </button>
         <button
           type="button"
-          onClick={() => onConfirm?.(pos)}
+          onClick={() => onConfirm?.(picked)}
           className="h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] text-white text-[13px] font-[600] flex items-center justify-center transition-colors cursor-pointer"
         >
-          ثبت آدرس
+          ثبت موقعیت روی نقشه
         </button>
       </div>
     </ModalBackdrop>
@@ -625,10 +618,17 @@ export function AddEditAddressModal({
     zipPostalCode: "",
   });
   const [error, setError] = useState("");
+  const lastSessionIdRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
     setError("");
+    const sessionKey = editingAddress ? `edit-${editingAddress.id}` : "new";
+    // Preserve typed form values when returning from LocationPickerModal with pickedLocation
+    if (lastSessionIdRef.current === sessionKey && pickedLocation) {
+      return;
+    }
+    lastSessionIdRef.current = sessionKey;
     if (editingAddress) {
       setForm({
         firstName: editingAddress.firstName || "",
@@ -658,6 +658,37 @@ export function AddEditAddressModal({
     }
   }, [open, editingAddress]);
 
+  // Auto-fill province, city, and postal address from Neshan Reverse Geocoding
+  useEffect(() => {
+    if (!pickedLocation) return;
+    setForm((prev) => {
+      const next = { ...prev };
+      if (pickedLocation.province) {
+        const matchedProv = IRAN_PROVINCES.find(
+          (p) => p === pickedLocation.province || pickedLocation.province.includes(p)
+        );
+        if (matchedProv) {
+          next.province = matchedProv;
+          const provCities = IRAN_CITIES_BY_PROVINCE[matchedProv] || [];
+          if (pickedLocation.city) {
+            const matchedCity = provCities.find(
+              (c) => c === pickedLocation.city || pickedLocation.city.includes(c)
+            );
+            next.city = matchedCity || pickedLocation.city;
+          } else if (provCities.length > 0 && !provCities.includes(next.city)) {
+            next.city = provCities[0];
+          }
+        }
+      } else if (pickedLocation.city) {
+        next.city = pickedLocation.city;
+      }
+      if (pickedLocation.formattedAddress && !prev.address1?.trim()) {
+        next.address1 = pickedLocation.formattedAddress;
+      }
+      return next;
+    });
+  }, [pickedLocation]);
+
   const setField = (k) => (e) => {
     const val = e.target.value;
     setForm((p) => {
@@ -686,13 +717,17 @@ export function AddEditAddressModal({
       ]
         .filter(Boolean)
         .join("، ");
+      const effLat = pickedLocation?.lat ?? editingAddress?.latitude ?? editingAddress?.lat ?? null;
+      const effLng = pickedLocation?.lng ?? editingAddress?.longitude ?? editingAddress?.lng ?? null;
       await onSave?.(
         {
           ...form,
           address1: fullAddress,
           buyerType: "individual",
-          lat: pickedLocation?.lat,
-          lng: pickedLocation?.lng,
+          latitude: effLat,
+          longitude: effLng,
+          lat: effLat,
+          lng: effLng,
         },
         editingAddress?.id || null
       );
@@ -723,34 +758,76 @@ export function AddEditAddressModal({
           </div>
         )}
 
-        {/* Section 1: موقعیت مکانی روی نقشه — Figma 679:3650 */}
-        <div className="flex flex-col gap-[14px]">
-          <p className="text-[15px] sm:text-[16px] font-[400] text-[#292A33]">
-            موقعیت مکانی روی نقشه
-          </p>
-          <button
-            type="button"
-            onClick={onOpenLocationPicker}
-            className="w-full h-[140px] sm:h-[150px] rounded-[10px] bg-[#FFF3EB] hover:bg-[#ffe8d8] transition-colors flex flex-col items-center justify-center gap-[8px] cursor-pointer"
-          >
-            <div className="flex items-center gap-[8px]">
-              <img
-                src="/images/checkout/map-global.svg"
-                alt=""
-                width={22}
-                height={22}
-                className="w-[22px] h-[22px]"
-              />
-              <span className="text-[13px] font-[400] text-[#F57313]">
-                {pickedLocation ? "تغییر موقعیت مکانی روی نقشه" : "انتخاب موقعیت مکانی"}
-              </span>
-            </div>
-            {pickedLocation && (
-              <span className="text-[11px] text-[#6F7285] faNum" dir="ltr">
-                {Number(pickedLocation.lat).toFixed(4)}, {Number(pickedLocation.lng).toFixed(4)}
-              </span>
+        {/* Section 1: موقعیت مکانی روی نقشه نشان — Figma 679:3650 */}
+        <div className="flex flex-col gap-[12px]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[15px] sm:text-[16px] font-[400] text-[#292A33]">
+              موقعیت مکانی روی نقشه نشان
+            </p>
+            {pickedLocation?.formattedAddress && (
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    address1: pickedLocation.formattedAddress,
+                  }))
+                }
+                className="text-[11px] font-[500] text-[#F57313] hover:underline cursor-pointer"
+              >
+                جایگزینی نشانی از نشان
+              </button>
             )}
-          </button>
+          </div>
+
+          {pickedLocation?.lat && pickedLocation?.lng ? (
+            <div className="relative rounded-[14px] overflow-hidden border border-[#F57313]/30">
+              <NeshanMap
+                mode="thumbnail"
+                position={{ lat: pickedLocation.lat, lng: pickedLocation.lng }}
+                city={pickedLocation.city || form.city}
+                province={pickedLocation.province || form.province}
+                onClick={onOpenLocationPicker}
+                className="w-full h-[145px] sm:h-[155px]"
+              />
+              <button
+                type="button"
+                onClick={onOpenLocationPicker}
+                className="absolute top-[10px] left-[10px] z-20 px-[12px] py-[6px] rounded-full bg-white/95 hover:bg-[#FFF3EB] border border-[#E6E7EF] hover:border-[#F57313]/50 text-[#F57313] text-[12px] font-[500] shadow-xs inline-flex items-center gap-[6px] transition-colors cursor-pointer"
+              >
+                <img
+                  src="/images/checkout/map-global.svg"
+                  alt=""
+                  width={16}
+                  height={16}
+                  className="w-[16px] h-[16px]"
+                />
+                <span>تغییر موقعیت روی نشان</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenLocationPicker}
+              className="w-full h-[140px] sm:h-[150px] rounded-[12px] bg-[#FFF3EB] hover:bg-[#ffe8d8] border border-dashed border-[#F57313]/40 transition-colors flex flex-col items-center justify-center gap-[8px] cursor-pointer"
+            >
+              <div className="flex items-center gap-[8px]">
+                <img
+                  src="/images/checkout/map-global.svg"
+                  alt=""
+                  width={22}
+                  height={22}
+                  className="w-[22px] h-[22px]"
+                />
+                <span className="text-[13px] font-[500] text-[#F57313]">
+                  انتخاب موقعیت مکانی روی نقشه نشان
+                </span>
+              </div>
+              <span className="text-[11px] text-[#6F7285]">
+                با انتخاب نقطه روی نقشه، استان، شهر و نشانی به‌صورت خودکار پر می‌شود
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Section 2: مشخصات گیرنده — Figma 679:3659 */}
@@ -814,7 +891,8 @@ export function AddEditAddressModal({
                 <select
                   value={form.province}
                   onChange={setField("province")}
-                  className={`${inputCls} appearance-none pl-[34px] cursor-pointer`}
+                  style={{ appearance: "none", WebkitAppearance: "none", backgroundImage: "none" }}
+                  className={`${inputCls} appearance-none bg-none pl-[34px] cursor-pointer`}
                 >
                   {IRAN_PROVINCES.map((p) => (
                     <option key={p} value={p}>
@@ -831,7 +909,8 @@ export function AddEditAddressModal({
                 <select
                   value={form.city}
                   onChange={setField("city")}
-                  className={`${inputCls} appearance-none pl-[34px] cursor-pointer`}
+                  style={{ appearance: "none", WebkitAppearance: "none", backgroundImage: "none" }}
+                  className={`${inputCls} appearance-none bg-none pl-[34px] cursor-pointer`}
                 >
                   {cities.map((c) => (
                     <option key={c} value={c}>

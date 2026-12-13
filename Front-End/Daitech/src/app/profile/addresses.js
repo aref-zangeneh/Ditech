@@ -12,6 +12,7 @@ import AddressForm, {
   EMPTY_ADDRESS_FORM,
   validateAddressForm,
 } from "../../../components/checkout/AddressForm";
+import NeshanMap from "../../../components/map/NeshanMap";
 import {
   DEMO_ADDRESSES,
   toPersianDigits,
@@ -71,35 +72,6 @@ function DefaultCheckbox({ checked }) {
   }
   return (
     <span className="w-[22px] h-[22px] rounded-[6px] bg-[#E6E7EF] border border-[#D4D6E4] flex items-center justify-center shrink-0" />
-  );
-}
-
-function MinimalMapPreview({ city = "تهران" }) {
-  return (
-    <div className="w-full md:w-[250px] min-h-[160px] md:min-h-[210px] shrink-0 rounded-[16px] bg-[#F1F1FB] relative overflow-hidden flex items-center justify-center">
-      {/* Subtle architectural street grid inside Figma #F1F1FB map container */}
-      <svg
-        viewBox="0 0 250 210"
-        className="absolute inset-0 w-full h-full opacity-55"
-        fill="none"
-        aria-hidden="true"
-      >
-        <path d="M0 45H250M0 115H250M0 175H250" stroke="#E0E2F2" strokeWidth="6" />
-        <path d="M55 0V210M135 0V210M205 0V210" stroke="#E0E2F2" strokeWidth="6" />
-        <path d="M18 195L232 25" stroke="#E6E7EF" strokeWidth="4" />
-        <rect x="70" y="60" width="48" height="38" rx="6" fill="#E7E8F5" />
-        <rect x="150" y="130" width="42" height="32" rx="6" fill="#E7E8F5" />
-      </svg>
-
-      <div className="relative z-10 flex flex-col items-center gap-1.5">
-        <span className="w-[40px] h-[40px] rounded-full bg-[#FFF3EB] border border-[#F57313]/30 flex items-center justify-center shadow-xs">
-          <LocationEditIcon />
-        </span>
-        <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-[11px] text-[#6F7285] border border-[#E6E7EF]">
-          {city || "تهران"}
-        </span>
-      </div>
-    </div>
   );
 }
 
@@ -166,6 +138,8 @@ const Addresses = ({ demoMode = false, demoState = "filled" }) => {
       plaque: addr.plaque || "",
       unit: addr.unit || "",
       zipPostalCode: addr.zipPostalCode || "",
+      latitude: addr.latitude ?? addr.lat ?? null,
+      longitude: addr.longitude ?? addr.lng ?? null,
     });
     setError("");
     setModalOpen(true);
@@ -233,6 +207,8 @@ const Addresses = ({ demoMode = false, demoState = "filled" }) => {
       buyerType: "individual",
       nationalCode: form.nationalCode.trim(),
       landlinePhone: form.landlinePhone.trim(),
+      latitude: form.latitude ?? null,
+      longitude: form.longitude ?? null,
     };
 
     try {
@@ -378,8 +354,13 @@ const Addresses = ({ demoMode = false, demoState = "filled" }) => {
                     </div>
                   </div>
 
-                  {/* Left Map Preview Box (250px wide on desktop) */}
-                  <MinimalMapPreview city={addr.city || addr.province} />
+                  {/* Left Neshan Map Preview Box (250px wide on desktop) */}
+                  <NeshanMap
+                    mode="thumbnail"
+                    address={addr}
+                    showNeshanLink
+                    className="w-full md:w-[250px] min-h-[160px] md:min-h-[210px]"
+                  />
                 </div>
 
                 {index < addresses.length - 1 && (

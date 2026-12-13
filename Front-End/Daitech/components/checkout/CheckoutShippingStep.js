@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import NeshanMap from "../map/NeshanMap";
 import { formatPrice } from "@/lib/formatPrice";
 import { CHECKOUT_DELIVERY_SLOTS, toPersianDigits } from "./checkoutDemoData";
 
@@ -417,28 +418,13 @@ export default function CheckoutShippingStep({
               </div>
             </div>
 
-            {/* Left: Map Preview Thumbnail — Figma 632:2344 (190x190px #F1F1FB rounded-[16px]) */}
-            <div className="w-full sm:w-[190px] h-[150px] sm:h-[190px] rounded-[16px] bg-[#F1F1FB] shrink-0 relative overflow-hidden flex items-center justify-center">
-              <svg
-                className="w-full h-full opacity-55"
-                viewBox="0 0 190 190"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path d="M0 50H190M0 126H190M60 0V190M136 0V190" stroke="#E3E6F8" strokeWidth="4" />
-                <path d="M0 95L190 62" stroke="#E6E7EF" strokeWidth="3" />
-              </svg>
-              <span className="absolute w-[36px] h-[36px] rounded-full bg-white shadow-xs flex items-center justify-center">
-                <img
-                  src="/images/checkout/location-pin.svg"
-                  alt=""
-                  width={20}
-                  height={20}
-                  className="w-[20px] h-[20px]"
-                />
-              </span>
-            </div>
+            {/* Left: Neshan Map Preview Thumbnail — Figma 632:2344 (190x190px #F1F1FB rounded-[16px]) */}
+            <NeshanMap
+              mode="thumbnail"
+              address={selectedAddress}
+              showNeshanLink
+              className="w-full sm:w-[190px] h-[150px] sm:h-[190px]"
+            />
           </div>
         ) : (
           <div className="flex flex-col gap-[16px]">
