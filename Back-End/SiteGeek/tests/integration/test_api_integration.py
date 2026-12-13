@@ -765,7 +765,7 @@ class Test03ContentStorefrontAndProxy(unittest.TestCase):
             "/api/contact/messages",
             "POST",
             {
-                "fullName": "امیرحسین صفری",
+                "fullName": "علی رضایی",
                 "phone": "12345",
                 "email": "test@example.com",
                 "subject": "تست",
@@ -2179,7 +2179,7 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
                 "lastName": "خریدار",
                 "nationalCode": "۰۰۱۲۳۴۵۶۷۸",
                 "ibanNumber": "IR120170000000123456789012",
-                "birthDate": "۱۲ بهمن ۱۳۷۷",
+                "birthDate": "۱۵ فروردین ۱۳۷۵",
                 "useLegalInfo": False,
             },
             headers=hdrs,
@@ -2206,7 +2206,7 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
         self.assertTrue(d_p2["user"]["hasIndividualProfile"])
         self.assertTrue(d_p2["user"]["hasLegalProfile"])
         self.assertEqual(d_p2["user"]["nationalCode"], "0012345678")
-        self.assertEqual(d_p2["user"]["birthDate"], "۱۲ بهمن ۱۳۷۷")
+        self.assertEqual(d_p2["user"]["birthDate"], "۱۵ فروردین ۱۳۷۵")
         self.assertEqual(d_p2["user"]["company"], "شرکت مهندسی الف")
         self.assertEqual(d_p2["user"]["companyNationalId"], "14001234567")
         self.assertEqual(d_p2["user"]["registrationNumber"], "355657")
