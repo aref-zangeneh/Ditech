@@ -234,9 +234,9 @@ function normalizeOrder(order) {
     transactionCode: order.transactionCode || "",
     shippingMethod: order.shippingMethod || "اکسپرس - ویژه تهران",
     recipientName:
-      order.recipientName || shipAddr?.receiver || "امیرحسین صفری",
+      order.recipientName || shipAddr?.receiver || "کاربر دای‌تک",
     recipientPhone:
-      order.recipientPhone || shipAddr?.phoneNumber || "09187529286",
+      order.recipientPhone || shipAddr?.phoneNumber || "09120000000",
     recipientAddressText: shipAddr
       ? [shipAddr.province, shipAddr.city, shipAddr.address1, shipAddr.address2]
           .filter(Boolean)
@@ -246,7 +246,7 @@ function normalizeOrder(order) {
     buyerTypeLabel: isLegal ? "خریدار حقوقی (فاکتور رسمی)" : "خریدار حقیقی",
     buyerDisplayName: isLegal
       ? billInfo?.company || billInfo?.fullName || billInfo?.receiver || "شرکت دای‌تک"
-      : billInfo?.fullName || billInfo?.receiver || order.recipientName || "امیرحسین صفری",
+      : billInfo?.fullName || billInfo?.receiver || order.recipientName || "کاربر دای‌تک",
     buyerTaxIdLabel: isLegal
       ? billInfo?.economicCode
         ? `کد اقتصادی: ${toPersianDigits(billInfo.economicCode)}`

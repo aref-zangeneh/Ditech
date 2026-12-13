@@ -93,18 +93,18 @@ export function numberToPersianTomanWords(value) {
 
 export const DEMO_USER = {
   id: 1001,
-  firstName: "امیرحسین",
-  lastName: "صفری",
-  fullName: "امیرحسین صفری",
-  phone: "۰۹۱۸۷۵۲۹۲۸۶",
-  nationalCode: "۲۲۵۶۳۷۹۴۳۱",
-  email: "msn.amirhossein@gmail.com",
+  firstName: "علی",
+  lastName: "رضایی",
+  fullName: "علی رضایی",
+  phone: "۰۹۱۲۱۲۳۴۵۶۷",
+  nationalCode: "۰۰۱۲۳۴۵۶۷۸",
+  email: "user@example.com",
   gender: "male",
   shebaNumber: "IR120170000000123456789012",
-  birthDate: "۱۲ بهمن ۱۳۷۷",
+  birthDate: "۱۵ فروردین ۱۳۷۵",
   buyerType: "individual",
   company: "شرکت فنی مهندسی دای‌تک",
-  economicCode: "۴۵۶۴۳۴۲۵",
+  economicCode: "۴۱۱۱۲۳۴۵۶۷۸۹",
   walletBalance: 789300000,
   loyaltyPoints: 23,
   nextTierPoints: 50,
@@ -116,14 +116,14 @@ export const DEMO_USER = {
 export const DEMO_ADDRESSES = [
   {
     id: 101,
-    firstName: "امیرحسین",
-    lastName: "صفری",
-    phoneNumber: "09187529286",
+    firstName: "علی",
+    lastName: "رضایی",
+    phoneNumber: "09121234567",
     province: "تهران",
     city: "تهران",
     address1:
-      "تهران میدان ولیعصر، بلوار کشاورز، بعد از فلسطین، نبش کبکانیان، پلاک ۳ طبقه ۳ واحد ۱۳",
-    zipPostalCode: "6717697757",
+      "تهران، خیابان آزادی، کوچه نمونه، پلاک ۱۲، طبقه ۲، واحد ۴",
+    zipPostalCode: "1415512345",
     buyerType: "individual",
     isDefault: true,
     lat: 35.7117,
@@ -131,9 +131,9 @@ export const DEMO_ADDRESSES = [
   },
   {
     id: 102,
-    firstName: "امیرحسین",
-    lastName: "صفری",
-    phoneNumber: "09187529286",
+    firstName: "مهدی",
+    lastName: "کریمی",
+    phoneNumber: "09123456789",
     province: "تهران",
     city: "تهران",
     address1:
@@ -146,13 +146,13 @@ export const DEMO_ADDRESSES = [
   },
   {
     id: 103,
-    firstName: "امیرحسین",
-    lastName: "صفری",
-    phoneNumber: "09187529286",
+    firstName: "علی",
+    lastName: "رضایی",
+    phoneNumber: "09121234567",
     province: "تهران",
     city: "تهران",
     company: "شرکت فنی مهندسی دای‌تک",
-    economicCode: "45643425",
+    economicCode: "411123456789",
     address1:
       "تهران، سعادت‌آباد، بلوار سرو غربی، نبش خیابان بخشایش، مجتمع اداری دای‌تک، طبقه ۵",
     zipPostalCode: "1998754321",
@@ -221,8 +221,8 @@ export const DEMO_ORDERS = [
     paymentGateway: "زرین‌پال",
     paymentMethod: "درگاه آنلاین",
     shippingMethod: "اکسپرس - ویژه تهران",
-    recipientName: "امیرحسین صفری",
-    recipientPhone: "09187529286",
+    recipientName: "علی رضایی",
+    recipientPhone: "09121234567",
     earnedPoints: 200,
     items: [
       {
@@ -264,8 +264,8 @@ export const DEMO_ORDERS = [
     paymentGateway: "زرین‌پال",
     paymentMethod: "درگاه آنلاین",
     shippingMethod: "اکسپرس - ویژه تهران",
-    recipientName: "امیرحسین صفری",
-    recipientPhone: "09187529286",
+    recipientName: "علی رضایی",
+    recipientPhone: "09121234567",
     earnedPoints: 180,
     items: [
       {
@@ -307,8 +307,8 @@ export const DEMO_ORDERS = [
     paymentGateway: "زرین‌پال",
     paymentMethod: "درگاه آنلاین",
     shippingMethod: "پست پیشتاز",
-    recipientName: "امیرحسین صفری",
-    recipientPhone: "09187529286",
+    recipientName: "علی رضایی",
+    recipientPhone: "09121234567",
     earnedPoints: 250,
     items: [
       {
@@ -359,8 +359,8 @@ export const DEMO_ORDERS = [
     paymentGateway: "زرین‌پال",
     paymentMethod: "کیف پول",
     shippingMethod: "اکسپرس - ویژه تهران",
-    recipientName: "امیرحسین صفری",
-    recipientPhone: "09187529286",
+    recipientName: "علی رضایی",
+    recipientPhone: "09121234567",
     earnedPoints: 0,
     items: [
       {

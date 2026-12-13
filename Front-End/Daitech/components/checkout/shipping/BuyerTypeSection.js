@@ -13,14 +13,14 @@ const BuyerTypeSection = () => {
         setTimeout(() => {
             setProfile({
                 natural: {
-                    name: 'امیرحسین صفری',
-                    nationalId: '۳۵۶۵۷۵۶',
+                    name: 'علی رضایی',
+                    nationalId: '۰۰۱۲۳۴۵۶۷۸',
                 },
                 legal: {
                     name: 'شرکت دایتک',
-                    nationalId: '۳۵۶۵۷۵۶',
-                    economicCode: '۳۵۶۵۷۵۶',
-                    representative: 'امیرحسین صفری',
+                    nationalId: '۱۴۰۰۱۲۳۴۵۶۷',
+                    economicCode: '۴۱۱۱۲۳۴۵۶۷۸۹',
+                    representative: 'علی رضایی',
                 },
             });
         }, 500);

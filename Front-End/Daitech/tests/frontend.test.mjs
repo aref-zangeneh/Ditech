@@ -624,3 +624,37 @@ test("Pre-Launch Regressions: MobileBottomNav hides on /payment/* and checkout s
     "Product detail gallery must not pad real product images with unrelated stock blog thumbnails"
   );
 });
+
+test("Audit Hygiene: zero real-person Figma placeholder details (Amirhossein Safari) remain in UI source", () => {
+  const dirs = [
+    path.join(FRONTEND_ROOT, "src"),
+    path.join(FRONTEND_ROOT, "components"),
+    path.join(FRONTEND_ROOT, "layout"),
+  ];
+  const forbidden = [
+    "امیرحسین",
+    "صفری",
+    "msn.amirhossein@gmail.com",
+    "09187529286",
+    "۰۹۱۸۷۵۲۹۲۸۶",
+    "09293459867",
+    "۰۹۲۹۳۴۵۹۸۶۷",
+    "2256379431",
+    "۲۲۵۶۳۷۹۴۳۱",
+    "6717697757",
+    "۶۷۱۷۶۹۷۷۵۷",
+    "۱۲ بهمن ۱۳۷۷",
+  ];
+  const offenders = [];
+  for (const dir of dirs) {
+    for (const file of walkFiles(dir)) {
+      const content = fs.readFileSync(file, "utf8");
+      for (const token of forbidden) {
+        if (content.includes(token)) {
+          offenders.push(`${path.relative(FRONTEND_ROOT, file)}: ${token}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `Found leftover personal placeholder details: ${offenders.join(", ")}`);
+});

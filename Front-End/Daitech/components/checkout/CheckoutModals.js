@@ -181,7 +181,7 @@ export function BuyerInfoModal({
                 type="text"
                 value={form.firstName || ""}
                 onChange={setField("firstName")}
-                placeholder="امیرحسین"
+                placeholder="علی"
                 className={inputCls}
               />
             </div>
@@ -191,7 +191,7 @@ export function BuyerInfoModal({
                 type="text"
                 value={form.lastName || ""}
                 onChange={setField("lastName")}
-                placeholder="صفری"
+                placeholder="رضایی"
                 className={inputCls}
               />
             </div>
@@ -212,7 +212,7 @@ export function BuyerInfoModal({
                 type="text"
                 value={form.economicCode || ""}
                 onChange={setField("economicCode")}
-                placeholder="۴۵۶۴۳۴۲۵"
+                placeholder="۴۱۱۱۲۳۴۵۶۷۸۹"
                 className={`${inputCls} faNum`}
               />
             </div>
@@ -244,7 +244,7 @@ export function BuyerInfoModal({
                 type="tel"
                 value={form.phone || ""}
                 onChange={setField("phone")}
-                placeholder="۰۹۲۹۳۴۵۹۸۶۷"
+                placeholder="۰۹۱۲۱۲۳۴۵۶۷"
                 className={`${inputCls} faNum`}
               />
             </div>
@@ -289,7 +289,7 @@ export function BuyerInfoModal({
                 type="text"
                 value={form.firstName || ""}
                 onChange={setField("firstName")}
-                placeholder="امیرحسین"
+                placeholder="علی"
                 className={inputCls}
               />
             </div>
@@ -299,7 +299,7 @@ export function BuyerInfoModal({
                 type="text"
                 value={form.lastName || ""}
                 onChange={setField("lastName")}
-                placeholder="صفری"
+                placeholder="رضایی"
                 className={inputCls}
               />
             </div>
@@ -310,7 +310,7 @@ export function BuyerInfoModal({
                 type="tel"
                 value={form.phone || ""}
                 onChange={setField("phone")}
-                placeholder="۰۹۲۹۳۴۵۹۸۶۷"
+                placeholder="۰۹۱۲۱۲۳۴۵۶۷"
                 className={`${inputCls} faNum`}
               />
             </div>
@@ -320,7 +320,7 @@ export function BuyerInfoModal({
                 type="text"
                 value={form.nationalCode || ""}
                 onChange={setField("nationalCode")}
-                placeholder="۲۲۵۶۳۷۹۴۳۱"
+                placeholder="۰۰۱۲۳۴۵۶۷۸"
                 className={`${inputCls} faNum`}
               />
             </div>
@@ -332,7 +332,7 @@ export function BuyerInfoModal({
                 dir="ltr"
                 value={form.email || ""}
                 onChange={setField("email")}
-                placeholder="msn.amirhossein@gmail.com"
+                placeholder="user@example.com"
                 className={`${inputCls} text-left`}
               />
             </div>
@@ -369,7 +369,7 @@ export function BuyerInfoModal({
                 type="text"
                 value={form.birthDate || ""}
                 onChange={setField("birthDate")}
-                placeholder="۱۲ بهمن ۱۳۷۷"
+                placeholder="۱۵ فروردین ۱۳۷۵"
                 className={`${inputCls} faNum`}
               />
             </div>
@@ -843,7 +843,7 @@ export function AddEditAddressModal({
                 type="text"
                 value={form.firstName}
                 onChange={setField("firstName")}
-                placeholder="امیرحسین"
+                placeholder="علی"
                 className={inputCls}
               />
             </div>
@@ -853,7 +853,7 @@ export function AddEditAddressModal({
                 type="text"
                 value={form.lastName}
                 onChange={setField("lastName")}
-                placeholder="صفری"
+                placeholder="رضایی"
                 className={inputCls}
               />
             </div>
@@ -863,7 +863,7 @@ export function AddEditAddressModal({
                 type="text"
                 value={form.nationalCode}
                 onChange={setField("nationalCode")}
-                placeholder="۲۲۵۶۳۷۹۴۳۱"
+                placeholder="۰۰۱۲۳۴۵۶۷۸"
                 className={`${inputCls} faNum`}
               />
             </div>
@@ -873,7 +873,7 @@ export function AddEditAddressModal({
                 type="tel"
                 value={form.phoneNumber}
                 onChange={setField("phoneNumber")}
-                placeholder="۰۹۲۹۳۴۵۹۸۶۷"
+                placeholder="۰۹۱۲۱۲۳۴۵۶۷"
                 className={`${inputCls} faNum`}
               />
             </div>
@@ -962,7 +962,7 @@ export function AddEditAddressModal({
                 type="text"
                 value={form.zipPostalCode}
                 onChange={setField("zipPostalCode")}
-                placeholder="۶۷۱۷۶۹۷۷۵۷"
+                placeholder="۱۴۱۵۵۱۲۳۴۵"
                 className={`${inputCls} faNum`}
               />
             </div>

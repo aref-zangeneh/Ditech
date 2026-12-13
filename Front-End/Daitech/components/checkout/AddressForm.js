@@ -190,7 +190,7 @@ export default function AddressForm({
               type="text"
               value={form.firstName}
               onChange={setField("firstName")}
-              placeholder="مثال: امیرحسین"
+              placeholder="مثال: علی"
               className={inputClass}
             />
           </div>
@@ -203,7 +203,7 @@ export default function AddressForm({
               type="text"
               value={form.lastName}
               onChange={setField("lastName")}
-              placeholder="مثال: صفری"
+              placeholder="مثال: رضایی"
               className={inputClass}
             />
           </div>

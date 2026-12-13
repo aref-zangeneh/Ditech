@@ -221,7 +221,7 @@ const Info = ({ user, demoMode = false, onDemoUserUpdate }) => {
               type="text"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
-              placeholder="مثال: امیرحسین"
+              placeholder="مثال: علی"
               className="w-full h-[44px] rounded-[10px] bg-white border border-[#E6E7EF] px-[11px] text-[13px] text-[#292A33] placeholder:text-[#9CA0B3] focus:border-[#F57313] focus:outline-none transition-colors"
             />
           </div>
@@ -235,7 +235,7 @@ const Info = ({ user, demoMode = false, onDemoUserUpdate }) => {
               type="text"
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
-              placeholder="مثال: صفری"
+              placeholder="مثال: رضایی"
               className={inputClass}
             />
           </div>
@@ -424,7 +424,7 @@ const Info = ({ user, demoMode = false, onDemoUserUpdate }) => {
               type="text"
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
-              placeholder="مثال: ۱۲ بهمن ۱۳۷۷"
+              placeholder="مثال: ۱۵ فروردین ۱۳۷۵"
               className={`${inputClass} faNum`}
             />
           </div>
