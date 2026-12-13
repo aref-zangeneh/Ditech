@@ -1,15 +1,36 @@
 @using SharedKernel.Settings.Payment
 @model PaymentMethodConfig
 
+@{
+    string currentLogoPreview = string.Empty;
+    if (Model.LogoPictureId.HasValue && Model.LogoPictureId.Value > 0)
+    {
+        currentLogoPreview = Url.Action("Logo", "Payment", new { area = "Admin", id = Model.LogoPictureId.Value }) ?? string.Empty;
+    }
+    else
+    {
+        var raw = Model.ResolveEffectiveLogoUrl();
+        if (!string.IsNullOrWhiteSpace(raw) && raw.StartsWith("/api/pictures/", StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(raw.Replace("/api/pictures/", "", StringComparison.OrdinalIgnoreCase), out var pid) && pid > 0)
+        {
+            currentLogoPreview = Url.Action("Logo", "Payment", new { area = "Admin", id = pid }) ?? string.Empty;
+        }
+        else
+        {
+            currentLogoPreview = raw;
+        }
+    }
+}
+
 <div class="card card-default">
     <div class="card-header">
-        <h3 class="card-title"><i class="fas fa-info-circle mr-1"></i> اطلاعات پایه روش پرداخت</h3>
+        <h3 class="card-title"><i class="fas fa-info-circle mr-1"></i> اطلاعات پایه و لوگوی درگاه پرداخت</h3>
     </div>
     <div class="card-body">
         <div class="form-group row">
             <label class="col-md-3 col-form-label" for="Title">عنوان نمایشی در سایت <span class="text-danger">*</span></label>
             <div class="col-md-9">
-                <input class="form-control" id="Title" name="Title" value="@Model.Title" required placeholder="مثلاً: درگاه زرین‌پال یا درگاه به‌پرداخت ملت" />
+                <input class="form-control" id="Title" name="Title" value="@Model.Title" required placeholder="مثلاً: درگاه به‌پرداخت ملت، اسنپ‌پی، دیجی‌پی یا ترب‌پی" />
             </div>
         </div>
 
@@ -17,27 +38,39 @@
             <label class="col-md-3 col-form-label" for="Category">دسته‌بندی روش پرداخت</label>
             <div class="col-md-4">
                 <select class="form-control" id="Category" name="Category">
-                    <option value="online_gateway" selected="@(Model.Category == "online_gateway")">درگاه بانکی آنلاین (شتاب)</option>
-                    <option value="wallet" selected="@(Model.Category == "wallet")">کیف پول</option>
-                    <option value="installment" selected="@(Model.Category == "installment")">پرداخت اعتباری / اقساطی</option>
+                    <option value="online_gateway" selected="@(Model.Category == "online_gateway")">درگاه بانکی آنلاین (IPG / شتاب)</option>
+                    <option value="installment" selected="@(Model.Category == "installment")">پرداخت اقساطی / اعتباری (BNPL)</option>
+                    <option value="wallet" selected="@(Model.Category == "wallet")">کیف پول دای‌تک</option>
                     <option value="offline" selected="@(Model.Category == "offline")">پرداخت در محل / کارت به کارت</option>
                 </select>
             </div>
             <label class="col-md-2 col-form-label" for="ProviderType">ارائه‌دهنده (Provider)</label>
             <div class="col-md-3">
                 <select class="form-control" id="ProviderType" name="ProviderType">
-                    <option value="sandbox" selected="@(Model.ProviderType == "sandbox")">سندباکس تست (Sandbox)</option>
-                    <option value="zarinpal" selected="@(Model.ProviderType == "zarinpal")">زرین‌پال (ZarinPal)</option>
-                    <option value="behpardakht" selected="@(Model.ProviderType == "behpardakht")">به‌پرداخت ملت</option>
-                    <option value="saman" selected="@(Model.ProviderType == "saman")">سامان‌کیش (SEP)</option>
-                    <option value="parsian" selected="@(Model.ProviderType == "parsian")">پارسیان (PEC)</option>
-                    <option value="pasargad" selected="@(Model.ProviderType == "pasargad")">پاسارگاد (PEP)</option>
-                    <option value="idpay" selected="@(Model.ProviderType == "idpay")">آیدی‌پی (IDPay)</option>
-                    <option value="wallet" selected="@(Model.ProviderType == "wallet")">کیف پول دایتک</option>
-                    <option value="snapppay" selected="@(Model.ProviderType == "snapppay")">اسنپ‌پی (SnappPay)</option>
-                    <option value="cod" selected="@(Model.ProviderType == "cod")">پرداخت در محل (COD)</option>
-                    <option value="bank_transfer" selected="@(Model.ProviderType == "bank_transfer")">کارت به کارت / واریز بانکی</option>
-                    <option value="custom" selected="@(Model.ProviderType == "custom")">سفارشی (Custom)</option>
+                    <optgroup label="درگاه‌های بانکی آنلاین (IPG)">
+                        <option value="sandbox" selected="@(Model.ProviderType == "sandbox")">سندباکس تست (Sandbox)</option>
+                        <option value="behpardakht" selected="@(Model.ProviderType == "behpardakht")">به‌پرداخت ملت</option>
+                        <option value="saman" selected="@(Model.ProviderType == "saman")">سامان‌کیش (SEP)</option>
+                        <option value="zarinpal" selected="@(Model.ProviderType == "zarinpal")">زرین‌پال (ZarinPal)</option>
+                        <option value="parsian" selected="@(Model.ProviderType == "parsian")">پارسیان (PEC)</option>
+                        <option value="pasargad" selected="@(Model.ProviderType == "pasargad")">پاسارگاد (PEP)</option>
+                        <option value="idpay" selected="@(Model.ProviderType == "idpay")">آیدی‌پی (IDPay)</option>
+                        <option value="sadad" selected="@(Model.ProviderType == "sadad")">سداد ملی (Sadad)</option>
+                        <option value="custom" selected="@(Model.ProviderType == "custom")">درگاه آنلاین سفارشی (Custom)</option>
+                    </optgroup>
+                    <optgroup label="درگاه‌های پرداخت اقساطی (BNPL)">
+                        <option value="snapppay" selected="@(Model.ProviderType == "snapppay")">اسنپ‌پی (SnappPay)</option>
+                        <option value="digipay" selected="@(Model.ProviderType == "digipay")">دیجی‌پی (DigiPay)</option>
+                        <option value="torobpay" selected="@(Model.ProviderType == "torobpay")">ترب‌پی (TorobPay)</option>
+                        <option value="tara" selected="@(Model.ProviderType == "tara")">تارا (Tara)</option>
+                        <option value="azkivam" selected="@(Model.ProviderType == "azkivam")">ازکی‌وام (AzkiVam)</option>
+                        <option value="bnpl_custom" selected="@(Model.ProviderType == "bnpl_custom")">درگاه اقساطی سفارشی</option>
+                    </optgroup>
+                    <optgroup label="سایر روش‌ها">
+                        <option value="wallet" selected="@(Model.ProviderType == "wallet")">کیف پول دای‌تک</option>
+                        <option value="cod" selected="@(Model.ProviderType == "cod")">پرداخت در محل (COD)</option>
+                        <option value="bank_transfer" selected="@(Model.ProviderType == "bank_transfer")">کارت به کارت / واریز بانکی</option>
+                    </optgroup>
                 </select>
             </div>
         </div>
@@ -45,11 +78,11 @@
         <div class="form-group row">
             <label class="col-md-3 col-form-label" for="Id">شناسه یکتا (Slug)</label>
             <div class="col-md-4">
-                <input class="form-control" dir="ltr" id="Id" name="Id" value="@Model.Id" @(string.IsNullOrEmpty(Model.Id) ? "" : "readonly") placeholder="مثلاً: zarinpal یا mellat" />
+                <input class="form-control" dir="ltr" id="Id" name="Id" value="@Model.Id" @(string.IsNullOrEmpty(Model.Id) ? "" : "readonly") placeholder="مثلاً: behpardakht-2 یا snapppay یا digipay" />
             </div>
             <label class="col-md-2 col-form-label" for="SystemName">نام سیستمی</label>
             <div class="col-md-3">
-                <input class="form-control" dir="ltr" id="SystemName" name="SystemName" value="@Model.SystemName" placeholder="Payments.ZarinPal" />
+                <input class="form-control" dir="ltr" id="SystemName" name="SystemName" value="@Model.SystemName" placeholder="Payments.SnappPay" />
             </div>
         </div>
 
@@ -57,6 +90,38 @@
             <label class="col-md-3 col-form-label" for="Description">توضیحات برای مشتری</label>
             <div class="col-md-9">
                 <textarea class="form-control" id="Description" name="Description" rows="2" placeholder="توضیح کوتاه زیر نام درگاه در صفحه پرداخت">@Model.Description</textarea>
+            </div>
+        </div>
+
+        <!-- Custom Logo Upload -->
+        <div class="form-group row align-items-center">
+            <label class="col-md-3 col-form-label" for="logoFile">لوگوی اختصاصی درگاه</label>
+            <div class="col-md-9">
+                <div class="d-flex align-items-center flex-wrap" style="gap: 16px;">
+                    <div class="border rounded bg-light d-flex align-items-center justify-content-center p-2" style="width: 110px; height: 54px;">
+                        @if (!string.IsNullOrWhiteSpace(currentLogoPreview))
+                        {
+                            <img id="gatewayLogoPreview" src="@currentLogoPreview" alt="لوگوی درگاه" style="max-width: 96px; max-height: 40px; object-fit: contain;" />
+                        }
+                        else
+                        {
+                            <span id="gatewayLogoPlaceholder" class="text-muted" style="font-size: 11px;">بدون لوگو</span>
+                            <img id="gatewayLogoPreview" src="" alt="" style="max-width: 96px; max-height: 40px; object-fit: contain; display: none;" />
+                        }
+                    </div>
+                    <div class="flex-grow-1" style="min-width: 240px;">
+                        <input type="file" class="form-control-file mb-2" id="logoFile" name="logoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" />
+                        <input type="text" class="form-control form-control-sm" dir="ltr" id="LogoUrl" name="LogoUrl" value="@Model.LogoUrl" placeholder="یا آدرس مستقیم لوگو (مثلاً /images/checkout/snapppay.png)" />
+                        @if (Model.LogoPictureId.HasValue || !string.IsNullOrWhiteSpace(Model.LogoUrl))
+                        {
+                            <div class="custom-control custom-checkbox mt-1">
+                                <input type="checkbox" class="custom-control-input" id="removeLogo" name="removeLogo" value="true" />
+                                <label class="custom-control-label text-danger" for="removeLogo" style="font-size: 12px;">حذف لوگوی سفارشی و بازگشت به لوگوی پیش‌فرض ارائه‌دهنده</label>
+                            </div>
+                        }
+                        <small class="form-text text-muted">فرمت‌های مجاز: PNG، SVG، WEBP، JPG (حداکثر ۲ مگابایت). تصویر آپلودشده به‌صورت خودکار در چک‌اوت و تاریخچه سفارش نمایش داده می‌شود.</small>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -83,56 +148,206 @@
     </div>
 </div>
 
-<div class="card card-default">
+<!-- BNPL Installment Configuration Card -->
+<div class="card card-warning card-outline" id="bnplConfigCard">
     <div class="card-header">
-        <h3 class="card-title"><i class="fas fa-key mr-1"></i> تنظیمات اتصال به درگاه بانکی و محدودیت‌های مالی</h3>
+        <h3 class="card-title"><i class="fas fa-layer-group mr-1"></i> تنظیمات پرداخت اقساطی (BNPL — اسنپ‌پی / دیجی‌پی / ترب‌پی)</h3>
     </div>
     <div class="card-body">
+        <div id="providerDocAlert" class="alert alert-info py-2 px-3 mb-3" style="font-size: 12.5px;"></div>
+
         <div class="form-group row">
-            <label class="col-md-3 col-form-label" for="MerchantId">کد پذیرنده / ترمینال (MerchantId / TerminalId)</label>
-            <div class="col-md-9">
-                <input class="form-control" dir="ltr" id="MerchantId" name="MerchantId" value="@Model.MerchantId" placeholder="کد پذیرنده دریافتی از بانک یا زرین‌پال" />
+            <label class="col-md-3 col-form-label" for="InstallmentCount">تعداد اقساط</label>
+            <div class="col-md-3">
+                <input type="number" min="2" max="36" dir="ltr" class="form-control" id="InstallmentCount" name="InstallmentCount" value="@(Model.InstallmentCount >= 2 ? Model.InstallmentCount : 4)" />
+            </div>
+            <label class="col-md-3 col-form-label" for="BnplPurchaseType">نوع سرویس اعتباری (Purchase Type)</label>
+            <div class="col-md-3">
+                <select class="form-control" id="BnplPurchaseType" name="BnplPurchaseType">
+                    <option value="bnpl" selected="@(Model.BnplPurchaseType == "bnpl")">BNPL اقساطی ۴ ماهه (type=5)</option>
+                    <option value="credit" selected="@(Model.BnplPurchaseType == "credit")">اعتباری بلندمدت Credit (type=13)</option>
+                    <option value="postpaid" selected="@(Model.BnplPurchaseType == "postpaid")">پرداخت ماه بعد (Postpaid)</option>
+                    <option value="ipg" selected="@(Model.BnplPurchaseType == "ipg")">درگاه یکپارچه UPG (type=11)</option>
+                </select>
             </div>
         </div>
 
         <div class="form-group row">
-            <label class="col-md-3 col-form-label" for="Username">نام کاربری / کلید API</label>
-            <div class="col-md-4">
-                <input class="form-control" dir="ltr" id="Username" name="Username" value="@Model.Username" placeholder="اختیاری (برای ملت / سامان / آیدی‌پی)" />
+            <label class="col-md-3 col-form-label" for="InstallmentSubtitle">زیرعنوان نمایشی در چک‌اوت</label>
+            <div class="col-md-9">
+                <input class="form-control" id="InstallmentSubtitle" name="InstallmentSubtitle" value="@Model.InstallmentSubtitle" placeholder="مثلاً: پرداخت در ۴ قسط ماهانه بدون پیش‌پرداخت و سود" />
             </div>
-            <label class="col-md-2 col-form-label" for="Password">رمز عبور / Secret</label>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="ClientId">OAuth2 Client ID</label>
+            <div class="col-md-4">
+                <input class="form-control" dir="ltr" id="ClientId" name="ClientId" value="@Model.ClientId" placeholder="دریافتی از پنل پذیرنده اسنپ‌پی / دیجی‌پی / ترب‌پی" />
+            </div>
+            <label class="col-md-2 col-form-label" for="ClientSecret">OAuth2 Client Secret</label>
             <div class="col-md-3">
-                <input type="password" class="form-control" dir="ltr" id="Password" name="Password" value="" placeholder="@(string.IsNullOrEmpty(Model.Password) ? "رمز درگاه" : "•••••• (برای تغییر وارد کنید)")" />
+                <input type="password" class="form-control" dir="ltr" id="ClientSecret" name="ClientSecret" value="" placeholder="@(string.IsNullOrEmpty(Model.ClientSecret) ? "Client Secret" : "•••••• (برای تغییر وارد کنید)")" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Gateway Credentials & Financial Limits Card -->
+<div class="card card-default">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-key mr-1"></i> کلیدهای اتصال به درگاه و محدودیت‌های مالی (برحسب تومان)</h3>
+    </div>
+    <div class="card-body">
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="MerchantId">کد پذیرنده / Provider ID (MerchantId)</label>
+            <div class="col-md-4">
+                <input class="form-control" dir="ltr" id="MerchantId" name="MerchantId" value="@Model.MerchantId" placeholder="MerchantId (زرین‌پال/بانک) یا ProviderId (دیجی‌پی)" />
+            </div>
+            <label class="col-md-2 col-form-label" for="TerminalId">شماره ترمینال (TerminalId)</label>
+            <div class="col-md-3">
+                <input class="form-control" dir="ltr" id="TerminalId" name="TerminalId" value="@Model.TerminalId" placeholder="مخصوص به‌پرداخت ملت / سامان‌کیش" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="Username">نام کاربری (Username)</label>
+            <div class="col-md-4">
+                <input class="form-control" dir="ltr" id="Username" name="Username" value="@Model.Username" placeholder="Username رسمی پذیرنده (اسنپ‌پی / دیجی‌پی / ملت)" />
+            </div>
+            <label class="col-md-2 col-form-label" for="Password">رمز عبور (Password)</label>
+            <div class="col-md-3">
+                <input type="password" class="form-control" dir="ltr" id="Password" name="Password" value="" placeholder="@(string.IsNullOrEmpty(Model.Password) ? "رمز عبور پذیرنده" : "•••••• (برای تغییر وارد کنید)")" />
+            </div>
+        </div>
+
+        <div class="form-group row">
+            <label class="col-md-3 col-form-label" for="ApiKey">کلید API / Token (اختیاری)</label>
+            <div class="col-md-4">
+                <input type="password" class="form-control" dir="ltr" id="ApiKey" name="ApiKey" value="" placeholder="@(string.IsNullOrEmpty(Model.ApiKey) ? "مخصوص آیدی‌پی / ترب‌پی / درگاه سفارشی" : "•••••• (برای تغییر وارد کنید)")" />
+            </div>
+            <label class="col-md-2 col-form-label" for="BaseUrl">آدرس سرور API (Base URL)</label>
+            <div class="col-md-3">
+                <input class="form-control" dir="ltr" id="BaseUrl" name="BaseUrl" value="@Model.BaseUrl" placeholder="https://api.snapppay.ir" />
             </div>
         </div>
 
         <div class="form-group row">
             <label class="col-md-3 col-form-label" for="CallbackUrl">آدرس بازگشت (Callback URL)</label>
-            <div class="col-md-9">
-                <input class="form-control" dir="ltr" id="CallbackUrl" name="CallbackUrl" value="@Model.CallbackUrl" placeholder="/payment/callback/zarinpal" />
+            <div class="col-md-5">
+                <input class="form-control" dir="ltr" id="CallbackUrl" name="CallbackUrl" value="@Model.CallbackUrl" placeholder="/payment/callback/snapppay" />
+            </div>
+            <label class="col-md-2 col-form-label" for="IconKey">کلید آیکون پیش‌فرض</label>
+            <div class="col-md-2">
+                <input class="form-control" dir="ltr" id="IconKey" name="IconKey" value="@Model.IconKey" placeholder="snapppay / digipay / torobpay" />
             </div>
         </div>
 
         <div class="form-group row">
-            <label class="col-md-3 col-form-label" for="AdditionalFee">کارمزد اضافی (ریال)</label>
+            <label class="col-md-3 col-form-label" for="AdditionalFee">کارمزد اضافی ثابت (تومان)</label>
             <div class="col-md-3">
                 <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="AdditionalFee" name="AdditionalFee" value="@Model.AdditionalFee" />
             </div>
-            <label class="col-md-3 col-form-label" for="MinOrderAmount">حداقل مبلغ سفارش (ریال)</label>
+            <label class="col-md-3 col-form-label" for="CommissionPercent">درصد کارمزد (اختیاری ٪)</label>
             <div class="col-md-3">
-                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="MinOrderAmount" name="MinOrderAmount" value="@Model.MinOrderAmount" placeholder="اختیاری" />
+                <input type="text" inputmode="decimal" dir="ltr" data-val="false" class="form-control" id="CommissionPercent" name="CommissionPercent" value="@Model.CommissionPercent" />
             </div>
         </div>
 
         <div class="form-group row">
-            <label class="col-md-3 col-form-label" for="MaxOrderAmount">حداکثر مبلغ سفارش (ریال)</label>
+            <label class="col-md-3 col-form-label" for="MinOrderAmount">حداقل مبلغ سفارش (تومان)</label>
             <div class="col-md-3">
-                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="MaxOrderAmount" name="MaxOrderAmount" value="@Model.MaxOrderAmount" placeholder="اختیاری" />
+                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="MinOrderAmount" name="MinOrderAmount" value="@Model.MinOrderAmount" placeholder="مثلاً 100000" />
             </div>
-            <label class="col-md-3 col-form-label" for="IconKey">آیکون نمایشی</label>
+            <label class="col-md-3 col-form-label" for="MaxOrderAmount">حداکثر مبلغ سفارش (تومان)</label>
             <div class="col-md-3">
-                <input class="form-control" dir="ltr" id="IconKey" name="IconKey" value="@Model.IconKey" placeholder="sandbox / mellat / saman / zarinpal / bank" />
+                <input type="text" inputmode="numeric" dir="ltr" data-val="false" class="form-control" id="MaxOrderAmount" name="MaxOrderAmount" value="@Model.MaxOrderAmount" placeholder="مثلاً 500000000" />
             </div>
         </div>
     </div>
 </div>
+
+<script>
+    (function () {
+        var providerDocs = {
+            snapppay: {
+                category: 'installment',
+                baseUrl: 'https://api.snapppay.ir',
+                doc: '<strong>مستندات رسمی اسنپ‌پی (SnappPay Online Merchant API):</strong> احراز هویت از طریق <code>POST /api/online/v1/oauth/token</code> با Basic Auth (<code>ClientId:ClientSecret</code>) و <code>Username/Password</code> با اسکوپ <code>online-merchant</code> انجام می‌شود. چرخه سفارش: <code>eligible</code> ← <code>payment/token</code> ← <code>verify</code> ← <code>settle</code> (مبالغ در اتصال واقعی به‌صورت خودکار به ریال تبدیل می‌شوند).'
+            },
+            digipay: {
+                category: 'installment',
+                baseUrl: 'https://gateway.mydigipay.com',
+                doc: '<strong>مستندات رسمی دیجی‌پی (DigiPay UPG / BNPL / Credit API):</strong> احراز هویت با <code>POST /digipay/api/oauth/token</code> (<code>ClientId/ClientSecret</code> + <code>Username/Password</code>). ثبت خرید با <code>POST /digipay/api/tickets/business?type=5</code> (BNPL) یا <code>type=13</code> (اعتباری) همراه با <code>ProviderId</code> (در فیلد MerchantId) و تایید نهایی با <code>purchases/verify/{trackingCode}</code>.'
+            },
+            torobpay: {
+                category: 'installment',
+                baseUrl: 'https://api.torobpay.com',
+                doc: '<strong>مستندات رسمی ترب‌پی (TorobPay BNPL API):</strong> احراز هویت با OAuth2 (<code>ClientId/ClientSecret</code> + <code>Username/Password</code> یا <code>ApiKey</code>). چرخه سفارش: بررسی واجدشرایط بودن (<code>eligible</code>) ← دریافت توکن پرداخت (<code>payment/token</code>) ← تایید (<code>verify</code>) ← تسویه (<code>settle</code>).'
+            },
+            tara: {
+                category: 'installment',
+                baseUrl: 'https://club.tara-club.ir',
+                doc: '<strong>درگاه اعتباری تارا:</strong> کلیدهای <code>Username/Password</code> و <code>MerchantId</code> دریافتی از پذیرندگان تارا را وارد نمایید.'
+            },
+            azkivam: {
+                category: 'installment',
+                baseUrl: 'https://api.azkivam.com',
+                doc: '<strong>درگاه اقساطی ازکی‌وام:</strong> <code>MerchantId</code> و <code>ApiKey</code> دریافتی از پنل پذیرندگان ازکی‌وام را وارد نمایید.'
+            }
+        };
+
+        function syncProviderUi(isUserChange) {
+            var catEl = document.getElementById('Category');
+            var provEl = document.getElementById('ProviderType');
+            var bnplCard = document.getElementById('bnplConfigCard');
+            var docEl = document.getElementById('providerDocAlert');
+            var baseUrlEl = document.getElementById('BaseUrl');
+            if (!catEl || !provEl || !bnplCard) return;
+
+            var prov = (provEl.value || '').toLowerCase();
+            var info = providerDocs[prov];
+
+            if (isUserChange && info) {
+                catEl.value = info.category;
+                if (baseUrlEl && !baseUrlEl.value) baseUrlEl.value = info.baseUrl;
+            }
+
+            var isInstallment = catEl.value === 'installment' || Boolean(info);
+            bnplCard.style.display = isInstallment ? '' : 'none';
+            if (docEl) {
+                if (info) {
+                    docEl.innerHTML = info.doc;
+                    docEl.style.display = '';
+                } else if (isInstallment) {
+                    docEl.innerHTML = 'درگاه پرداخت اقساطی سفارشی: تعداد اقساط، کلیدهای OAuth2 / API و بازه مجاز مبلغ سفارش (به تومان) را وارد کنید.';
+                    docEl.style.display = '';
+                } else {
+                    docEl.style.display = 'none';
+                }
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            var catEl = document.getElementById('Category');
+            var provEl = document.getElementById('ProviderType');
+            var fileEl = document.getElementById('logoFile');
+            if (catEl) catEl.addEventListener('change', function () { syncProviderUi(false); });
+            if (provEl) provEl.addEventListener('change', function () { syncProviderUi(true); });
+            if (fileEl) {
+                fileEl.addEventListener('change', function (e) {
+                    var f = e.target.files && e.target.files[0];
+                    if (!f) return;
+                    var reader = new FileReader();
+                    reader.onload = function (ev) {
+                        var img = document.getElementById('gatewayLogoPreview');
+                        var ph = document.getElementById('gatewayLogoPlaceholder');
+                        if (img) { img.src = ev.target.result; img.style.display = ''; }
+                        if (ph) ph.style.display = 'none';
+                    };
+                    reader.readAsDataURL(f);
+                });
+            }
+            syncProviderUi(false);
+        });
+    })();
+</script>

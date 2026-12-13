@@ -45,6 +45,7 @@ using SharedKernel.Settings.Catalog;
 using SharedKernel.Settings.Common;
 using SharedKernel.Settings.Directory;
 using SharedKernel.Settings.Orders;
+using SharedKernel.Settings.Payment;
 using SharedKernel.Settings.Shipping;
 using SharedKernel.Settings.Tax;
 using System.Net;
@@ -107,6 +108,7 @@ namespace Presentation.Areas.Admin.Factories
         private readonly ILanguageService _languageService;
         private readonly IGuarantyService _guarantyService;
         private readonly IZoneService _zoneService;
+        private readonly IGenericAttributeService _genericAttributeService;
 
         #endregion
 
@@ -160,7 +162,8 @@ namespace Presentation.Areas.Admin.Factories
             IManufacturerService manufacturerService,
             ILanguageService languageService,
             IGuarantyService guarantyService,
-            IZoneService zoneService)
+            IZoneService zoneService,
+            IGenericAttributeService genericAttributeService)
         {
             _addressSettings = addressSettings;
             _catalogSettings = catalogSettings;
@@ -211,6 +214,7 @@ namespace Presentation.Areas.Admin.Factories
             _languageService = languageService;
             _guarantyService = guarantyService;
             _zoneService = zoneService;
+            _genericAttributeService = genericAttributeService;
         }
 
         #endregion
@@ -608,9 +612,25 @@ namespace Presentation.Areas.Admin.Factories
             model.CaptureTransactionId = order.CaptureTransactionId;
             model.SubscriptionTransactionId = order.SubscriptionTransactionId;
 
-            //payment method info
-            var pm = await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName);
-            model.PaymentMethod = order.PaymentMethodSystemName.ToUpper() == "WALLET" ? await _localizationService.GetResourceAsync("wallet") : (pm != null ? model.PaymentMethodSystemName : order.PaymentMethodSystemName);
+            //payment method info (rich DaiTech Online IPG & BNPL Installment metadata)
+            var rawPayMeta = await _genericAttributeService.GetAttributeAsync<string>(order, OrderPaymentMeta.GenericAttributeKey);
+            var payMeta = OrderPaymentMeta.Deserialize(rawPayMeta);
+            if (payMeta != null)
+            {
+                var paySummary = $"{payMeta.CategoryLabel} — {payMeta.Title}";
+                if (string.Equals(payMeta.Category, "installment", StringComparison.OrdinalIgnoreCase) && payMeta.InstallmentCount > 1)
+                    paySummary += $" ({payMeta.InstallmentCount} قسط × {payMeta.InstallmentAmount:N0} تومان)";
+                if (payMeta.IsSandbox)
+                    paySummary += " [سندباکس]";
+                model.PaymentMethod = paySummary;
+            }
+            else
+            {
+                var pm = await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName);
+                model.PaymentMethod = order.PaymentMethodSystemName?.ToUpper() == "WALLET"
+                    ? await _localizationService.GetResourceAsync("wallet")
+                    : (pm != null ? model.PaymentMethodSystemName : order.PaymentMethodSystemName);
+            }
             model.PaymentStatus = await _localizationService.GetLocalizedEnumAsync(order.PaymentStatus);
 
             //payment method buttons
@@ -1135,13 +1155,24 @@ namespace Presentation.Areas.Admin.Factories
                     //=======PaymentMethodName========
                     if (!string.IsNullOrEmpty(order.PaymentMethodSystemName))
                     {
-                        var paymentMethod = _paymentMethodManager != null
-                            ? await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName)
-                            : null;
-                        orderModel.PaymentMethodSystemName = order.PaymentMethodSystemName;
+                        var rawListPayMeta = await _genericAttributeService.GetAttributeAsync<string>(order, OrderPaymentMeta.GenericAttributeKey);
+                        var listPayMeta = OrderPaymentMeta.Deserialize(rawListPayMeta);
+                        if (listPayMeta != null)
+                        {
+                            orderModel.PaymentMethodSystemName = string.Equals(listPayMeta.Category, "installment", StringComparison.OrdinalIgnoreCase)
+                                ? $"{listPayMeta.Title} (اقساطی {listPayMeta.InstallmentCount} قسطه)"
+                                : listPayMeta.Title;
+                        }
+                        else
+                        {
+                            var paymentMethod = _paymentMethodManager != null
+                                ? await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName)
+                                : null;
+                            orderModel.PaymentMethodSystemName = order.PaymentMethodSystemName;
 
-                        if (orderModel.PaymentMethodSystemName.ToUpper() == "WALLET")
-                            orderModel.PaymentMethodSystemName = await _localizationService.GetResourceAsync("wallet");
+                            if (orderModel.PaymentMethodSystemName.ToUpper() == "WALLET")
+                                orderModel.PaymentMethodSystemName = await _localizationService.GetResourceAsync("wallet");
+                        }
                     }
                     else
                     {

@@ -117,13 +117,20 @@ public class CheckoutController : ControllerBase
                 title = m.Title,
                 description = m.Description,
                 category = m.Category,
+                categoryLabel = PaymentMethodConfig.GetCategoryLabel(m.Category),
                 providerType = m.ProviderType,
+                logoUrl = m.ResolveEffectiveLogoUrl(),
+                logoPictureId = m.LogoPictureId,
                 isSandbox = m.IsSandbox,
                 isDefault = m.IsDefault,
                 displayOrder = m.DisplayOrder,
                 additionalFee = m.AdditionalFee,
+                commissionPercent = m.CommissionPercent,
                 minOrderAmount = m.MinOrderAmount,
                 maxOrderAmount = m.MaxOrderAmount,
+                installmentCount = m.Category == "installment" ? Math.Max(2, m.InstallmentCount) : 1,
+                installmentSubtitle = m.InstallmentSubtitle,
+                bnplPurchaseType = m.BnplPurchaseType,
                 iconKey = m.IconKey
             })
             .ToList();
@@ -141,6 +148,80 @@ public class CheckoutController : ControllerBase
         }
 
         return Ok(new { paymentMethods = active, walletBalance });
+    }
+
+    [HttpPost("/api/checkout/bnpl/eligibility")]
+    public async Task<IActionResult> CheckBnplEligibility([FromBody] BnplEligibilityRequest request)
+    {
+        var amount = request?.Amount ?? 0m;
+        if (amount <= 0m)
+            return BadRequest(new { message = "مبلغ سفارش برای استعلام اقساط باید بزرگ‌تر از صفر باشد." });
+
+        var configured = await LoadConfiguredPaymentMethodsAsync();
+        var bnplGateways = configured
+            .Where(m => m.IsActive && string.Equals(m.Category, "installment", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(request?.GatewayId))
+        {
+            bnplGateways = bnplGateways
+                .Where(m => m.Id.Equals(request.GatewayId.Trim(), StringComparison.OrdinalIgnoreCase)
+                         || m.ProviderType.Equals(request.GatewayId.Trim(), StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        var results = bnplGateways.Select(gw =>
+        {
+            var count = Math.Max(2, gw.InstallmentCount);
+            var commission = gw.CommissionPercent > 0m
+                ? Math.Round(amount * gw.CommissionPercent / 100m, 0, MidpointRounding.AwayFromZero)
+                : 0m;
+            var totalWithFee = amount + gw.AdditionalFee + commission;
+            var monthlyAmount = Math.Round(totalWithFee / count, 0, MidpointRounding.AwayFromZero);
+
+            var eligible = true;
+            var reason = string.Empty;
+            if (gw.MinOrderAmount.HasValue && amount < gw.MinOrderAmount.Value)
+            {
+                eligible = false;
+                reason = $"حداقل مبلغ خرید اقساطی با {gw.Title} برابر {gw.MinOrderAmount.Value:N0} تومان است.";
+            }
+            else if (gw.MaxOrderAmount.HasValue && amount > gw.MaxOrderAmount.Value)
+            {
+                eligible = false;
+                reason = $"حداکثر سقف خرید اقساطی با {gw.Title} برابر {gw.MaxOrderAmount.Value:N0} تومان است.";
+            }
+
+            var mode = gw.IsSandbox
+                ? "sandbox"
+                : (gw.HasConfiguredCredentials() ? "live_ready" : "credentials_required");
+
+            return new
+            {
+                id = gw.Id,
+                systemName = gw.SystemName,
+                providerType = gw.ProviderType,
+                title = gw.Title,
+                logoUrl = gw.ResolveEffectiveLogoUrl(),
+                eligible,
+                reason,
+                installmentCount = count,
+                monthlyAmount,
+                totalAmount = totalWithFee,
+                amountRials = totalWithFee * 10m,
+                installmentSubtitle = string.IsNullOrWhiteSpace(gw.InstallmentSubtitle)
+                    ? $"پرداخت در {count} قسط ماهانه (هر قسط {monthlyAmount:N0} تومان)"
+                    : gw.InstallmentSubtitle,
+                bnplPurchaseType = gw.BnplPurchaseType,
+                minOrderAmount = gw.MinOrderAmount,
+                maxOrderAmount = gw.MaxOrderAmount,
+                isSandbox = gw.IsSandbox,
+                mode,
+                baseUrl = gw.BaseUrl
+            };
+        }).ToList();
+
+        return Ok(new { amount, gateways = results });
     }
 
     private async Task<Customer> ResolveCustomerAsync()
@@ -987,11 +1068,25 @@ public class CheckoutController : ControllerBase
         {
             if (!string.IsNullOrWhiteSpace(gateway))
                 selectedConfig = activeMethods.FirstOrDefault(m =>
-                    m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
-                    m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase));
+                    m.Category == "online_gateway" &&
+                    (m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.ProviderType.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase)));
 
             selectedConfig ??= activeMethods.FirstOrDefault(m => m.Category == "online_gateway" && m.IsDefault)
                 ?? activeMethods.FirstOrDefault(m => m.Category == "online_gateway");
+        }
+        else if (paymentMethod == "installment" || paymentMethod == "bnpl")
+        {
+            if (!string.IsNullOrWhiteSpace(gateway))
+                selectedConfig = activeMethods.FirstOrDefault(m =>
+                    m.Category == "installment" &&
+                    (m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.ProviderType.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase)));
+
+            selectedConfig ??= activeMethods.FirstOrDefault(m => m.Category == "installment" && m.IsDefault)
+                ?? activeMethods.FirstOrDefault(m => m.Category == "installment");
         }
         else
         {
@@ -999,14 +1094,34 @@ public class CheckoutController : ControllerBase
                 m.Id.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase) ||
                 m.ProviderType.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase) ||
                 m.SystemName.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase));
+
+            if (selectedConfig == null && !string.IsNullOrWhiteSpace(gateway))
+                selectedConfig = activeMethods.FirstOrDefault(m =>
+                    m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                    m.ProviderType.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                    m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase));
         }
 
-        var paymentAdditionalFee = selectedConfig?.AdditionalFee ?? 0m;
+        // Enforce Min/Max order amount rules configured in Admin Panel for IPG & BNPL gateways
+        if (selectedConfig != null)
+        {
+            if (selectedConfig.MinOrderAmount.HasValue && orderTotal < selectedConfig.MinOrderAmount.Value)
+                return BadRequest(new { message = $"حداقل مبلغ مجاز برای پرداخت با «{selectedConfig.Title}» برابر {selectedConfig.MinOrderAmount.Value:N0} تومان است." });
+
+            if (selectedConfig.MaxOrderAmount.HasValue && orderTotal > selectedConfig.MaxOrderAmount.Value)
+                return BadRequest(new { message = $"حداکثر مبلغ مجاز برای پرداخت با «{selectedConfig.Title}» برابر {selectedConfig.MaxOrderAmount.Value:N0} تومان است." });
+        }
+
+        var commissionFee = (selectedConfig != null && selectedConfig.CommissionPercent > 0m)
+            ? Math.Round(orderTotal * selectedConfig.CommissionPercent / 100m, 0, MidpointRounding.AwayFromZero)
+            : 0m;
+        var paymentAdditionalFee = (selectedConfig?.AdditionalFee ?? 0m) + commissionFee;
         var orderTotalWithFee = orderTotal + paymentAdditionalFee;
 
         var isSandboxRedirect = selectedConfig != null &&
             (selectedConfig.ProviderType.Equals("sandbox", StringComparison.OrdinalIgnoreCase) ||
-             (selectedConfig.Category == "online_gateway" && selectedConfig.IsSandbox));
+             (selectedConfig.Category == "online_gateway" && selectedConfig.IsSandbox) ||
+             (selectedConfig.Category == "installment" && selectedConfig.IsSandbox));
 
         string paymentSystemName;
         int paymentStatusId;
@@ -1017,7 +1132,7 @@ public class CheckoutController : ControllerBase
             paymentSystemName = selectedConfig.SystemName;
             if (isSandboxRedirect || selectedConfig.Category == "offline")
             {
-                paymentStatusId = 10; // Pending (awaits sandbox verify or COD payment)
+                paymentStatusId = 10; // Pending (awaits sandbox/BNPL verify+settle or COD payment)
                 orderStatusId = 10;   // Pending
             }
             else
@@ -1034,6 +1149,8 @@ public class CheckoutController : ControllerBase
                 "bank_transfer" => ("Payments.BankTransfer", 10, 10),
                 "wallet" => ("Payments.Wallet", 30, 20),
                 "snapppay" => ("Payments.SnappPay", 30, 20),
+                "digipay" => ("Payments.DigiPay", 30, 20),
+                "torobpay" => ("Payments.TorobPay", 30, 20),
                 _ => gateway == "saman"
                     ? ("Payments.SamanKish", 30, 20)
                     : ("Payments.BehpardakhtMellat", 30, 20)
@@ -1063,12 +1180,24 @@ public class CheckoutController : ControllerBase
 
         var now = DateTime.UtcNow;
         var customOrderNumber = $"DT-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
-        var sandboxToken = isSandboxRedirect ? $"SBX-{Guid.NewGuid():N}"[..16].ToUpperInvariant() : null;
+        var tokenPrefix = selectedConfig?.Category == "installment" ? "BNPL-" : "SBX-";
+        var sandboxToken = isSandboxRedirect ? $"{tokenPrefix}{Guid.NewGuid():N}"[..16].ToUpperInvariant() : null;
         var directTxCode = (!isSandboxRedirect && paymentStatusId == 30)
             ? $"TX-{Random.Shared.Next(10000000, 99999999)}"
             : null;
 
+        var paymentMeta = OrderPaymentMeta.FromConfig(
+            selectedConfig,
+            paymentSystemName,
+            TranslatePaymentMethod(paymentSystemName),
+            orderTotalWithFee,
+            sandboxToken);
+        if (!isSandboxRedirect && paymentStatusId == 30)
+            paymentMeta.SettledOnUtc = now;
+
         var notesParts = new List<string>();
+        notesParts.Add($"روش پرداخت: {paymentMeta.CategoryLabel} ({paymentMeta.Title})" +
+            (paymentMeta.Category == "installment" ? $" - {paymentMeta.InstallmentCount} قسط" : string.Empty));
         notesParts.Add($"نوع فاکتور: {(isLegalInvoice ? "حقوقی (رسمی)" : "حقیقی")}");
         if (isLegalInvoice && !string.IsNullOrWhiteSpace(buyerCompany))
             notesParts.Add($"خریدار حقوقی: {buyerCompany}");
@@ -1157,6 +1286,17 @@ public class CheckoutController : ControllerBase
             KeyGroup = OrderBillingSnapshot.OrderKeyGroup,
             Key = OrderBillingSnapshot.GenericAttributeKey,
             Value = billingSnapshot.Serialize(),
+            StoreId = 0,
+            CreatedOrUpdatedDateUtc = now
+        }, publishEvent: false);
+
+        // Freeze structured Online IPG / BNPL Installment payment metadata onto the Order
+        await _genericAttributeRepository.InsertAsync(new GenericAttribute
+        {
+            EntityId = order.Id,
+            KeyGroup = OrderPaymentMeta.OrderKeyGroup,
+            Key = OrderPaymentMeta.GenericAttributeKey,
+            Value = paymentMeta.Serialize(),
             StoreId = 0,
             CreatedOrUpdatedDateUtc = now
         }, publishEvent: false);
@@ -1269,7 +1409,17 @@ public class CheckoutController : ControllerBase
                 shippingStatusId = order.ShippingStatusId,
                 shippingStatus = TranslateShippingStatus(order.ShippingStatusId),
                 shippingMethod = order.ShippingMethod,
-                paymentMethod = selectedConfig?.Title ?? TranslatePaymentMethod(order.PaymentMethodSystemName),
+                paymentMethod = paymentMeta.Title,
+                paymentGateway = paymentMeta.Title,
+                paymentMethodId = paymentMeta.MethodId,
+                paymentCategory = paymentMeta.Category,
+                paymentCategoryLabel = paymentMeta.CategoryLabel,
+                paymentProviderType = paymentMeta.ProviderType,
+                paymentLogoUrl = paymentMeta.LogoUrl,
+                installmentCount = paymentMeta.InstallmentCount,
+                installmentAmount = paymentMeta.InstallmentAmount,
+                bnplPurchaseType = paymentMeta.BnplPurchaseType,
+                isSandboxPayment = paymentMeta.IsSandbox,
                 subtotal = order.OrderSubtotalInclTax,
                 productDiscount = order.OrderSubTotalDiscountInclTax,
                 shippingCost = order.OrderShippingInclTax,
@@ -1314,15 +1464,38 @@ public class CheckoutController : ControllerBase
         var methodCfg = configured.FirstOrDefault(m =>
             m.SystemName.Equals(order.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
 
+        var rawPayMeta = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderPaymentMeta.OrderKeyGroup
+                && a.Key == OrderPaymentMeta.GenericAttributeKey
+                && a.EntityId == order.Id)))
+            .FirstOrDefault()?.Value;
+        var payMeta = OrderPaymentMeta.Deserialize(rawPayMeta)
+            ?? OrderPaymentMeta.FromConfig(methodCfg, order.PaymentMethodSystemName, TranslatePaymentMethod(order.PaymentMethodSystemName), order.OrderTotal, order.AuthorizationTransactionId);
+
+        var shipAddr = order.ShippingAddressId.HasValue
+            ? await _addressRepository.GetByIdAsync(order.ShippingAddressId.Value, includeDeleted: false)
+            : billingAddress;
+
         return Ok(new
         {
             orderId = order.Id,
             orderNumber = order.CustomOrderNumber,
             amount = order.OrderTotal,
-            merchantName = "فروشگاه اینترنتی دای‌تک",
-            merchantId = methodCfg?.MerchantId ?? "SANDBOX-DAITECH-001",
-            gatewayTitle = methodCfg?.Title ?? TranslatePaymentMethod(order.PaymentMethodSystemName),
-            customerName = billingAddress != null ? $"{billingAddress.FirstName} {billingAddress.LastName}".Trim() : "مشتری دای‌تک",
+            shippingCost = order.OrderShippingInclTax,
+            shippingMethod = order.ShippingMethod ?? "ارسال استاندارد",
+            merchantName = "فروشگاه تخصصی دای‌تک",
+            merchantId = !string.IsNullOrWhiteSpace(methodCfg?.MerchantId) ? methodCfg.MerchantId : $"SANDBOX-{payMeta.ProviderType.ToUpperInvariant()}",
+            gatewayTitle = payMeta.Title,
+            paymentMethodId = payMeta.MethodId,
+            paymentCategory = payMeta.Category,
+            paymentCategoryLabel = payMeta.CategoryLabel,
+            providerType = payMeta.ProviderType,
+            logoUrl = payMeta.LogoUrl,
+            installmentCount = payMeta.InstallmentCount,
+            installmentAmount = payMeta.InstallmentAmount,
+            bnplPurchaseType = payMeta.BnplPurchaseType,
+            customerName = shipAddr != null ? $"{shipAddr.FirstName} {shipAddr.LastName}".Trim() : "مشتری دای‌تک",
+            customerPhone = shipAddr?.PhoneNumber ?? billingAddress?.PhoneNumber ?? string.Empty,
             itemsCount = items.Sum(i => i.Quantity),
             paymentStatusId = order.PaymentStatusId,
             paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
@@ -1344,39 +1517,74 @@ public class CheckoutController : ControllerBase
         if (!string.Equals(order.AuthorizationTransactionId, request.Token.Trim(), StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { message = "توکن پرداخت نامعتبر است." });
 
+        var payMetaAttr = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderPaymentMeta.OrderKeyGroup
+                && a.Key == OrderPaymentMeta.GenericAttributeKey
+                && a.EntityId == order.Id)))
+            .FirstOrDefault();
+        var configured = await LoadConfiguredPaymentMethodsAsync();
+        var methodCfg = configured.FirstOrDefault(m =>
+            m.SystemName.Equals(order.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
+        var payMeta = OrderPaymentMeta.Deserialize(payMetaAttr?.Value)
+            ?? OrderPaymentMeta.FromConfig(methodCfg, order.PaymentMethodSystemName, TranslatePaymentMethod(order.PaymentMethodSystemName), order.OrderTotal, order.AuthorizationTransactionId);
+
         var isSuccess = string.Equals(request.Status, "success", StringComparison.OrdinalIgnoreCase);
 
         if (isSuccess)
         {
             if (order.PaymentStatusId != 30)
             {
-                var refCode = $"{Random.Shared.Next(100000, 999999)}{Random.Shared.Next(1000, 9999)}";
+                var prefix = payMeta.Category == "installment" ? "BNPL" : "IPG";
+                var refCode = $"{prefix}-{Random.Shared.Next(100000, 999999)}{Random.Shared.Next(100, 999)}";
                 order.AuthorizationTransactionCode = refCode;
-                order.AuthorizationTransactionResult = string.IsNullOrWhiteSpace(request.CardNumber)
-                    ? "Sandbox Approved"
-                    : $"Sandbox Approved (Card: {request.CardNumber.Trim()})";
+                order.AuthorizationTransactionResult = payMeta.Category == "installment"
+                    ? $"BNPL Verified & Settled ({payMeta.Title} — {payMeta.InstallmentCount} installments)"
+                    : (string.IsNullOrWhiteSpace(request.CardNumber)
+                        ? $"Sandbox IPG Approved ({payMeta.Title})"
+                        : $"Sandbox IPG Approved ({payMeta.Title}, Card: {request.CardNumber.Trim()})");
                 order.PaymentStatusId = 30; // Paid
                 order.OrderStatusId = 20;   // Processing
                 order.PaidDateUtc = DateTime.UtcNow;
                 await _orderRepository.UpdateAsync(order, publishEvent: false);
+
+                payMeta.SettledOnUtc = order.PaidDateUtc;
+                if (payMetaAttr != null)
+                {
+                    payMetaAttr.Value = payMeta.Serialize();
+                    payMetaAttr.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
+                    await _genericAttributeRepository.UpdateAsync(payMetaAttr, publishEvent: false);
+                }
             }
 
             return Ok(new
             {
                 success = true,
-                message = "پرداخت با موفقیت انجام شد.",
+                message = payMeta.Category == "installment"
+                    ? $"پرداخت اقساطی از طریق {payMeta.Title} با موفقیت تایید و تسویه شد."
+                    : "پرداخت با موفقیت انجام شد.",
                 orderId = order.Id,
                 orderNumber = order.CustomOrderNumber,
                 transactionCode = order.AuthorizationTransactionCode,
                 amount = order.OrderTotal,
+                shippingCost = order.OrderShippingInclTax,
                 paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
                 orderStatus = TranslateOrderStatus(order.OrderStatusId),
-                paymentMethod = TranslatePaymentMethod(order.PaymentMethodSystemName)
+                paymentMethod = payMeta.Title,
+                paymentGateway = payMeta.Title,
+                paymentMethodId = payMeta.MethodId,
+                paymentCategory = payMeta.Category,
+                paymentCategoryLabel = payMeta.CategoryLabel,
+                paymentProviderType = payMeta.ProviderType,
+                paymentLogoUrl = payMeta.LogoUrl,
+                installmentCount = payMeta.InstallmentCount,
+                installmentAmount = payMeta.InstallmentAmount
             });
         }
         else
         {
-            order.AuthorizationTransactionResult = "Sandbox Payment Cancelled / Failed";
+            order.AuthorizationTransactionResult = payMeta.Category == "installment"
+                ? $"BNPL Cancelled / Failed ({payMeta.Title})"
+                : "Sandbox Payment Cancelled / Failed";
             await _orderRepository.UpdateAsync(order, publishEvent: false);
 
             return Ok(new
@@ -1385,7 +1593,10 @@ public class CheckoutController : ControllerBase
                 message = "پرداخت ناموفق بود یا توسط کاربر لغو شد.",
                 orderId = order.Id,
                 orderNumber = order.CustomOrderNumber,
-                paymentStatus = TranslatePaymentStatus(order.PaymentStatusId)
+                paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
+                paymentMethod = payMeta.Title,
+                paymentCategory = payMeta.Category,
+                paymentCategoryLabel = payMeta.CategoryLabel
             });
         }
     }
@@ -1428,6 +1639,15 @@ public class CheckoutController : ControllerBase
                 && a.Key == OrderBillingSnapshot.GenericAttributeKey
                 && orderIds.Contains(a.EntityId))))
             .ToDictionary(a => a.EntityId, a => OrderBillingSnapshot.Deserialize(a.Value));
+
+        var paymentMetaAttrs = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderPaymentMeta.OrderKeyGroup
+                && a.Key == OrderPaymentMeta.GenericAttributeKey
+                && orderIds.Contains(a.EntityId))))
+            .GroupBy(a => a.EntityId)
+            .ToDictionary(g => g.Key, g => OrderPaymentMeta.Deserialize(g.Last().Value));
+
+        var configuredPayMethods = await LoadConfiguredPaymentMethodsAsync();
 
         var result = new List<object>();
         foreach (var o in orders)
@@ -1484,6 +1704,19 @@ public class CheckoutController : ControllerBase
                 }
                 : null);
 
+            paymentMetaAttrs.TryGetValue(o.Id, out var payMeta);
+            if (payMeta == null)
+            {
+                var matchedCfg = configuredPayMethods.FirstOrDefault(m =>
+                    m.SystemName.Equals(o.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
+                payMeta = OrderPaymentMeta.FromConfig(
+                    matchedCfg,
+                    o.PaymentMethodSystemName,
+                    TranslatePaymentMethod(o.PaymentMethodSystemName),
+                    o.OrderTotal,
+                    o.AuthorizationTransactionId);
+            }
+
             result.Add(new
             {
                 id = o.Id,
@@ -1495,7 +1728,18 @@ public class CheckoutController : ControllerBase
                 paymentStatus = TranslatePaymentStatus(o.PaymentStatusId),
                 shippingStatus = TranslateShippingStatus(o.ShippingStatusId),
                 shippingMethod = o.ShippingMethod ?? string.Empty,
-                paymentMethod = TranslatePaymentMethod(o.PaymentMethodSystemName),
+                paymentMethod = payMeta.Title,
+                paymentGateway = payMeta.Title,
+                paymentMethodId = payMeta.MethodId,
+                paymentCategory = payMeta.Category,
+                paymentCategoryLabel = payMeta.CategoryLabel,
+                paymentProviderType = payMeta.ProviderType,
+                paymentLogoUrl = payMeta.LogoUrl,
+                installmentCount = payMeta.InstallmentCount,
+                installmentAmount = payMeta.InstallmentAmount,
+                bnplPurchaseType = payMeta.BnplPurchaseType,
+                isSandboxPayment = payMeta.IsSandbox,
+                transactionCode = o.AuthorizationTransactionCode ?? string.Empty,
                 subtotal = o.OrderSubtotalInclTax,
                 shippingCost = o.OrderShippingInclTax,
                 couponDiscount = o.OrderDiscount,
@@ -1769,11 +2013,22 @@ public class CheckoutController : ControllerBase
         "Payments.Pasargad" => "درگاه آنلاین پاسارگاد",
         "Payments.IDPay" => "درگاه آنلاین آیدی‌پی",
         "Payments.Wallet" => "کیف پول دای‌تک",
-        "Payments.SnappPay" => "پرداخت اقساطی اسنپ‌پی",
+        "Payments.SnappPay" => "اسنپ‌پی (SnappPay)",
+        "Payments.DigiPay" => "دیجی‌پی (DigiPay)",
+        "Payments.TorobPay" => "ترب‌پی (TorobPay)",
         "Payments.CashOnDelivery" => "پرداخت در محل",
         "Payments.BankTransfer" => "کارت به کارت / حواله بانکی",
         _ => string.IsNullOrWhiteSpace(sysName) ? "پرداخت آنلاین اینترنتی" : sysName
     };
+
+    public sealed class BnplEligibilityRequest
+    {
+        [JsonProperty("amount")]
+        public decimal Amount { get; set; }
+
+        [JsonProperty("gatewayId")]
+        public string? GatewayId { get; set; }
+    }
 
     public sealed class SandboxVerifyRequest
     {

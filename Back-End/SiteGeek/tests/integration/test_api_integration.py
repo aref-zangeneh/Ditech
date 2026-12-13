@@ -24,6 +24,7 @@ import urllib.request
 import uuid
 
 BACKEND_NIMA = os.environ.get("DAITECH_BACKEND_NIMA_URL", "http://localhost:5003")
+ADMIN_NIMA = os.environ.get("DAITECH_ADMIN_NIMA_URL", "http://localhost:5004")
 FRONTEND_PROXY = os.environ.get("DAITECH_FRONTEND_NIMA_URL", "http://localhost:3001")
 BACKEND_MAIN = os.environ.get("DAITECH_BACKEND_MAIN_URL", "http://localhost:5001")
 DB_CONTAINER = os.environ.get("DAITECH_DB_CONTAINER", "daitech-db")
@@ -159,6 +160,7 @@ def cleanup_synthetic_db_records():
     # 2. Clean synthetic orders + order items + order notes + reward points
     if CREATED_ORDER_IDS:
         oids = ",".join(str(int(x)) for x in set(CREATED_ORDER_IDS))
+        sql_parts.append(f'DELETE FROM "GenericAttribute" WHERE "KeyGroup" = \'Order\' AND "EntityId" IN ({oids});')
         sql_parts.append(f'DELETE FROM "OrderNote" WHERE "OrderId" IN ({oids});')
         sql_parts.append(f'DELETE FROM "OrderItem" WHERE "OrderId" IN ({oids});')
         sql_parts.append(f'DELETE FROM "Order" WHERE "Id" IN ({oids});')
@@ -215,6 +217,13 @@ def cleanup_synthetic_db_records():
                 f'DELETE FROM "GiftCardUsageHistory" WHERE "UsedWithOrderId" IN (SELECT "Id" FROM "Order" WHERE "CustomerId" IN ({cid_csv}));'
             )
             sql_parts.append(
+                f'DELETE FROM "GenericAttribute" WHERE "KeyGroup" = \'Order\' '
+                f'AND "EntityId" IN (SELECT "Id" FROM "Order" WHERE "CustomerId" IN ({cid_csv}));'
+            )
+            sql_parts.append(
+                f'DELETE FROM "WalletHistory" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
                 f'DELETE FROM "Order" WHERE "CustomerId" IN ({cid_csv});'
             )
             sql_parts.append(
@@ -246,7 +255,7 @@ def cleanup_synthetic_db_records():
                 f'DELETE FROM "Log" WHERE "CustomerId" IN ({cid_csv});'
             )
             sql_parts.append(
-                f'DELETE FROM "Address" WHERE "FirstName" LIKE \'تست-اتوماتیک%\';'
+                f'DELETE FROM "Address" WHERE "FirstName" LIKE \'تست-%\' AND "Id" NOT IN (SELECT "BillingAddressId" FROM "Order") AND "Id" NOT IN (SELECT "ShippingAddressId" FROM "Order" WHERE "ShippingAddressId" IS NOT NULL);'
             )
             sql_parts.append(
                 f'DELETE FROM "Customer" WHERE "Id" IN ({cid_csv});'
@@ -2784,6 +2793,432 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
                 headers=admin_hdrs,
             )
             self.assertEqual(s_rest, 200)
+
+    def test_28_admin_daitech_branding_and_favicons(self):
+        """Verify Admin Panel & Storefront serve DaiTech branding/favicons with zero nopCommerce leaks."""
+        asset_urls = [
+            f"{ADMIN_NIMA}/favicon.ico",
+            f"{ADMIN_NIMA}/icons/icons_0/favicon.ico",
+            f"{ADMIN_NIMA}/icons/icons_0/favicon-32x32.png",
+            f"{ADMIN_NIMA}/icons/icons_0/apple-touch-icon.png",
+            f"{ADMIN_NIMA}/css/admin/images/logo.png",
+            f"{ADMIN_NIMA}/css/admin/images/logo-mini.png",
+            f"{FRONTEND_PROXY}/favicon.ico",
+            f"{FRONTEND_PROXY}/favicon-32x32.png",
+            f"{FRONTEND_PROXY}/apple-touch-icon.png",
+        ]
+        for url in asset_urls:
+            with urllib.request.urlopen(url, timeout=10) as resp:
+                self.assertEqual(resp.status, 200, f"Asset failed: {url}")
+                data = resp.read()
+                self.assertGreater(len(data), 100, f"Asset unexpectedly tiny: {url}")
+
+        # Verify Admin webmanifest & favicon html_code carry DaiTech branding
+        with urllib.request.urlopen(f"{ADMIN_NIMA}/icons/icons_0/site.webmanifest", timeout=10) as resp:
+            manifest = json.loads(resp.read().decode("utf-8"))
+            self.assertIn("دای‌تک", manifest.get("name", ""))
+            self.assertEqual(manifest.get("theme_color"), "#F57313")
+
+        with urllib.request.urlopen(f"{ADMIN_NIMA}/icons/icons_0/html_code.html", timeout=10) as resp:
+            head_html = resp.read().decode("utf-8")
+            self.assertIn("?v=daitech", head_html)
+            self.assertIn("#F57313", head_html)
+
+        # Verify Admin login/root HTML has zero nopCommerce / ناپ‌کامرس strings
+        with urllib.request.urlopen(f"{ADMIN_NIMA}/login", timeout=10) as resp:
+            login_html = resp.read().decode("utf-8", errors="ignore")
+            self.assertNotIn("nopcommerce", login_html.lower())
+            self.assertNotIn("ناپ‌کامرس", login_html)
+            self.assertIn("daitech-naav.png", login_html)
+
+    def test_29_admin_multi_gateway_ipg_and_bnpl_crud_with_custom_logos(self):
+        """Verify Admin can define multiple Online IPGs & BNPL Installment gateways + upload custom logos."""
+        import base64
+
+        # 1. Unauthenticated access must return 401
+        s_unauth, _, _ = api_request(FRONTEND_PROXY, "/api/admin/payment-methods")
+        self.assertEqual(s_unauth, 401)
+
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200)
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        # 2. Default catalog must include multiple Online IPGs + SnappPay, DigiPay, TorobPay
+        s_list, d_list, _ = api_request(
+            FRONTEND_PROXY, "/api/admin/payment-methods", headers=admin_hdrs
+        )
+        self.assertEqual(s_list, 200)
+        methods = d_list.get("paymentMethods", [])
+        ids = {m["id"] for m in methods}
+        for required_id in ("sandbox", "behpardakht", "saman", "wallet", "snapppay", "digipay", "torobpay"):
+            self.assertIn(required_id, ids, f"Missing built-in payment method {required_id}")
+
+        created_ids = []
+        uploaded_pic_ids = []
+        png_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+
+        def upload_logo(gw_id, fname):
+            boundary = f"----DaitechPayLogo{gw_id}"
+            body = (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\n'
+                f"Content-Type: image/png\r\n\r\n"
+            ).encode("utf-8") + png_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+            req = urllib.request.Request(
+                f"{BACKEND_NIMA}/api/admin/payment-methods/{gw_id}/logo",
+                data=body,
+                method="POST",
+                headers={
+                    "Authorization": f"Bearer {d_alog['token']}",
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=15) as r:
+                self.assertEqual(r.status, 200)
+                return json.loads(r.read().decode("utf-8"))
+
+        try:
+            # 3. Create custom Online IPG gateway #2 (Pasargad)
+            s_c1, d_c1, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/payment-methods",
+                "POST",
+                {
+                    "id": "test-pasargad-ipg",
+                    "title": "درگاه تستی پاسارگاد",
+                    "description": "پرداخت آنلاین آزمایشی پاسارگاد",
+                    "category": "online_gateway",
+                    "providerType": "pasargad",
+                    "isActive": True,
+                    "isSandbox": True,
+                    "merchantId": "PEP-998877",
+                    "terminalId": "TRM-1234",
+                    "displayOrder": 50,
+                },
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_c1, 200, f"Create IPG failed: {d_c1}")
+            ipg_id = d_c1["paymentMethod"]["id"]
+            created_ids.append(ipg_id)
+
+            # Upload custom logo for custom IPG
+            up1 = upload_logo(ipg_id, "pasargad.png")
+            pic1 = up1["pictureId"]
+            uploaded_pic_ids.append(pic1)
+            self.assertEqual(up1["logoUrl"], f"/api/pictures/{pic1}")
+
+            # 4. Create custom BNPL Installment gateway (6 installments)
+            s_c2, d_c2, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/admin/payment-methods",
+                "POST",
+                {
+                    "id": "test-custom-bnpl",
+                    "title": "درگاه اقساطی تستی تارا",
+                    "description": "پرداخت در ۶ قسط ماهانه",
+                    "category": "installment",
+                    "providerType": "tara",
+                    "isActive": True,
+                    "isSandbox": True,
+                    "clientId": "tara-client-01",
+                    "clientSecret": "tara-secret-01",
+                    "installmentCount": 6,
+                    "installmentSubtitle": "پرداخت در ۶ قسط ماهانه بدون کارمزد",
+                    "bnplPurchaseType": "bnpl",
+                    "minOrderAmount": 500000,
+                    "maxOrderAmount": 900000000,
+                    "displayOrder": 51,
+                },
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_c2, 200, f"Create BNPL failed: {d_c2}")
+            bnpl_id = d_c2["paymentMethod"]["id"]
+            created_ids.append(bnpl_id)
+
+            # Upload custom logo for custom BNPL gateway
+            up2 = upload_logo(bnpl_id, "tara.png")
+            pic2 = up2["pictureId"]
+            uploaded_pic_ids.append(pic2)
+            self.assertEqual(up2["logoUrl"], f"/api/pictures/{pic2}")
+
+            # 5. Verify both uploaded logos serve as valid PNG bytes via /api/pictures/{id}
+            for pid in (pic1, pic2):
+                with urllib.request.urlopen(f"{FRONTEND_PROXY}/api/pictures/{pid}", timeout=10) as pr:
+                    self.assertEqual(pr.status, 200)
+                    self.assertEqual(pr.read(), png_bytes)
+
+            # 6. Verify Storefront GET /api/checkout/payment-methods live-reflects both gateways & logos
+            s_pub, d_pub, _ = api_request(FRONTEND_PROXY, "/api/checkout/payment-methods")
+            self.assertEqual(s_pub, 200)
+            pub_map = {m["id"]: m for m in d_pub.get("paymentMethods", [])}
+            self.assertIn(ipg_id, pub_map)
+            self.assertEqual(pub_map[ipg_id]["logoUrl"], f"/api/pictures/{pic1}")
+            self.assertEqual(pub_map[ipg_id]["category"], "online_gateway")
+            self.assertIn(bnpl_id, pub_map)
+            self.assertEqual(pub_map[bnpl_id]["logoUrl"], f"/api/pictures/{pic2}")
+            self.assertEqual(pub_map[bnpl_id]["category"], "installment")
+            self.assertEqual(pub_map[bnpl_id]["installmentCount"], 6)
+        finally:
+            for cid in created_ids:
+                api_request(
+                    FRONTEND_PROXY,
+                    f"/api/admin/payment-methods/{cid}",
+                    "DELETE",
+                    headers=admin_hdrs,
+                )
+            if AUTO_CLEANUP_DB and uploaded_pic_ids:
+                ids_sql = ",".join(str(int(x)) for x in uploaded_pic_ids)
+                subprocess.run(
+                    [
+                        "docker", "exec", DB_CONTAINER, "psql", "-U", "postgres", "-d", "SiteGeek",
+                        "-c", f'DELETE FROM "PictureBinary" WHERE "PictureId" IN ({ids_sql}); DELETE FROM "Picture" WHERE "Id" IN ({ids_sql});',
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+
+    def test_30_bnpl_eligibility_snapppay_digipay_torobpay_and_bounds(self):
+        """Verify BNPL eligibility API for SnappPay, DigiPay, TorobPay + min/max amount enforcement."""
+        # 1. Valid order amount (40,000,000 Toman) -> all 3 BNPL providers eligible with 4 installments
+        s_ok, d_ok, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/bnpl/eligibility",
+            "POST",
+            {"amount": 40000000},
+        )
+        self.assertEqual(s_ok, 200, f"BNPL eligibility failed: {d_ok}")
+        by_id = {g["id"]: g for g in d_ok.get("gateways", [])}
+        for provider in ("snapppay", "digipay", "torobpay"):
+            self.assertIn(provider, by_id, f"Missing BNPL provider {provider} in eligibility")
+            g = by_id[provider]
+            self.assertTrue(g["eligible"], f"Expected {provider} eligible for 40M Toman")
+            self.assertEqual(g["installmentCount"], 4)
+            self.assertEqual(float(g["monthlyAmount"]), 10000000.0)
+            self.assertEqual(float(g["amountRials"]), 400000000.0)
+            self.assertTrue(g.get("logoUrl"))
+
+        # 2. Below minimum (1,000 Toman < 100,000 min) -> ineligible with Persian reason
+        s_low, d_low, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/bnpl/eligibility",
+            "POST",
+            {"amount": 1000},
+        )
+        self.assertEqual(s_low, 200)
+        for g in d_low.get("gateways", []):
+            if g["id"] in ("snapppay", "digipay", "torobpay"):
+                self.assertFalse(g["eligible"])
+                self.assertIn("حداقل", g.get("reason", ""))
+
+        # 3. Above maximum (5,000,000,000 Toman > 1,000,000,000 max) -> ineligible with Persian reason
+        s_hi, d_hi, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/bnpl/eligibility",
+            "POST",
+            {"amount": 5000000000},
+        )
+        self.assertEqual(s_hi, 200)
+        for g in d_hi.get("gateways", []):
+            if g["id"] in ("snapppay", "digipay", "torobpay"):
+                self.assertFalse(g["eligible"])
+                self.assertIn("حداکثر", g.get("reason", ""))
+
+    def test_31_online_ipg_sandbox_checkout_and_order_payment_details(self):
+        """End-to-end Online IPG Sandbox checkout -> verify/settle -> verify exact payment type in /api/orders."""
+        hdrs = self._create_authenticated_user()
+        s_addr, d_addr, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "تست-درگاه-آنلاین",
+                "lastName": "دای‌تک",
+                "phoneNumber": "09125551122",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "خیابان ولیعصر پلاک ۲۲",
+                "zipPostalCode": "1511912345",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_addr, 200)
+        addr_id = d_addr["address"]["id"]
+
+        s_add, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items",
+            "POST",
+            {"productId": 8, "quantity": 1},
+            headers=hdrs,
+        )
+        self.assertEqual(s_add, 200)
+
+        s_ord, d_ord, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "shippingAddressId": addr_id,
+                "billingSameAsShipping": True,
+                "shippingMethodId": "pickup",
+                "paymentMethod": "online",
+                "paymentGateway": "sandbox",
+                "buyerType": "individual",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_ord, 200, f"Online IPG order failed: {d_ord}")
+        self.assertTrue(d_ord.get("requiresPaymentRedirect"))
+        token = d_ord.get("paymentToken")
+        self.assertTrue(token and token.startswith("SBX-"))
+        order = d_ord["order"]
+        CREATED_ORDER_IDS.append(order["id"])
+        self.assertEqual(order["paymentCategory"], "online_gateway")
+        self.assertEqual(order["paymentStatusId"], 10)
+
+        # Sandbox session check
+        s_sess, d_sess, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/checkout/sandbox/{order['id']}?token={token}",
+            headers=hdrs,
+        )
+        self.assertEqual(s_sess, 200)
+        self.assertEqual(d_sess["paymentCategory"], "online_gateway")
+        self.assertFalse(d_sess["isPaid"])
+
+        # Sandbox approve / settle
+        s_ver, d_ver, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/sandbox/verify",
+            "POST",
+            {"orderId": order["id"], "token": token, "status": "success", "cardNumber": "6037-9918-0000-1234"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_ver, 200)
+        self.assertTrue(d_ver.get("success"))
+        self.assertTrue(str(d_ver.get("transactionCode", "")).startswith("IPG-"))
+        self.assertEqual(d_ver.get("paymentCategory"), "online_gateway")
+
+        # Verify persisted order in /api/orders clearly identifies Online IPG payment type
+        s_my, d_my, _ = api_request(FRONTEND_PROXY, "/api/orders", headers=hdrs)
+        self.assertEqual(s_my, 200)
+        found = next((o for o in d_my.get("orders", []) if o["id"] == order["id"]), None)
+        self.assertIsNotNone(found)
+        self.assertEqual(found["paymentStatusId"], 30)
+        self.assertEqual(found["orderStatusId"], 20)
+        self.assertEqual(found["paymentCategory"], "online_gateway")
+        self.assertIn("پرداخت آنلاین", found["paymentCategoryLabel"])
+        self.assertEqual(found["transactionCode"], d_ver["transactionCode"])
+
+    def test_32_bnpl_installment_e2e_snapppay_digipay_torobpay(self):
+        """End-to-end BNPL Installment checkout + Sandbox Verify/Settle + User Order persistence for SnappPay, DigiPay & TorobPay."""
+        hdrs = self._create_authenticated_user()
+        s_addr, d_addr, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "firstName": "تست-اقساطی",
+                "lastName": "دای‌تک",
+                "phoneNumber": "09126663344",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "بلوار میرداماد پلاک ۴۰",
+                "zipPostalCode": "1548912345",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_addr, 200)
+        addr_id = d_addr["address"]["id"]
+
+        for provider_id in ("snapppay", "digipay", "torobpay"):
+            s_add, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/cart/items",
+                "POST",
+                {"productId": 8, "quantity": 1},
+                headers=hdrs,
+            )
+            self.assertEqual(s_add, 200)
+
+            s_ord, d_ord, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/checkout/orders",
+                "POST",
+                {
+                    "shippingAddressId": addr_id,
+                    "billingSameAsShipping": True,
+                    "shippingMethodId": "pickup",
+                    "paymentMethod": "installment",
+                    "paymentGateway": provider_id,
+                    "buyerType": "individual",
+                },
+                headers=hdrs,
+            )
+            self.assertEqual(s_ord, 200, f"BNPL order failed for {provider_id}: {d_ord}")
+            self.assertTrue(d_ord.get("requiresPaymentRedirect"), f"Expected redirect for {provider_id}")
+            token = d_ord.get("paymentToken")
+            self.assertTrue(token and token.startswith("BNPL-"), f"Expected BNPL token for {provider_id}, got {token}")
+            order = d_ord["order"]
+            CREATED_ORDER_IDS.append(order["id"])
+
+            self.assertEqual(order["paymentCategory"], "installment")
+            self.assertEqual(order["paymentProviderType"], provider_id)
+            self.assertEqual(order["installmentCount"], 4)
+            self.assertGreater(float(order["installmentAmount"]), 0)
+            self.assertTrue(order.get("paymentLogoUrl"))
+
+            # Verify BNPL Sandbox Session
+            s_sess, d_sess, _ = api_request(
+                FRONTEND_PROXY,
+                f"/api/checkout/sandbox/{order['id']}?token={token}",
+                headers=hdrs,
+            )
+            self.assertEqual(s_sess, 200)
+            self.assertEqual(d_sess["paymentCategory"], "installment")
+            self.assertEqual(d_sess["providerType"], provider_id)
+            self.assertEqual(d_sess["installmentCount"], 4)
+            self.assertTrue(d_sess.get("logoUrl"))
+
+            # Verify & Settle BNPL transaction
+            s_ver, d_ver, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/checkout/sandbox/verify",
+                "POST",
+                {"orderId": order["id"], "token": token, "status": "success"},
+                headers=hdrs,
+            )
+            self.assertEqual(s_ver, 200)
+            self.assertTrue(d_ver.get("success"))
+            self.assertTrue(str(d_ver.get("transactionCode", "")).startswith("BNPL-"))
+            self.assertEqual(d_ver.get("paymentCategory"), "installment")
+            self.assertEqual(d_ver.get("paymentProviderType"), provider_id)
+            self.assertEqual(d_ver.get("installmentCount"), 4)
+
+            # Confirm exact BNPL details persisted in User Order History (/api/orders)
+            s_my, d_my, _ = api_request(FRONTEND_PROXY, "/api/orders", headers=hdrs)
+            self.assertEqual(s_my, 200)
+            found = next((o for o in d_my.get("orders", []) if o["id"] == order["id"]), None)
+            self.assertIsNotNone(found)
+            self.assertEqual(found["paymentStatusId"], 30)
+            self.assertEqual(found["orderStatusId"], 20)
+            self.assertEqual(found["paymentCategory"], "installment")
+            self.assertIn("اقساطی", found["paymentCategoryLabel"])
+            self.assertEqual(found["paymentProviderType"], provider_id)
+            self.assertEqual(found["installmentCount"], 4)
+            self.assertGreater(float(found["installmentAmount"]), 0)
+            self.assertTrue(found.get("paymentLogoUrl"))
+            self.assertEqual(found["transactionCode"], d_ver["transactionCode"])
 
 
 if __name__ == "__main__":
