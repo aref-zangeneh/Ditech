@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import axiosInstance from "@/lib/axios";
-import { formatPrice } from "@/lib/formatPrice";
+import { formatPrice, toPersianDigits } from "@/lib/formatPrice";
 import OrderResponseView from "../../../../components/checkout/OrderResponseView";
 
 function SandboxGatewayContent() {
@@ -21,7 +21,7 @@ function SandboxGatewayContent() {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
 
-  // Pre-filled test card fields for instant 1-click testing
+  // Pre-filled test fields for instant 1-click testing (Online IPG & BNPL)
   const [cardNumber, setCardNumber] = useState("6037-9918-0000-1234");
   const [cvv2, setCvv2] = useState("412");
   const [expMonth, setExpMonth] = useState("09");
@@ -50,8 +50,14 @@ function SandboxGatewayContent() {
               orderNumber: res.data.orderNumber,
               transactionCode: res.data.transactionCode,
               amount: res.data.amount,
+              shippingCost: res.data.shippingCost,
               paymentStatus: res.data.paymentStatus,
               paymentMethod: res.data.gatewayTitle,
+              paymentCategory: res.data.paymentCategory,
+              paymentCategoryLabel: res.data.paymentCategoryLabel,
+              paymentLogoUrl: res.data.logoUrl,
+              installmentCount: res.data.installmentCount,
+              installmentAmount: res.data.installmentAmount,
             });
           }
         }
@@ -81,7 +87,7 @@ function SandboxGatewayContent() {
         orderId: Number(orderId),
         token,
         status,
-        cardNumber,
+        cardNumber: session?.paymentCategory === "installment" ? "" : cardNumber,
       });
       setResult(res.data);
       qc.invalidateQueries({ queryKey: ["cart"] });
@@ -162,6 +168,14 @@ function SandboxGatewayContent() {
             result.paymentMethod ||
             session?.gatewayTitle ||
             "درگاه بانکی سندباکس",
+          paymentCategory: result.paymentCategory || session?.paymentCategory || "online_gateway",
+          paymentCategoryLabel:
+            result.paymentCategoryLabel ||
+            session?.paymentCategoryLabel ||
+            "پرداخت آنلاین",
+          paymentLogoUrl: result.paymentLogoUrl || session?.logoUrl || "",
+          installmentCount: result.installmentCount || session?.installmentCount || 1,
+          installmentAmount: result.installmentAmount || session?.installmentAmount || 0,
           paidAt: nowFormatted,
           createdAt: dateOnlyFormatted,
           shippingCost: result.shippingCost ?? session?.shippingCost ?? 0,
@@ -177,95 +191,191 @@ function SandboxGatewayContent() {
     );
   }
 
+  const isBnpl = session?.paymentCategory === "installment";
+  const installmentCount = Math.max(2, Number(session?.installmentCount || 4));
+  const totalAmount = Number(session?.amount || 0);
+  const installmentAmount =
+    Number(session?.installmentAmount || 0) ||
+    Math.round(totalAmount / installmentCount);
+
+  const installmentSchedule = Array.from({ length: installmentCount }, (_, idx) => {
+    const isLast = idx === installmentCount - 1;
+    const amt = isLast
+      ? Math.max(0, totalAmount - installmentAmount * (installmentCount - 1))
+      : installmentAmount;
+    return {
+      index: idx + 1,
+      dueLabel: idx === 0 ? "هم‌اکنون (قسط اول)" : `${toPersianDigits(idx)} ماه آینده`,
+      amount: amt,
+    };
+  });
+
   return (
-    <div className="max-w-[780px] mx-auto px-4 py-10 yekanImp">
+    <div className="max-w-[820px] mx-auto px-4 py-10 yekanImp">
       {/* Sandbox Banner */}
       <div className="mb-5 bg-amber-50 border border-amber-300 rounded-[14px] px-5 py-3 flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2 text-amber-900 text-[13px] font-[600]">
-          <span>🧪</span>
-          <span>محیط آزمایشی درگاه بانکی (سندباکس دای‌تک) — هیچ وجه واقعی کسر نمی‌شود</span>
+          <span>
+            {isBnpl
+              ? "شبیه‌ساز درگاه پرداخت اقساطی (سندباکس BNPL دای‌تک) — هیچ اعتبار واقعی کسر نمی‌شود"
+              : "محیط آزمایشی درگاه بانکی (سندباکس IPG دای‌تک) — هیچ وجه واقعی کسر نمی‌شود"}
+          </span>
         </div>
         <span className="text-[11px] bg-amber-200/80 text-amber-900 px-2.5 py-0.5 rounded-full font-[600]">
-          SANDBOX MODE
+          {isBnpl ? "BNPL SANDBOX" : "IPG SANDBOX"}
         </span>
       </div>
 
       <div className="bg-white border border-[#E6E7EF] rounded-[22px] overflow-hidden shadow-xs">
-        {/* Shaparak-style Header */}
-        <div className="bg-[#1E293B] text-white px-6 py-5 flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <p className="text-[11px] text-slate-300">شبیه‌ساز پرداخت اینترنتی شاپرک</p>
-            <h1 className="text-[18px] font-[700] mt-0.5">
-              {session?.gatewayTitle || "درگاه بانکی تست (سندباکس)"}
-            </h1>
+        {/* Header */}
+        <div
+          className={`${
+            isBnpl ? "bg-[#292A33]" : "bg-[#1E293B]"
+          } text-white px-6 py-5 flex items-center justify-between flex-wrap gap-4`}
+        >
+          <div className="flex items-center gap-3.5">
+            {session?.logoUrl && (
+              <div className="bg-white rounded-[10px] px-3 py-1.5 flex items-center justify-center h-[44px]">
+                <img
+                  src={session.logoUrl}
+                  alt={session.gatewayTitle}
+                  className="max-h-[30px] max-w-[96px] object-contain"
+                />
+              </div>
+            )}
+            <div>
+              <p className="text-[11px] text-slate-300">
+                {session?.paymentCategoryLabel ||
+                  (isBnpl ? "پرداخت اقساطی (BNPL)" : "شبیه‌ساز پرداخت اینترنتی شاپرک")}
+              </p>
+              <h1 className="text-[18px] font-[700] mt-0.5">
+                {session?.gatewayTitle || "درگاه پرداخت آزمایشی (سندباکس)"}
+              </h1>
+            </div>
           </div>
           <div className="text-left" dir="ltr">
-            <p className="text-[11px] text-slate-300">Merchant ID</p>
+            <p className="text-[11px] text-slate-300">
+              {isBnpl ? "BNPL Provider" : "Merchant ID"}
+            </p>
             <p className="text-[13px] font-mono text-amber-300">{session?.merchantId}</p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 p-6">
-          {/* Card Form */}
+          {/* Left Main Action Column */}
           <div className="md:col-span-7 space-y-4">
-            <h2 className="text-[14px] font-[700] text-[#292A33] border-b border-[#E6E7EF] pb-2">
-              اطلاعات کارت بانکی (تستی — پیش‌فرض پر شده)
-            </h2>
+            {isBnpl ? (
+              <>
+                <h2 className="text-[14px] font-[700] text-[#292A33] border-b border-[#E6E7EF] pb-2">
+                  جدول بازپرداخت {toPersianDigits(installmentCount)} قسطه ({session?.gatewayTitle})
+                </h2>
 
-            <div>
-              <label className="block text-[12px] text-[#6F7285] mb-1">شماره کارت</label>
-              <input
-                type="text"
-                dir="ltr"
-                value={cardNumber}
-                onChange={(e) => setCardNumber(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center tracking-wider"
-              />
-            </div>
+                <div className="rounded-[14px] border border-[#E6E7EF] overflow-hidden">
+                  <div className="bg-[#F9F9FD] px-4 py-2.5 flex items-center justify-between text-[12px] font-[600] text-[#6F7285]">
+                    <span>سررسید قسط</span>
+                    <span>مبلغ قسط</span>
+                  </div>
+                  <div className="divide-y divide-[#E6E7EF]">
+                    {installmentSchedule.map((row) => (
+                      <div
+                        key={row.index}
+                        className="px-4 py-3 flex items-center justify-between text-[13px]"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`w-6 h-6 rounded-full text-[11px] font-[700] flex items-center justify-center ${
+                              row.index === 1
+                                ? "bg-[#FFF3EB] text-[#F57313]"
+                                : "bg-[#F1F1FB] text-[#6F7285]"
+                            }`}
+                          >
+                            {toPersianDigits(row.index)}
+                          </span>
+                          <span className="text-[#292A33] font-[500]">{row.dueLabel}</span>
+                        </div>
+                        <span className="font-[700] text-[#292A33]">
+                          {formatPrice(row.amount)} تومان
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[12px] text-[#6F7285] mb-1">CVV2</label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={cvv2}
-                  onChange={(e) => setCvv2(e.target.value)}
-                  className="w-full h-11 px-3 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] text-[#6F7285] mb-1">ماه انقضا</label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={expMonth}
-                  onChange={(e) => setExpMonth(e.target.value)}
-                  className="w-full h-11 px-3 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] text-[#6F7285] mb-1">سال انقضا</label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={expYear}
-                  onChange={(e) => setExpYear(e.target.value)}
-                  className="w-full h-11 px-3 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
-                />
-              </div>
-            </div>
+                <div>
+                  <label className="block text-[12px] text-[#6F7285] mb-1">
+                    کد تایید پیامکی اعتبارسنجی (تستی)
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="text-[14px] font-[700] text-[#292A33] border-b border-[#E6E7EF] pb-2">
+                  اطلاعات کارت بانکی (تستی — پیش‌فرض پر شده)
+                </h2>
 
-            <div>
-              <label className="block text-[12px] text-[#6F7285] mb-1">رمز دوم پویا (تستی)</label>
-              <input
-                type="text"
-                dir="ltr"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
-              />
-            </div>
+                <div>
+                  <label className="block text-[12px] text-[#6F7285] mb-1">شماره کارت</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center tracking-wider"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[12px] text-[#6F7285] mb-1">CVV2</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={cvv2}
+                      onChange={(e) => setCvv2(e.target.value)}
+                      className="w-full h-11 px-3 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] text-[#6F7285] mb-1">ماه انقضا</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={expMonth}
+                      onChange={(e) => setExpMonth(e.target.value)}
+                      className="w-full h-11 px-3 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] text-[#6F7285] mb-1">سال انقضا</label>
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={expYear}
+                      onChange={(e) => setExpYear(e.target.value)}
+                      className="w-full h-11 px-3 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] text-[#6F7285] mb-1">رمز دوم پویا (تستی)</label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[14px] font-mono text-center"
+                  />
+                </div>
+              </>
+            )}
 
             {error && (
               <div className="p-3 rounded-[10px] bg-red-50 border border-red-200 text-red-700 text-[12px]">
@@ -280,7 +390,11 @@ function SandboxGatewayContent() {
                 onClick={() => handleAction("success")}
                 className="flex-1 h-12 rounded-[12px] bg-green-600 hover:bg-green-700 text-white text-[14px] font-[700] cursor-pointer disabled:opacity-60 transition-colors"
               >
-                {submitting ? "در حال پردازش..." : "پرداخت موفق (تایید تراکنش)"}
+                {submitting
+                  ? "در حال تایید و تسویه..."
+                  : isBnpl
+                  ? "تایید و تکمیل پرداخت اقساطی"
+                  : "پرداخت موفق (تایید تراکنش)"}
               </button>
               <button
                 type="button"
@@ -298,30 +412,44 @@ function SandboxGatewayContent() {
             <h2 className="text-[14px] font-[700] text-[#292A33] border-b border-[#E6E7EF] pb-2">
               اطلاعات پذیرنده و سفارش
             </h2>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-[#6F7285]">نام پذیرنده:</span>
               <span className="font-[600] text-[#292A33]">{session?.merchantName}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
+              <span className="text-[#6F7285]">نوع پرداخت:</span>
+              <span className="font-[600] text-[#F57313]">
+                {session?.paymentCategoryLabel || (isBnpl ? "پرداخت اقساطی" : "پرداخت آنلاین")}
+              </span>
+            </div>
+            <div className="flex justify-between gap-2">
               <span className="text-[#6F7285]">خریدار:</span>
               <span className="font-[600] text-[#292A33]">{session?.customerName}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-[#6F7285]">شماره سفارش:</span>
               <span className="font-[700] text-[#292A33]" dir="ltr">
                 {session?.orderNumber}
               </span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span className="text-[#6F7285]">تعداد اقلام:</span>
               <span className="font-[600] text-[#292A33]">
                 {formatPrice(session?.itemsCount || 0)} عدد
               </span>
             </div>
+            {isBnpl && (
+              <div className="flex justify-between gap-2 pt-2 border-t border-[#E6E7EF]">
+                <span className="text-[#6F7285]">قسط اول (هم‌اکنون):</span>
+                <span className="font-[700] text-[#14C753]">
+                  {formatPrice(installmentSchedule[0]?.amount || 0)} تومان
+                </span>
+              </div>
+            )}
             <div className="pt-3 border-t border-[#E6E7EF] flex items-center justify-between">
-              <span className="font-[600] text-[#292A33]">مبلغ قابل پرداخت:</span>
+              <span className="font-[600] text-[#292A33]">مبلغ کل سفارش:</span>
               <span className="text-[16px] font-[800] text-[#F57313]">
-                {formatPrice(session?.amount || 0)} تومان
+                {formatPrice(totalAmount)} تومان
               </span>
             </div>
           </div>

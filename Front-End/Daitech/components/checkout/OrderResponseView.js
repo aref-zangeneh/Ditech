@@ -30,8 +30,24 @@ export default function OrderResponseView({
 
   const gatewayName =
     order?.gatewayName ||
+    order?.paymentGateway ||
     order?.paymentMethod ||
     DEMO_ORDER_SUCCESS.gatewayName;
+
+  const paymentCategory = order?.paymentCategory || "online_gateway";
+  const paymentCategoryLabel =
+    order?.paymentCategoryLabel ||
+    (paymentCategory === "installment"
+      ? "پرداخت اقساطی (BNPL)"
+      : paymentCategory === "wallet"
+      ? "کیف پول دای‌تک"
+      : paymentCategory === "offline"
+      ? "پرداخت در محل"
+      : "پرداخت آنلاین");
+  const isInstallment = paymentCategory === "installment";
+  const installmentCount = Number(order?.installmentCount || 4);
+  const installmentAmount = Number(order?.installmentAmount || 0);
+  const paymentLogoUrl = order?.paymentLogoUrl || "";
 
   const paidAt = order?.paidAt || DEMO_ORDER_SUCCESS.paidAt;
 
@@ -71,7 +87,14 @@ export default function OrderResponseView({
       : "/profile?tab=orders";
 
   const row1 = [
-    { label: "درگاه پرداخت", value: gatewayName },
+    {
+      label: "درگاه و نوع پرداخت",
+      value: gatewayName,
+      sub: isInstallment
+        ? `${paymentCategoryLabel} • ${toPersianDigits(installmentCount)} قسط`
+        : paymentCategoryLabel,
+      logo: paymentLogoUrl,
+    },
     { label: "تاریخ و ساعت پرداخت", value: toPersianDigits(paidAt) },
     {
       label: "هزینه ارسال",
@@ -176,13 +199,25 @@ export default function OrderResponseView({
             <div className="grid grid-cols-2 md:flex md:items-center md:justify-between gap-y-[22px] gap-x-[16px] md:gap-[0px]">
               {row1.map((cell, idx) => (
                 <React.Fragment key={cell.label}>
-                  <div className="flex-1 flex flex-col items-center justify-center gap-[8px] text-center px-2">
+                  <div className="flex-1 flex flex-col items-center justify-center gap-[6px] text-center px-2">
                     <span className="text-[12px] sm:text-[13px] font-[400] text-[#292A33]">
                       {cell.label}
                     </span>
-                    <span className="text-[13px] font-[600] text-[#292A33] faNum">
-                      {cell.value}
+                    <span className="text-[13px] font-[600] text-[#292A33] faNum inline-flex items-center justify-center gap-1.5">
+                      {cell.logo && (
+                        <img
+                          src={cell.logo}
+                          alt={cell.value}
+                          className="h-[18px] max-w-[54px] object-contain"
+                        />
+                      )}
+                      <span>{cell.value}</span>
                     </span>
+                    {cell.sub && (
+                      <span className="text-[11px] font-[500] text-[#F57313]">
+                        {cell.sub}
+                      </span>
+                    )}
                   </div>
                   {idx < row1.length - 1 && (
                     <div
@@ -201,13 +236,25 @@ export default function OrderResponseView({
             <div className="grid grid-cols-2 md:flex md:items-center md:justify-between gap-y-[22px] gap-x-[16px] md:gap-[0px]">
               {row2.map((cell, idx) => (
                 <React.Fragment key={cell.label}>
-                  <div className="flex-1 flex flex-col items-center justify-center gap-[8px] text-center px-2">
+                  <div className="flex-1 flex flex-col items-center justify-center gap-[6px] text-center px-2">
                     <span className="text-[12px] sm:text-[13px] font-[400] text-[#292A33]">
                       {cell.label}
                     </span>
-                    <span className="text-[13px] font-[600] text-[#292A33] faNum">
-                      {cell.value}
+                    <span className="text-[13px] font-[600] text-[#292A33] faNum inline-flex items-center justify-center gap-1.5">
+                      {cell.logo && (
+                        <img
+                          src={cell.logo}
+                          alt={cell.value}
+                          className="h-[18px] max-w-[54px] object-contain"
+                        />
+                      )}
+                      <span>{cell.value}</span>
                     </span>
+                    {cell.sub && (
+                      <span className="text-[11px] font-[500] text-[#F57313]">
+                        {cell.sub}
+                      </span>
+                    )}
                   </div>
                   {idx < row2.length - 1 && (
                     <div
@@ -219,15 +266,25 @@ export default function OrderResponseView({
               ))}
             </div>
 
-            {/* Optional subtle tracking code pill if returned by live payment gateway */}
-            {order?.transactionCode && (
-              <div className="pt-2 flex justify-center">
-                <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F1F1FB] text-[#6F7285] text-[12px]">
-                  <span>شماره پیگیری بانکی:</span>
-                  <strong className="text-[#292A33] font-[600]" dir="ltr">
-                    {order.transactionCode}
-                  </strong>
-                </span>
+            {/* Installment & Transaction Code Pills */}
+            {(order?.transactionCode || (isInstallment && installmentAmount > 0)) && (
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+                {isInstallment && installmentAmount > 0 && (
+                  <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FFF3EB] text-[#F57313] text-[12px] font-[600]">
+                    <span>
+                      طرح اقساط: {toPersianDigits(installmentCount)} قسط ماهانه ×{" "}
+                      {formatPrice(installmentAmount)} تومان
+                    </span>
+                  </span>
+                )}
+                {order?.transactionCode && (
+                  <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F1F1FB] text-[#6F7285] text-[12px]">
+                    <span>شماره پیگیری تراکنش:</span>
+                    <strong className="text-[#292A33] font-[600]" dir="ltr">
+                      {order.transactionCode}
+                    </strong>
+                  </span>
+                )}
               </div>
             )}
           </div>

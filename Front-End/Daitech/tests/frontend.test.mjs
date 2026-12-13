@@ -309,6 +309,32 @@ test("Audit Hygiene: checkout uses live walletBalance (never hardcoded 1300000 f
   assert.ok(!cartSrc.includes("walletBalance={1300000}"), "Hardcoded walletBalance={1300000} must not exist");
 });
 
+test("Audit Hygiene: Storefront layout sets DaiTech title & favicons and Checkout supports multi-IPG + BNPL (SnappPay/DigiPay/TorobPay)", () => {
+  const layoutSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "src/app/layout.js"),
+    "utf8"
+  );
+  assert.ok(layoutSrc.includes("دای‌تک"), "Expected DaiTech title in layout.js");
+  assert.ok(layoutSrc.includes("/favicon.ico?v=daitech"), "Expected DaiTech favicon link in layout.js");
+  assert.ok(layoutSrc.includes("/apple-touch-icon.png?v=daitech"), "Expected apple-touch-icon link in layout.js");
+
+  const paySrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components/checkout/CheckoutPaymentStep.js"),
+    "utf8"
+  );
+  for (const token of ["snapppay", "digipay", "torobpay", "installmentGateways", "resolveGatewayLogo", "bnplEligibility"]) {
+    assert.ok(paySrc.includes(token), `Expected ${token} in CheckoutPaymentStep.js`);
+  }
+
+  const ordersSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "src/app/profile/orders.js"),
+    "utf8"
+  );
+  for (const token of ["paymentCategoryLabel", "paymentLogoUrl", "installmentCount", "installmentAmount", "transactionCode"]) {
+    assert.ok(ordersSrc.includes(token), `Expected ${token} in profile/orders.js`);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 3. Live Next.js SSR Route & API Proxy Smoke Tests
 // ---------------------------------------------------------------------------
@@ -415,6 +441,7 @@ const PROXY_JSON_ROUTES = [
   "/api/corporate-sales/content",
   "/api/product-requests/content",
   "/api/profile/club",
+  "/api/checkout/payment-methods",
 ];
 
 for (const ep of PROXY_JSON_ROUTES) {
@@ -423,5 +450,25 @@ for (const ep of PROXY_JSON_ROUTES) {
     assert.equal(res.status, 200, `Expected 200 for ${ep}, got ${res.status}`);
     const data = await res.json();
     assert.ok(data !== null && typeof data === "object");
+  });
+}
+
+const BRANDING_AND_PAYMENT_ASSETS = [
+  "/favicon.ico",
+  "/favicon-32x32.png",
+  "/apple-touch-icon.png",
+  "/images/checkout/snapppay.png",
+  "/images/checkout/digipay.svg",
+  "/images/checkout/torobpay.svg",
+  "/images/checkout/behpardakht-mellat.png",
+  "/images/checkout/saman-kish.png",
+];
+
+for (const asset of BRANDING_AND_PAYMENT_ASSETS) {
+  test(`Static Asset: GET ${asset} returns HTTP 200`, async () => {
+    const res = await fetch(`${APP_BASE_URL}${asset}`);
+    assert.equal(res.status, 200, `Expected 200 for ${asset}, got ${res.status}`);
+    const buf = await res.arrayBuffer();
+    assert.ok(buf.byteLength > 100, `Expected non-empty asset for ${asset}`);
   });
 }

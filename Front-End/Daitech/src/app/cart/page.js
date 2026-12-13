@@ -44,6 +44,7 @@ import {
   useUpdateAddress,
   useShippingMethods,
   usePaymentMethods,
+  useBnplEligibility,
   useValidateCoupon,
   useValidateGiftCard,
   useCheckoutExtras,
@@ -227,30 +228,43 @@ function CartPageContent() {
 
   // Payment, Coupon & Gift Card state
   const [paymentMethod, setPaymentMethod] = useState("online");
-  const [paymentGateway, setPaymentGateway] = useState("mellat");
+  const [paymentGateway, setPaymentGateway] = useState("behpardakht");
   const [paymentInitialized, setPaymentInitialized] = useState(false);
 
   const onlineGateways = useMemo(() => {
+    const live = configuredPaymentMethods.filter((m) => m.category === "online_gateway");
+    if (live.length > 0) return live;
     if (isDemoCheckout) {
       return [
-        { id: "mellat", title: "به‌پرداخت ملت", category: "online_gateway", isSandbox: false },
-        { id: "saman", title: "سامان کیش", category: "online_gateway", isSandbox: false },
+        { id: "behpardakht", title: "به‌پرداخت ملت", category: "online_gateway", providerType: "behpardakht", logoUrl: "/images/checkout/behpardakht-mellat.png", isSandbox: false },
+        { id: "saman", title: "سامان کیش", category: "online_gateway", providerType: "saman", logoUrl: "/images/checkout/saman-kish.png", isSandbox: false },
       ];
     }
-    return configuredPaymentMethods.filter((m) => m.category === "online_gateway");
+    return [];
+  }, [configuredPaymentMethods, isDemoCheckout]);
+
+  const installmentGateways = useMemo(() => {
+    const live = configuredPaymentMethods.filter((m) => m.category === "installment");
+    if (live.length > 0) return live;
+    if (isDemoCheckout) {
+      return [
+        { id: "snapppay", title: "اسنپ‌پی (SnappPay)", category: "installment", providerType: "snapppay", logoUrl: "/images/checkout/snapppay.png", installmentCount: 4, installmentSubtitle: "پرداخت در ۴ قسط ماهانه بدون پیش‌پرداخت و سود", isSandbox: true },
+        { id: "digipay", title: "دیجی‌پی (DigiPay)", category: "installment", providerType: "digipay", logoUrl: "/images/checkout/digipay.svg", installmentCount: 4, installmentSubtitle: "خرید اقساطی ۴ ماهه با اعتبار دیجی‌پی", isSandbox: true },
+        { id: "torobpay", title: "ترب‌پی (TorobPay)", category: "installment", providerType: "torobpay", logoUrl: "/images/checkout/torobpay.svg", installmentCount: 4, installmentSubtitle: "پرداخت در ۴ قسط ماهانه با اعتبار ترب‌پی", isSandbox: true },
+      ];
+    }
+    return [];
   }, [configuredPaymentMethods, isDemoCheckout]);
 
   const otherPaymentMethods = useMemo(
-    () => configuredPaymentMethods.filter((m) => m.category !== "online_gateway"),
+    () =>
+      configuredPaymentMethods.filter(
+        (m) => m.category !== "online_gateway" && m.category !== "installment"
+      ),
     [configuredPaymentMethods]
   );
 
   useEffect(() => {
-    if (isDemoCheckout) {
-      setPaymentMethod("online");
-      setPaymentGateway("mellat");
-      return;
-    }
     if (paymentInitialized || configuredPaymentMethods.length === 0) return;
     const defaultItem =
       configuredPaymentMethods.find((m) => m.isDefault) || configuredPaymentMethods[0];
@@ -258,13 +272,16 @@ function CartPageContent() {
       if (defaultItem.category === "online_gateway") {
         setPaymentMethod("online");
         setPaymentGateway(defaultItem.id);
+      } else if (defaultItem.category === "installment") {
+        setPaymentMethod("installment");
+        setPaymentGateway(defaultItem.id);
       } else {
         setPaymentMethod(defaultItem.id);
         if (onlineGateways[0]) setPaymentGateway(onlineGateways[0].id);
       }
       setPaymentInitialized(true);
     }
-  }, [configuredPaymentMethods, onlineGateways, paymentInitialized, isDemoCheckout]);
+  }, [configuredPaymentMethods, onlineGateways, paymentInitialized]);
 
   const [discountSectionOpen, setDiscountSectionOpen] = useState(
     discountParam === "open"
@@ -504,6 +521,11 @@ function CartPageContent() {
   const finalPayable = Math.max(
     0,
     subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount - giftCardDiscount
+  );
+
+  const { data: bnplEligibility = [] } = useBnplEligibility(
+    finalPayable,
+    step === "payment" && finalPayable > 0
   );
 
   // Basket handlers
@@ -929,6 +951,8 @@ function CartPageContent() {
               {step === "payment" && (
                 <CheckoutPaymentStep
                   onlineGateways={onlineGateways}
+                  installmentGateways={installmentGateways}
+                  bnplEligibility={bnplEligibility}
                   otherPaymentMethods={otherPaymentMethods}
                   paymentMethod={paymentMethod}
                   paymentGateway={paymentGateway}

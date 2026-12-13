@@ -179,8 +179,23 @@ function normalizeOrder(order) {
     paymentStatus:
       order.paymentStatus ||
       (statusKey === "cancelled" ? "لغو شده" : "پرداخت موفق"),
-    paymentGateway: order.paymentGateway || "زرین‌پال",
-    paymentMethod: order.paymentMethod || "درگاه آنلاین",
+    paymentGateway: order.paymentGateway || order.paymentMethod || "درگاه آنلاین",
+    paymentMethod: order.paymentMethod || order.paymentGateway || "پرداخت آنلاین",
+    paymentCategory: order.paymentCategory || "online_gateway",
+    paymentCategoryLabel:
+      order.paymentCategoryLabel ||
+      (order.paymentCategory === "installment"
+        ? "پرداخت اقساطی (BNPL)"
+        : order.paymentCategory === "wallet"
+        ? "کیف پول دای‌تک"
+        : order.paymentCategory === "offline"
+        ? "پرداخت در محل"
+        : "پرداخت آنلاین"),
+    paymentProviderType: order.paymentProviderType || "",
+    paymentLogoUrl: order.paymentLogoUrl || "",
+    installmentCount: Number(order.installmentCount || 1),
+    installmentAmount: Number(order.installmentAmount || 0),
+    transactionCode: order.transactionCode || "",
     shippingMethod: order.shippingMethod || "اکسپرس - ویژه تهران",
     recipientName:
       order.recipientName || shipAddr?.receiver || "امیرحسین صفری",
@@ -261,7 +276,11 @@ function OrderDetailView({ order, onBack }) {
   ];
 
   const paymentRow1 = [
-    { label: "درگاه پرداخت", value: order.paymentGateway },
+    {
+      label: "درگاه پرداخت",
+      value: order.paymentGateway,
+      logo: order.paymentLogoUrl,
+    },
     { label: "تاریخ و ساعت پرداخت", value: toPersianDigits(order.paymentDateTime) },
     {
       label: "هزینه ارسال",
@@ -276,10 +295,24 @@ function OrderDetailView({ order, onBack }) {
     },
   ];
 
+  const isInstallmentOrder = order.paymentCategory === "installment";
+
   const paymentRow2 = [
-    { label: "کارت هدیه", value: `${formatPrice(order.giftCardAmount)} تومان` },
-    { label: "نحوه پرداخت", value: order.paymentMethod },
-    { label: "شناسه سفارش", value: toPersianDigits(order.trackingCode) },
+    { label: "نوع پرداخت", value: order.paymentCategoryLabel },
+    ...(isInstallmentOrder
+      ? [
+          {
+            label: "جزئیات اقساط",
+            value: `${toPersianDigits(Math.max(2, order.installmentCount))} قسط × ${formatPrice(
+              order.installmentAmount || Math.round(order.total / Math.max(2, order.installmentCount))
+            )} تومان`,
+          },
+        ]
+      : [{ label: "کارت هدیه", value: `${formatPrice(order.giftCardAmount)} تومان` }]),
+    {
+      label: order.transactionCode ? "شماره پیگیری تراکنش" : "شناسه سفارش",
+      value: toPersianDigits(order.transactionCode || order.trackingCode),
+    },
   ];
 
   const orderInfoRow = [
@@ -479,11 +512,18 @@ function OrderDetailView({ order, onBack }) {
                 {cell.label}
               </span>
               <span
-                className={`text-[13px] font-[600] ${
+                className={`text-[13px] font-[600] inline-flex items-center gap-1.5 ${
                   cell.valueColor || "text-[#292A33]"
                 }`}
               >
-                {cell.value}
+                {cell.logo && (
+                  <img
+                    src={cell.logo}
+                    alt={cell.value}
+                    className="h-[18px] max-w-[54px] object-contain shrink-0"
+                  />
+                )}
+                <span>{cell.value}</span>
               </span>
             </div>
           ))}
@@ -701,7 +741,7 @@ const Orders = ({
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[6px] text-[13px] text-[#292A33]">
+                    <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[8px] text-[13px] text-[#292A33]">
                       <span>{order.persianDate}</span>
                       <span className="w-px h-[12px] bg-[#E3E6F8] hidden sm:inline-block" />
                       <span>
@@ -709,6 +749,22 @@ const Orders = ({
                       </span>
                       <span className="w-px h-[12px] bg-[#E3E6F8] hidden sm:inline-block" />
                       <span>مبلغ سفارش: {formatPrice(order.total)} تومان</span>
+                      <span className="w-px h-[12px] bg-[#E3E6F8] hidden sm:inline-block" />
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F1F1FB] text-[#292A33] text-[11.5px] font-[500]">
+                        {order.paymentLogoUrl && (
+                          <img
+                            src={order.paymentLogoUrl}
+                            alt={order.paymentGateway}
+                            className="h-[15px] max-w-[44px] object-contain"
+                          />
+                        )}
+                        <span>
+                          {order.paymentCategoryLabel}: {order.paymentGateway}
+                          {order.paymentCategory === "installment" && order.installmentCount > 1
+                            ? ` (${toPersianDigits(order.installmentCount)} قسط)`
+                            : ""}
+                        </span>
+                      </span>
                     </div>
                   </div>
 

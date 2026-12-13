@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 36" fill="none">
+  <rect width="36" height="36" rx="10" fill="#0040FF"/>
+  <path d="M11 10.5H19.5C23.6421 10.5 27 13.8579 27 18C27 22.1421 23.6421 25.5 19.5 25.5H11V10.5Z" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="18.5" cy="18" r="2.8" fill="#5EEAD4"/>
+  <text x="44" y="23" font-family="system-ui, -apple-system, sans-serif" font-size="15" font-weight="800" fill="#0040FF" letter-spacing="-0.3">DigiPay</text>
+</svg>

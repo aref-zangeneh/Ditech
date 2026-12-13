@@ -86,6 +86,20 @@ export function usePaymentMethods() {
   });
 }
 
+export function useBnplEligibility(amount, enabled = true) {
+  return useQuery({
+    queryKey: ["bnpl-eligibility", Number(amount || 0)],
+    enabled: Boolean(enabled) && Number(amount || 0) > 0,
+    queryFn: async () => {
+      const res = await axiosInstance.post("/checkout/bnpl/eligibility", {
+        amount: Number(amount || 0),
+      });
+      return res.data?.gateways || [];
+    },
+    staleTime: 1000 * 30,
+  });
+}
+
 export function useValidateCoupon() {
   return useMutation({
     mutationFn: async ({ code, subtotal }) => {
