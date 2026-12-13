@@ -3662,6 +3662,13 @@ public partial class ProductService : IProductService
     /// <returns>A task that represents the asynchronous operation</returns>
     public virtual async Task UpdateProductReviewAsync(ProductReview productReview)
     {
+        if (productReview == null)
+            throw new ArgumentNullException(nameof(productReview));
+
+        productReview.Title ??= string.Empty;
+        productReview.ReviewText ??= string.Empty;
+        productReview.ReplyText ??= string.Empty;
+
         await _productReviewRepository.UpdateAsync(productReview);
     }
 

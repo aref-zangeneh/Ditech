@@ -139,12 +139,12 @@ namespace Presentation.Areas.Admin.Controllers
                 var isLoggedInAsVendor = await _workContext.GetCurrentVendorAsync() != null;
                 if (!isLoggedInAsVendor)
                 {
-                    productReview.Title = model.Title;
-                    productReview.ReviewText = model.ReviewText;
+                    productReview.Title = model.Title ?? string.Empty;
+                    productReview.ReviewText = model.ReviewText ?? string.Empty;
                     productReview.IsApproved = model.IsApproved;
                 }
 
-                productReview.ReplyText = model.ReplyText;
+                productReview.ReplyText = model.ReplyText ?? string.Empty;
 
                 //notify customer about reply
                 if (productReview.IsApproved && !string.IsNullOrEmpty(productReview.ReplyText)
