@@ -1,34 +1,83 @@
 @model Presentation.Areas.Admin.Models.Settings.GeneralCommonSettingsModel
 
 <div class="card-body">
+    <div class="alert alert-info mb-3 d-flex align-items-center justify-content-between flex-wrap" style="gap: 10px;">
+        <span>برای مدیریت پیشرفته (افزودن، ترتیب نمایش، فعال/غیرفعال‌سازی و تعیین نمایش در فوتر یا صفحه ورود) از بخش اختصاصی شبکه‌های اجتماعی استفاده کنید.</span>
+        <a asp-controller="SocialLinks" asp-action="Index" class="btn btn-sm btn-primary">
+            <i class="fas fa-share-alt mr-1"></i>
+            مدیریت کامل شبکه‌های اجتماعی
+        </a>
+    </div>
     <div class="form-group row">
         <div class="col-md-3">
-            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.FacebookLink_OverrideForStore" asp-input="StoreInformationSettings.FacebookLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-            <sitegeek-label asp-for="StoreInformationSettings.FacebookLink" />
+            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.InstagramLink_OverrideForStore" asp-input="StoreInformationSettings.InstagramLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <label class="col-form-label">لینک اینستاگرام (Instagram)</label>
         </div>
         <div class="col-md-9">
-            <sitegeek-editor asp-for="StoreInformationSettings.FacebookLink" />
-            <span asp-validation-for="StoreInformationSettings.FacebookLink"></span>
+            <sitegeek-editor asp-for="StoreInformationSettings.InstagramLink" />
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.TelegramLink_OverrideForStore" asp-input="StoreInformationSettings.TelegramLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <label class="col-form-label">لینک تلگرام (Telegram)</label>
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="StoreInformationSettings.TelegramLink" />
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.WhatsAppLink_OverrideForStore" asp-input="StoreInformationSettings.WhatsAppLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <label class="col-form-label">لینک واتساپ (WhatsApp)</label>
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="StoreInformationSettings.WhatsAppLink" />
         </div>
     </div>
     <div class="form-group row">
         <div class="col-md-3">
             <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.TwitterLink_OverrideForStore" asp-input="StoreInformationSettings.TwitterLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-            <sitegeek-label asp-for="StoreInformationSettings.TwitterLink" />
+            <label class="col-form-label">لینک توییتر / X</label>
         </div>
         <div class="col-md-9">
             <sitegeek-editor asp-for="StoreInformationSettings.TwitterLink" />
-            <span asp-validation-for="StoreInformationSettings.TwitterLink"></span>
         </div>
     </div>
     <div class="form-group row">
         <div class="col-md-3">
             <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.YoutubeLink_OverrideForStore" asp-input="StoreInformationSettings.YoutubeLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-            <sitegeek-label asp-for="StoreInformationSettings.YoutubeLink" />
+            <label class="col-form-label">لینک یوتیوب (YouTube)</label>
         </div>
         <div class="col-md-9">
             <sitegeek-editor asp-for="StoreInformationSettings.YoutubeLink" />
-            <span asp-validation-for="StoreInformationSettings.YoutubeLink"></span>
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.LinkedInLink_OverrideForStore" asp-input="StoreInformationSettings.LinkedInLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <label class="col-form-label">لینک لینکدین (LinkedIn)</label>
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="StoreInformationSettings.LinkedInLink" />
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.AparatLink_OverrideForStore" asp-input="StoreInformationSettings.AparatLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <label class="col-form-label">لینک آپارات (Aparat)</label>
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="StoreInformationSettings.AparatLink" />
+        </div>
+    </div>
+    <div class="form-group row">
+        <div class="col-md-3">
+            <sitegeek-override-store-checkbox asp-for="StoreInformationSettings.FacebookLink_OverrideForStore" asp-input="StoreInformationSettings.FacebookLink" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <label class="col-form-label">لینک فیسبوک (Facebook)</label>
+        </div>
+        <div class="col-md-9">
+            <sitegeek-editor asp-for="StoreInformationSettings.FacebookLink" />
         </div>
     </div>
 </div>

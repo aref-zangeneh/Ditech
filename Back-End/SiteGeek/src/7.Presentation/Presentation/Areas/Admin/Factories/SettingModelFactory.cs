@@ -363,6 +363,11 @@ namespace Presentation.Areas.Admin.Factories
                 FacebookLink = storeInformationSettings.FacebookLink,
                 TwitterLink = storeInformationSettings.TwitterLink,
                 YoutubeLink = storeInformationSettings.YoutubeLink,
+                InstagramLink = storeInformationSettings.InstagramLink,
+                TelegramLink = storeInformationSettings.TelegramLink,
+                WhatsAppLink = storeInformationSettings.WhatsAppLink,
+                LinkedInLink = storeInformationSettings.LinkedInLink,
+                AparatLink = storeInformationSettings.AparatLink,
                 SubjectFieldOnContactUsForm = commonSettings.SubjectFieldOnContactUsForm,
                 UseSystemEmailForContactUsForm = commonSettings.UseSystemEmailForContactUsForm,
                 PopupForTermsOfServiceLinks = commonSettings.PopupForTermsOfServiceLinks,
@@ -388,6 +393,11 @@ namespace Presentation.Areas.Admin.Factories
             model.FacebookLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.FacebookLink, storeId);
             model.TwitterLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.TwitterLink, storeId);
             model.YoutubeLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.YoutubeLink, storeId);
+            model.InstagramLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.InstagramLink, storeId);
+            model.TelegramLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.TelegramLink, storeId);
+            model.WhatsAppLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.WhatsAppLink, storeId);
+            model.LinkedInLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.LinkedInLink, storeId);
+            model.AparatLink_OverrideForStore = await _settingService.SettingExistsAsync(storeInformationSettings, x => x.AparatLink, storeId);
             model.SubjectFieldOnContactUsForm_OverrideForStore = await _settingService.SettingExistsAsync(commonSettings, x => x.SubjectFieldOnContactUsForm, storeId);
             model.UseSystemEmailForContactUsForm_OverrideForStore = await _settingService.SettingExistsAsync(commonSettings, x => x.UseSystemEmailForContactUsForm, storeId);
             model.PopupForTermsOfServiceLinks_OverrideForStore = await _settingService.SettingExistsAsync(commonSettings, x => x.PopupForTermsOfServiceLinks, storeId);

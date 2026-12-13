@@ -383,19 +383,49 @@ public class CheckoutController : ControllerBase
     {
         var customer = await ResolveCustomerAsync();
 
-        // 1. Customer Club / Loyalty from RewardPointsHistory
+        // 1. Customer Club / Loyalty from RewardPointsHistory + Product.CustomerClubPoint
         var cartItems = (await _cartRepository.GetAllAsync(
             q => q.Where(i => i.CustomerId == customer.Id && i.ShoppingCartTypeId == (int)ShoppingCartType.ShoppingCart)))
             .ToList();
         var cartProductIds = cartItems.Select(i => i.ProductId).Distinct().ToHashSet();
 
-        var cartSubtotal = cartItems.Sum(i => (i.CurrentPrice ?? 0m) * i.Quantity);
-        var (tierName, pointsBalance, tierDiscount, estimatedPoints) = await ComputeLoyaltyAsync(customer.Id, cartSubtotal);
-
-        // 2. Cross-Sell Upsells (from Admin CrossSellProduct, fallback to published products not in cart)
         var allPublished = (await _productRepository.GetAllAsync(
-            q => q.Where(p => p.Published && !p.Deleted && p.StockQuantity > 0).OrderByDescending(p => p.Id),
+            q => q.Where(p => p.Published && !p.Deleted).OrderByDescending(p => p.Id),
             includeDeleted: false)).ToList();
+        var productMap = allPublished.ToDictionary(p => p.Id);
+
+        var cartSubtotal = 0m;
+        var lineTotals = new List<(int ProductId, decimal LineTotal)>();
+        var cartPointsOverride = 0;
+        foreach (var ci in cartItems)
+        {
+            productMap.TryGetValue(ci.ProductId, out var cp);
+            var unit = ci.CurrentPrice.HasValue && ci.CurrentPrice.Value > 0
+                ? ci.CurrentPrice.Value
+                : (cp?.Price ?? 0m);
+            var lineTotal = unit * ci.Quantity;
+            cartSubtotal += lineTotal;
+            lineTotals.Add((ci.ProductId, lineTotal));
+
+            var perUnitPts = cp != null && cp.CustomerClubPoint > 0
+                ? cp.CustomerClubPoint
+                : (unit > 0 ? Math.Max(5, (int)(unit / 1_000_000m)) : 0);
+            cartPointsOverride += perUnitPts * ci.Quantity;
+        }
+
+        var (tierName, pointsBalance, tierDiscount, estimatedPoints) = await ComputeLoyaltyAsync(
+            customer.Id, cartSubtotal, cartPointsOverride);
+
+        // 5% cross-sell extra discount when cart has 2+ distinct products
+        var distinctCount = lineTotals.Select(x => x.ProductId).Distinct().Count();
+        var upsellDiscountEligible = distinctCount >= 2;
+        var upsellDiscountPercent = 5;
+        var upsellExtraDiscount = upsellDiscountEligible
+            ? Math.Round(lineTotals.Min(x => x.LineTotal) * 0.05m, 0, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        // 2. Cross-Sell Upsells (from Admin CrossSellProduct, fallback to in-stock published products not in cart)
+        var inStockPublished = allPublished.Where(p => p.StockQuantity > 0).ToList();
 
         var crossSellIds = cartProductIds.Count > 0
             ? (await _crossSellRepository.GetAllAsync(
@@ -406,10 +436,10 @@ public class CheckoutController : ControllerBase
                 .ToList()
             : new List<int>();
 
-        var upsellProducts = allPublished.Where(p => crossSellIds.Contains(p.Id)).Take(3).ToList();
+        var upsellProducts = inStockPublished.Where(p => crossSellIds.Contains(p.Id)).Take(3).ToList();
         if (upsellProducts.Count < 3)
         {
-            foreach (var p in allPublished)
+            foreach (var p in inStockPublished)
             {
                 if (upsellProducts.Count >= 3) break;
                 if (!cartProductIds.Contains(p.Id) && !upsellProducts.Any(u => u.Id == p.Id))
@@ -425,12 +455,14 @@ public class CheckoutController : ControllerBase
                 id = p.Id,
                 title = p.Name,
                 price = p.Price,
+                discountedPrice = Math.Round(p.Price * 0.95m, 0, MidpointRounding.AwayFromZero),
+                extraDiscountPercent = upsellDiscountPercent,
                 image = await ResolveProductImageAsync(p)
             });
         }
 
         // 3. Recommended products carousel
-        var recProducts = allPublished.Where(p => !cartProductIds.Contains(p.Id)).Take(5).ToList();
+        var recProducts = inStockPublished.Where(p => !cartProductIds.Contains(p.Id)).Take(5).ToList();
         var recommended = new List<object>();
         foreach (var p in recProducts)
         {
@@ -453,12 +485,16 @@ public class CheckoutController : ControllerBase
                 estimatedPoints,
                 tierDiscount
             },
+            upsellDiscountPercent,
+            upsellDiscountEligible,
+            upsellExtraDiscount,
             upsells,
             recommended
         });
     }
 
-    private async Task<(string TierName, int PointsBalance, decimal TierDiscount, int EstimatedPoints)> ComputeLoyaltyAsync(int customerId, decimal subtotal)
+    private async Task<(string TierName, int PointsBalance, decimal TierDiscount, int EstimatedPoints)> ComputeLoyaltyAsync(
+        int customerId, decimal subtotal, int? productPointsSum = null)
     {
         var history = (await _rewardPointsRepository.GetAllAsync(
             q => q.Where(r => r.CustomerId == customerId).OrderByDescending(r => r.Id)))
@@ -486,7 +522,9 @@ public class CheckoutController : ControllerBase
             tierDiscount = subtotal >= 1_000_000m ? 50_000m : 0m;
         }
 
-        var estimatedPoints = subtotal > 0 ? Math.Max(1, (int)(subtotal / 1_000_000m)) : 0;
+        var estimatedPoints = productPointsSum.HasValue && productPointsSum.Value > 0
+            ? productPointsSum.Value
+            : (subtotal > 0 ? Math.Max(5, (int)(subtotal / 1_000_000m)) : 0);
         return (tierName, pointsBalance, tierDiscount, estimatedPoints);
     }
 
@@ -622,16 +660,16 @@ public class CheckoutController : ControllerBase
                 ? allCombos.FirstOrDefault(c => c.ProductId == p.Id && ExtractAttributeValueIds(c.AttributesXml).SequenceEqual(valueIds))
                 : null;
 
-            // Authoritative stock check
+            // Authoritative stock check (never expose raw inventory counts in user-facing text)
             if (p.ManageInventoryMethodId == 2 && matchedCombo != null)
             {
                 if (!matchedCombo.AllowOutOfStockOrders && matchedCombo.StockQuantity < item.Quantity)
-                    return BadRequest(new { message = $"موجودی «{p.Name}» برای رنگ/تنوع انتخابی کافی نیست (موجودی: {matchedCombo.StockQuantity} عدد)." });
+                    return BadRequest(new { message = $"موجودی «{p.Name}» برای رنگ/تنوع انتخابی کافی نیست." });
             }
             else if (p.ManageInventoryMethodId == 1)
             {
                 if (p.StockQuantity < item.Quantity)
-                    return BadRequest(new { message = $"موجودی «{p.Name}» کافی نیست (موجودی: {p.StockQuantity} عدد)." });
+                    return BadRequest(new { message = $"موجودی «{p.Name}» برای تعداد انتخابی کافی نیست." });
             }
 
             var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
@@ -680,8 +718,19 @@ public class CheckoutController : ControllerBase
             }
         }
 
-        // Loyalty / Customer Club tier discount & points
-        var (tierName, prevPointsBalance, clubDiscount, earnedPoints) = await ComputeLoyaltyAsync(customer.Id, subtotal);
+        // Loyalty / Customer Club tier discount & points (consistent with Product.CustomerClubPoint)
+        var orderProductPointsSum = preparedItems.Sum(x =>
+            (x.Product.CustomerClubPoint > 0
+                ? x.Product.CustomerClubPoint
+                : (x.UnitPrice > 0 ? Math.Max(5, (int)(x.UnitPrice / 1_000_000m)) : 0)) * x.Cart.Quantity);
+        var (tierName, prevPointsBalance, clubDiscount, earnedPoints) = await ComputeLoyaltyAsync(
+            customer.Id, subtotal, orderProductPointsSum);
+
+        // Cross-sell 5% extra discount when ordering 2+ distinct products
+        var distinctOrderProducts = preparedItems.Select(x => x.Product.Id).Distinct().Count();
+        decimal upsellExtraDiscount = distinctOrderProducts >= 2
+            ? Math.Round(preparedItems.Min(x => x.UnitPrice * x.Cart.Quantity) * 0.05m, 0, MidpointRounding.AwayFromZero)
+            : 0m;
 
         // Optional coupon discount
         decimal couponDiscount = 0m;
@@ -696,7 +745,7 @@ public class CheckoutController : ControllerBase
         // Optional Gift Card deduction
         GiftCard? appliedGiftCard = null;
         decimal giftCardApplied = 0m;
-        var amountBeforeGiftCard = Math.Max(0m, subtotal + shippingCost - couponDiscount - clubDiscount);
+        var amountBeforeGiftCard = Math.Max(0m, subtotal + shippingCost - couponDiscount - clubDiscount - upsellExtraDiscount);
         if (!string.IsNullOrWhiteSpace(request.GiftCardCode))
         {
             var (card, _, applied, error) = await EvaluateGiftCardAsync(request.GiftCardCode, amountBeforeGiftCard);
@@ -789,6 +838,8 @@ public class CheckoutController : ControllerBase
             notesParts.Add($"توضیحات ارسال: {request.ShippingNotes.Trim()}");
         if (appliedGiftCard != null && giftCardApplied > 0)
             notesParts.Add($"کارت هدیه {appliedGiftCard.GiftCardCouponCode}: {giftCardApplied:N0} تومان");
+        if (upsellExtraDiscount > 0)
+            notesParts.Add($"تخفیف ۵٪ کالای مکمل: {upsellExtraDiscount:N0} تومان");
 
         var order = new Order
         {
@@ -820,7 +871,7 @@ public class CheckoutController : ControllerBase
             PaymentMethodAdditionalFeeExclTax = paymentAdditionalFee,
             TaxRates = string.Empty,
             OrderTax = 0m,
-            OrderDiscount = couponDiscount,
+            OrderDiscount = couponDiscount + upsellExtraDiscount,
             CustomerClubDiscount = clubDiscount,
             OrderTotal = orderTotalWithFee,
             RefundedAmount = 0m,
@@ -953,7 +1004,8 @@ public class CheckoutController : ControllerBase
                 productDiscount = order.OrderSubTotalDiscountInclTax,
                 shippingCost = order.OrderShippingInclTax,
                 paymentAdditionalFee = order.PaymentMethodAdditionalFeeInclTax,
-                couponDiscount = order.OrderDiscount,
+                couponDiscount,
+                upsellExtraDiscount,
                 clubDiscount = order.CustomerClubDiscount,
                 giftCardDiscount = giftCardApplied,
                 earnedPoints,

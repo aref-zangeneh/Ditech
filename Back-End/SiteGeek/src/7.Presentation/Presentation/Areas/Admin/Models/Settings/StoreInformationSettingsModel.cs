@@ -57,6 +57,26 @@ namespace Presentation.Areas.Admin.Models.Settings
         public string YoutubeLink { get; set; }
         public bool YoutubeLink_OverrideForStore { get; set; }
 
+        [SiteGeekResourceDisplayName("Admin.Configuration.Settings.GeneralCommon.InstagramLink")]
+        public string InstagramLink { get; set; }
+        public bool InstagramLink_OverrideForStore { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Configuration.Settings.GeneralCommon.TelegramLink")]
+        public string TelegramLink { get; set; }
+        public bool TelegramLink_OverrideForStore { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Configuration.Settings.GeneralCommon.WhatsAppLink")]
+        public string WhatsAppLink { get; set; }
+        public bool WhatsAppLink_OverrideForStore { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Configuration.Settings.GeneralCommon.LinkedInLink")]
+        public string LinkedInLink { get; set; }
+        public bool LinkedInLink_OverrideForStore { get; set; }
+
+        [SiteGeekResourceDisplayName("Admin.Configuration.Settings.GeneralCommon.AparatLink")]
+        public string AparatLink { get; set; }
+        public bool AparatLink_OverrideForStore { get; set; }
+
         [SiteGeekResourceDisplayName("Admin.Configuration.Settings.GeneralCommon.SubjectFieldOnContactUsForm")]
         public bool SubjectFieldOnContactUsForm { get; set; }
         public bool SubjectFieldOnContactUsForm_OverrideForStore { get; set; }

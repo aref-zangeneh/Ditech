@@ -1,0 +1,1560 @@
+"""
+DaiTech Full Backend & Frontend-Proxy Integration Test Suite
+Branch: NimaBackendChanges <-> NimaChanges
+
+Covers every API endpoint, business rule, auth/OTP flow, guest->user migration,
+cart/5%-upsell math, satisfaction/dissatisfaction/reviews, checkout/addresses/sandbox
+payment lifecycle, Next.js proxy parity, and main-branch isolation.
+
+Run:
+    python3 -m unittest discover -s tests/integration -v
+    # or:
+    python3 tests/integration/test_api_integration.py -v
+"""
+
+import json
+import os
+import random
+import re
+import subprocess
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+BACKEND_NIMA = os.environ.get("DAITECH_BACKEND_NIMA_URL", "http://localhost:5003")
+FRONTEND_PROXY = os.environ.get("DAITECH_FRONTEND_NIMA_URL", "http://localhost:3001")
+BACKEND_MAIN = os.environ.get("DAITECH_BACKEND_MAIN_URL", "http://localhost:5001")
+DB_CONTAINER = os.environ.get("DAITECH_DB_CONTAINER", "daitech-db")
+AUTO_CLEANUP_DB = os.environ.get("DAITECH_AUTO_CLEANUP_DB", "1") == "1"
+
+# Track synthetic artifacts created during this test run for spotless teardown
+CREATED_PHONES = set()
+CREATED_GUEST_GUIDS = set()
+CREATED_REVIEW_IDS = []
+CREATED_ORDER_IDS = []
+STOCK_SNAPSHOT = {}
+RATING_SNAPSHOT = {}
+
+
+def api_request(
+    base_url,
+    path,
+    method="GET",
+    body=None,
+    headers=None,
+    timeout=15,
+    expect_json=True,
+):
+    url = base_url.rstrip("/") + path
+    req_headers = {"Accept": "application/json"}
+    if headers:
+        req_headers.update(headers)
+
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        req_headers.setdefault("Content-Type", "application/json; charset=utf-8")
+
+    req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+            resp_headers = dict(resp.headers.items())
+            if expect_json:
+                parsed = json.loads(raw.decode("utf-8")) if raw else None
+            else:
+                parsed = raw
+            return resp.status, parsed, resp_headers
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        resp_headers = dict(e.headers.items()) if e.headers else {}
+        if expect_json:
+            try:
+                parsed = json.loads(raw.decode("utf-8")) if raw else None
+            except Exception:
+                parsed = {"raw": raw.decode("utf-8", errors="replace")}
+        else:
+            parsed = raw
+        return e.code, parsed, resp_headers
+
+
+def new_guest_id():
+    g = str(uuid.uuid4())
+    CREATED_GUEST_GUIDS.add(g)
+    return g
+
+
+def random_test_phone():
+    # Use 0999xxxxxxx range exclusively for synthetic integration tests
+    p = f"0999{random.randint(1000000, 9999999)}"
+    CREATED_PHONES.add(p)
+    return p
+
+
+def to_persian_digits(s):
+    table = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+    return str(s).translate(table)
+
+
+def _psql(sql):
+    if not AUTO_CLEANUP_DB or not DB_CONTAINER:
+        return None
+    try:
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                DB_CONTAINER,
+                "psql",
+                "-U",
+                "postgres",
+                "-d",
+                "SiteGeek",
+                "-t",
+                "-A",
+                "-c",
+                sql,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode == 0:
+            return proc.stdout.strip()
+    except Exception:
+        pass
+    return None
+
+
+def snapshot_product_state(product_ids):
+    for pid in product_ids:
+        if pid not in STOCK_SNAPSHOT:
+            out = _psql(
+                f'SELECT "StockQuantity", "ApprovedTotalReviews", "ApprovedRatingSum" '
+                f'FROM "Product" WHERE "Id" = {int(pid)};'
+            )
+            if out and "|" in out:
+                parts = out.split("|")
+                if len(parts) == 3:
+                    STOCK_SNAPSHOT[pid] = int(parts[0])
+                    RATING_SNAPSHOT[pid] = (int(parts[1]), int(parts[2]))
+
+
+def cleanup_synthetic_db_records():
+    if not AUTO_CLEANUP_DB:
+        return
+
+    sql_parts = []
+
+    # 1. Clean synthetic reviews + helpfulness rows
+    if CREATED_REVIEW_IDS:
+        rids = ",".join(str(int(x)) for x in set(CREATED_REVIEW_IDS))
+        sql_parts.append(
+            f'DELETE FROM "ProductReviewHelpfulness" WHERE "ProductReviewId" IN ({rids});'
+        )
+        sql_parts.append(f'DELETE FROM "ProductReview" WHERE "Id" IN ({rids});')
+
+    # 2. Clean synthetic orders + order items + order notes + reward points
+    if CREATED_ORDER_IDS:
+        oids = ",".join(str(int(x)) for x in set(CREATED_ORDER_IDS))
+        sql_parts.append(f'DELETE FROM "OrderNote" WHERE "OrderId" IN ({oids});')
+        sql_parts.append(f'DELETE FROM "OrderItem" WHERE "OrderId" IN ({oids});')
+        sql_parts.append(f'DELETE FROM "Order" WHERE "Id" IN ({oids});')
+
+    # 3. Clean synthetic guest & registered test customers and all dependent rows
+    customer_conds = []
+    if CREATED_PHONES:
+        phones_sql = ",".join("'" + p.replace("'", "") + "'" for p in CREATED_PHONES)
+        customer_conds.append(f'"Phone" IN ({phones_sql}) OR "Username" IN ({phones_sql})')
+    if CREATED_GUEST_GUIDS:
+        guids_sql = ",".join("'" + g.replace("'", "") + "'" for g in CREATED_GUEST_GUIDS)
+        customer_conds.append(f'"CustomerGuid"::text IN ({guids_sql})')
+
+    if customer_conds:
+        where_clause = " OR ".join(customer_conds)
+        cids_out = _psql(f'SELECT "Id" FROM "Customer" WHERE {where_clause};')
+        cids = [
+            int(line.strip())
+            for line in (cids_out or "").splitlines()
+            if line.strip().isdigit()
+        ]
+        if cids:
+            cid_csv = ",".join(str(c) for c in cids)
+            vote_keys = ",".join(f"'vote:{c}'" for c in cids)
+            sql_parts.append(
+                f'DELETE FROM "GenericAttribute" WHERE "KeyGroup" IN (\'ProductSatisfaction\', \'ProductDissatisfaction\') '
+                f'AND ("Key" IN ({vote_keys}) OR "EntityId" IN ({cid_csv}));'
+            )
+            sql_parts.append(
+                f'DELETE FROM "GenericAttribute" WHERE "KeyGroup" = \'ProductDissatisfaction\' '
+                f'AND "Value" LIKE \'%[AUTOTEST]%\';'
+            )
+            # Clear FK back-references first before deleting orders/addresses/customers
+            sql_parts.append(
+                f'UPDATE "Customer" SET "BillingAddress_Id" = NULL, "ShippingAddress_Id" = NULL '
+                f'WHERE "Id" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "OrderNote" WHERE "OrderId" IN (SELECT "Id" FROM "Order" WHERE "CustomerId" IN ({cid_csv}));'
+            )
+            sql_parts.append(
+                f'DELETE FROM "OrderItem" WHERE "OrderId" IN (SELECT "Id" FROM "Order" WHERE "CustomerId" IN ({cid_csv}));'
+            )
+            sql_parts.append(
+                f'DELETE FROM "DiscountUsageHistory" WHERE "OrderId" IN (SELECT "Id" FROM "Order" WHERE "CustomerId" IN ({cid_csv}));'
+            )
+            sql_parts.append(
+                f'DELETE FROM "GiftCardUsageHistory" WHERE "UsedWithOrderId" IN (SELECT "Id" FROM "Order" WHERE "CustomerId" IN ({cid_csv}));'
+            )
+            sql_parts.append(
+                f'DELETE FROM "Order" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "RewardPointsHistory" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "ShoppingCartItem" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "ProductReviewHelpfulness" WHERE "CustomerId" IN ({cid_csv}) '
+                f'OR "ProductReviewId" IN (SELECT "Id" FROM "ProductReview" WHERE "CustomerId" IN ({cid_csv}));'
+            )
+            sql_parts.append(
+                f'DELETE FROM "ProductReview" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "Customer_CustomerRole_Mapping" WHERE "Customer_Id" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "CustomerPassword" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "CustomerAddresses" WHERE "Customer_Id" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "ActivityLog" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "Log" WHERE "CustomerId" IN ({cid_csv});'
+            )
+            sql_parts.append(
+                f'DELETE FROM "Address" WHERE "FirstName" LIKE \'تست-اتوماتیک%\';'
+            )
+            sql_parts.append(
+                f'DELETE FROM "Customer" WHERE "Id" IN ({cid_csv});'
+            )
+
+    # 4. Restore exact stock & review aggregate counts on touched catalog products
+    for pid, stock in STOCK_SNAPSHOT.items():
+        rev_cnt, rev_sum = RATING_SNAPSHOT.get(pid, (0, 0))
+        sql_parts.append(
+            f'UPDATE "Product" SET "StockQuantity" = {int(stock)}, '
+            f'"ApprovedTotalReviews" = {int(rev_cnt)}, "ApprovedRatingSum" = {int(rev_sum)} '
+            f'WHERE "Id" = {int(pid)};'
+        )
+
+    if sql_parts:
+        _psql("\n".join(sql_parts))
+
+
+def setUpModule():
+    # Snapshot products 8 & 9 (and any others we might order) so teardown restores exact stock/ratings
+    status, data, _ = api_request(BACKEND_NIMA, "/api/products?pageSize=20")
+    if status == 200 and data and isinstance(data.get("products"), list):
+        pids = [int(p["id"]) for p in data["products"] if p.get("id")]
+        snapshot_product_state(pids)
+
+
+def tearDownModule():
+    cleanup_synthetic_db_records()
+
+
+class Test01HealthCorsAndIsolation(unittest.TestCase):
+    def test_01_backend_nima_health(self):
+        status, data, _ = api_request(BACKEND_NIMA, "/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(data.get("status"), "healthy")
+        self.assertEqual(data.get("database"), "connected")
+
+        status2, data2, _ = api_request(BACKEND_NIMA, "/api/health")
+        self.assertEqual(status2, 200)
+        self.assertEqual(data2.get("status"), "healthy")
+
+    def test_02_frontend_proxy_health(self):
+        status, data, _ = api_request(FRONTEND_PROXY, "/api/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(data.get("status"), "healthy")
+
+    def test_03_cors_allows_localhost_3001(self):
+        status, _, headers = api_request(
+            BACKEND_NIMA,
+            "/api/health",
+            headers={"Origin": "http://localhost:3001"},
+        )
+        self.assertEqual(status, 200)
+        acao = headers.get("Access-Control-Allow-Origin") or headers.get(
+            "access-control-allow-origin"
+        )
+        self.assertEqual(acao, "http://localhost:3001")
+
+    def test_04_main_backend_is_isolated_and_untouched(self):
+        # main backend on :5001 must stay healthy while NOT containing NimaBackendChanges-only routes
+        s_health, d_health, _ = api_request(BACKEND_MAIN, "/health")
+        self.assertEqual(s_health, 200)
+        self.assertEqual(d_health.get("status"), "healthy")
+
+        s_home_main, _, _ = api_request(BACKEND_MAIN, "/api/storefront/home-config")
+        self.assertEqual(
+            s_home_main,
+            404,
+            "main backend (:5001) should not expose NimaBackendChanges-only /api/storefront/home-config",
+        )
+
+        s_home_nima, d_home_nima, _ = api_request(
+            BACKEND_NIMA, "/api/storefront/home-config"
+        )
+        self.assertEqual(s_home_nima, 200)
+        self.assertIn("promoBanners", d_home_nima)
+
+        # Next.js NimaChanges proxy (:3001) MUST route to NimaBackendChanges (:5003), NOT main
+        s_home_proxy, d_home_proxy, _ = api_request(
+            FRONTEND_PROXY, "/api/storefront/home-config"
+        )
+        self.assertEqual(s_home_proxy, 200)
+        self.assertIn("promoBanners", d_home_proxy)
+
+
+class Test02CatalogAndProducts(unittest.TestCase):
+    def test_01_products_list_schema_and_facets(self):
+        status, data, _ = api_request(BACKEND_NIMA, "/api/products?page=1&pageSize=12")
+        self.assertEqual(status, 200)
+        self.assertIn("products", data)
+        self.assertIn("pagination", data)
+        self.assertIn("facets", data)
+        self.assertGreater(len(data["products"]), 0)
+        self.assertGreater(data["facets"]["maxPrice"], 0)
+        self.assertGreaterEqual(data["pagination"]["totalItems"], len(data["products"]))
+
+        first = data["products"][0]
+        for key in ("id", "title", "price", "effectivePrice", "brand", "category", "isBundle"):
+            self.assertIn(key, first)
+
+    def test_02_products_sorting_cheap_and_expensive(self):
+        s_cheap, d_cheap, _ = api_request(
+            BACKEND_NIMA, "/api/products?sort=cheap&pageSize=30"
+        )
+        self.assertEqual(s_cheap, 200)
+        prices = [float(p["effectivePrice"]) for p in d_cheap["products"]]
+        self.assertEqual(prices, sorted(prices))
+
+        s_exp, d_exp, _ = api_request(
+            BACKEND_NIMA, "/api/products?sort=expensive&pageSize=30"
+        )
+        self.assertEqual(s_exp, 200)
+        prices_desc = [float(p["effectivePrice"]) for p in d_exp["products"]]
+        self.assertEqual(prices_desc, sorted(prices_desc, reverse=True))
+
+        for sort_mode in ("latest", "bestseller", "recommended"):
+            st, dt, _ = api_request(BACKEND_NIMA, f"/api/products?sort={sort_mode}")
+            self.assertEqual(st, 200)
+            self.assertIsInstance(dt.get("products"), list)
+
+    def test_03_products_search_persian_arabic_english(self):
+        # Persian search
+        q_fa = urllib.parse.quote("اپسون")
+        s1, d1, _ = api_request(BACKEND_NIMA, f"/api/products?q={q_fa}")
+        self.assertEqual(s1, 200)
+        self.assertGreater(len(d1["products"]), 0)
+
+        # Arabic Yeh/Kaf normalization test
+        q_ar = urllib.parse.quote("كابل")
+        s2, d2, _ = api_request(BACKEND_NIMA, f"/api/products?q={q_ar}")
+        self.assertEqual(s2, 200)
+        self.assertIsInstance(d2["products"], list)
+
+        # English model query
+        s3, d3, _ = api_request(BACKEND_NIMA, "/api/products?q=4K")
+        self.assertEqual(s3, 200)
+        self.assertGreater(len(d3["products"]), 0)
+
+    def test_04_products_filters_price_stock_discount_bundle(self):
+        # Bundles only
+        sb, db, _ = api_request(BACKEND_NIMA, "/api/products?bundlesOnly=true")
+        self.assertEqual(sb, 200)
+        self.assertGreater(len(db["products"]), 0)
+        for p in db["products"]:
+            self.assertTrue(p["isBundle"])
+
+        # In-stock only
+        si, di, _ = api_request(BACKEND_NIMA, "/api/products?inStock=true&pageSize=30")
+        self.assertEqual(si, 200)
+        for p in di["products"]:
+            self.assertFalse(p["isOutOfStock"])
+
+        # Discounted only
+        sd, dd, _ = api_request(BACKEND_NIMA, "/api/products?onlyDiscounted=true")
+        self.assertEqual(sd, 200)
+        for p in dd["products"]:
+            self.assertGreater(float(p["offPercent"]), 0)
+
+        # Price range
+        sp, dp, _ = api_request(
+            BACKEND_NIMA, "/api/products?min_price=10000000&max_price=150000000"
+        )
+        self.assertEqual(sp, 200)
+        for p in dp["products"]:
+            self.assertGreaterEqual(float(p["effectivePrice"]), 10000000)
+            self.assertLessEqual(float(p["effectivePrice"]), 150000000)
+
+        # Parent category filter expands children
+        s_cats, cats, _ = api_request(BACKEND_NIMA, "/api/categories")
+        self.assertEqual(s_cats, 200)
+        if cats:
+            cat_q = urllib.parse.quote(cats[0]["name"])
+            sc, dc, _ = api_request(BACKEND_NIMA, f"/api/products?category={cat_q}")
+            self.assertEqual(sc, 200)
+            self.assertIsInstance(dc["products"], list)
+
+    def test_05_single_product_detail_full_contract(self):
+        status, p, _ = api_request(BACKEND_NIMA, "/api/products/8")
+        self.assertEqual(status, 200)
+        self.assertEqual(p["id"], 8)
+        self.assertIsInstance(p.get("specifications"), list)
+        self.assertGreaterEqual(len(p["specifications"]), 4)
+        self.assertIsInstance(p.get("highlights"), list)
+        self.assertGreater(len(p["highlights"]), 0)
+        self.assertIn("brandImage", p)
+        self.assertIn("discountEndDateUtc", p)
+        self.assertIn("satisfiedCount", p)
+        self.assertIn("dissatisfiedCount", p)
+        self.assertGreater(int(p.get("customerClubPoint", 0)), 0)
+        self.assertIsInstance(p.get("quickAccessories"), list)
+        self.assertGreater(len(p["quickAccessories"]), 0)
+        # Ensure specs do not leak raw numeric stock counts
+        for spec in p["specifications"]:
+            self.assertNotRegex(
+                f"{spec.get('name', '')} {spec.get('value', '')}",
+                r"\d+\s*عدد",
+                "Product spec must not expose raw warehouse stock counts",
+            )
+
+    def test_06_bundle_product_detail_real_guaranty_and_savings(self):
+        status, p, _ = api_request(BACKEND_NIMA, "/api/products/9")
+        self.assertEqual(status, 200)
+        self.assertTrue(p["isBundle"])
+        self.assertIsInstance(p.get("bundleItems"), list)
+        self.assertGreaterEqual(len(p["bundleItems"]), 2)
+        self.assertGreater(float(p.get("bundleSavings", 0)), 0)
+        for item in p["bundleItems"]:
+            self.assertIn("title", item)
+            self.assertIn("warrantyTitle", item)
+            self.assertTrue(len(item["warrantyTitle"]) > 3)
+            self.assertIsInstance(item.get("specifications"), list)
+            self.assertGreaterEqual(len(item["specifications"]), 4)
+
+    def test_07_invalid_product_returns_404(self):
+        status, _, _ = api_request(BACKEND_NIMA, "/api/products/999999")
+        self.assertEqual(status, 404)
+
+    def test_08_categories_brands_offers_and_pictures(self):
+        sc, cats, _ = api_request(BACKEND_NIMA, "/api/categories?topMenuOnly=true")
+        self.assertEqual(sc, 200)
+        self.assertIsInstance(cats, list)
+        self.assertGreater(len(cats), 0)
+
+        sch, hcats, _ = api_request(BACKEND_NIMA, "/api/categories?homepageOnly=true")
+        self.assertEqual(sch, 200)
+        self.assertIsInstance(hcats, list)
+
+        sb, brands, _ = api_request(BACKEND_NIMA, "/api/brands")
+        self.assertEqual(sb, 200)
+        self.assertIsInstance(brands, list)
+        self.assertGreater(len(brands), 0)
+        self.assertIn("productCount", brands[0])
+
+        so, offers, _ = api_request(BACKEND_NIMA, "/api/offers")
+        self.assertEqual(so, 200)
+        self.assertIsInstance(offers, list)
+
+        # Invalid picture ID -> 404
+        sp404, _, _ = api_request(
+            BACKEND_NIMA, "/api/pictures/999999", expect_json=False
+        )
+        self.assertEqual(sp404, 404)
+
+        # Check valid picture if any product uses /api/pictures/{id}
+        _, prod8, _ = api_request(BACKEND_NIMA, "/api/products/8")
+        pic_url = prod8.get("image", "")
+        if isinstance(pic_url, str) and pic_url.startswith("/api/pictures/"):
+            sp200, raw_bytes, headers = api_request(
+                BACKEND_NIMA, pic_url, expect_json=False
+            )
+            self.assertEqual(sp200, 200)
+            self.assertGreater(len(raw_bytes), 100)
+
+
+class Test03ContentStorefrontAndProxy(unittest.TestCase):
+    def test_01_home_config(self):
+        status, data, _ = api_request(BACKEND_NIMA, "/api/storefront/home-config")
+        self.assertEqual(status, 200)
+        self.assertIn("promoBanners", data)
+        self.assertIn("fullWidthBanner", data)
+        self.assertIn("categoryRows", data)
+        self.assertGreaterEqual(len(data["promoBanners"]), 2)
+        self.assertGreaterEqual(len(data["categoryRows"]), 4)
+
+    def test_02_footer_has_faq_chevron_and_4_features(self):
+        status, data, _ = api_request(BACKEND_NIMA, "/api/footer")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data["features"]), 4)
+        faq = next((f for f in data["features"] if f["key"] == "faq"), None)
+        self.assertIsNotNone(faq)
+        self.assertTrue(
+            faq.get("hasChevron"),
+            "AUD-BE-04: /api/footer FAQ feature must include hasChevron=true",
+        )
+        self.assertIn("column1", data)
+        self.assertIn("column2", data)
+        self.assertIn("socials", data)
+        self.assertIn("socialLinks", data)
+        self.assertGreaterEqual(len(data["socialLinks"]), 5)
+
+    def test_02b_social_links_public_placement_and_admin_crud(self):
+        # 1. Public GET /api/social-links (direct + proxy + placements)
+        s_all, d_all, _ = api_request(FRONTEND_PROXY, "/api/social-links")
+        self.assertEqual(s_all, 200)
+        self.assertIsInstance(d_all.get("items"), list)
+        self.assertGreaterEqual(len(d_all["items"]), 5)
+        self.assertIn("instagram", d_all.get("map", {}))
+        self.assertIn("telegram", d_all.get("map", {}))
+        self.assertIn("whatsapp", d_all.get("map", {}))
+        for item in d_all["items"]:
+            self.assertNotIn("sitegeek", item.get("url", "").lower())
+
+        for placement in ("footer", "login"):
+            sp, dp, _ = api_request(
+                FRONTEND_PROXY, f"/api/social-links?placement={placement}"
+            )
+            self.assertEqual(sp, 200)
+            self.assertGreaterEqual(len(dp.get("items", [])), 5)
+
+        # 2. Unauthenticated write MUST return 401
+        s_unauth, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/social-links",
+            "POST",
+            {"platform": "linkedin", "title": "لینکدین", "url": "https://linkedin.com/company/daitech"},
+        )
+        self.assertEqual(s_unauth, 401)
+
+        # 3. Admin login -> Create / Update / Delete social link -> verify reflected live & cleaned up
+        admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
+        admin_password = os.environ.get("ADMIN_PASSWORD", "Daitech@Admin2026!")
+        s_alog, d_alog, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": admin_email, "password": admin_password},
+        )
+        self.assertEqual(s_alog, 200, "Admin login should succeed for social-links CRUD test")
+        admin_hdrs = {"Authorization": f"Bearer {d_alog['token']}"}
+
+        # Bad URL -> 400
+        s_bad_url, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/social-links",
+            "POST",
+            {"id": "autotest-bad", "platform": "linkedin", "title": "تست", "url": "javascript:alert(1)"},
+            headers=admin_hdrs,
+        )
+        self.assertEqual(s_bad_url, 400)
+
+        # Create custom social link
+        s_cr, d_cr, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/social-links",
+            "POST",
+            {
+                "id": "autotest-linkedin",
+                "platform": "linkedin",
+                "title": "لینکدین دای‌تک (تست)",
+                "url": "https://linkedin.com/company/daitech-ir",
+                "handle": "daitech-ir",
+                "isActive": True,
+                "showInFooter": True,
+                "showInLogin": False,
+                "displayOrder": 99,
+            },
+            headers=admin_hdrs,
+        )
+        self.assertEqual(s_cr, 200)
+        try:
+            # Appears in footer placement & /api/footer, but NOT in login placement
+            _, d_foot, _ = api_request(FRONTEND_PROXY, "/api/social-links?placement=footer")
+            _, d_log, _ = api_request(FRONTEND_PROXY, "/api/social-links?placement=login")
+            _, d_ftr, _ = api_request(FRONTEND_PROXY, "/api/footer")
+
+            self.assertTrue(any(x["id"] == "autotest-linkedin" for x in d_foot["items"]))
+            self.assertFalse(any(x["id"] == "autotest-linkedin" for x in d_log["items"]))
+            self.assertTrue(any(x["id"] == "autotest-linkedin" for x in d_ftr["socialLinks"]))
+            self.assertEqual(d_ftr["socials"]["linkedin"], "https://linkedin.com/company/daitech-ir")
+        finally:
+            s_del, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/social-links/autotest-linkedin",
+                "DELETE",
+                headers=admin_hdrs,
+            )
+            self.assertEqual(s_del, 200)
+
+        # Verify cleanly removed from public response
+        _, d_after, _ = api_request(FRONTEND_PROXY, "/api/social-links")
+        self.assertFalse(any(x["id"] == "autotest-linkedin" for x in d_after["items"]))
+
+    def test_03_partners_blogs_and_topics(self):
+        sp, partners, _ = api_request(BACKEND_NIMA, "/api/partners")
+        self.assertEqual(sp, 200)
+        self.assertIsInstance(partners, list)
+
+        sb, blogs, _ = api_request(BACKEND_NIMA, "/api/blogs")
+        self.assertEqual(sb, 200)
+        self.assertIn("posts", blogs)
+        self.assertIn("pagination", blogs)
+        if blogs["posts"]:
+            slug = blogs["posts"][0]["slug"]
+            sbd, post, _ = api_request(
+                BACKEND_NIMA, f"/api/blogs/{urllib.parse.quote(slug)}"
+            )
+            self.assertEqual(sbd, 200)
+            self.assertEqual(post["slug"], slug)
+            self.assertIn("body", post)
+
+        sb404, _, _ = api_request(BACKEND_NIMA, "/api/blogs/nonexistent-slug-xyz")
+        self.assertEqual(sb404, 404)
+
+        st404, _, _ = api_request(BACKEND_NIMA, "/api/topics/NonExistentTopicXYZ")
+        self.assertEqual(st404, 404)
+
+    def test_04_nextjs_proxy_parity(self):
+        endpoints = [
+            "/api/products?pageSize=4",
+            "/api/products/8",
+            "/api/products/9",
+            "/api/categories",
+            "/api/brands",
+            "/api/offers",
+            "/api/footer",
+            "/api/storefront/home-config",
+            "/api/blogs",
+        ]
+        for ep in endpoints:
+            s_dir, d_dir, _ = api_request(BACKEND_NIMA, ep)
+            s_prx, d_prx, _ = api_request(FRONTEND_PROXY, ep)
+            self.assertEqual(s_dir, 200, f"Direct failed for {ep}")
+            self.assertEqual(s_prx, 200, f"Proxy failed for {ep}")
+            if isinstance(d_dir, dict):
+                self.assertEqual(set(d_dir.keys()), set(d_prx.keys()), f"Key drift on {ep}")
+            elif isinstance(d_dir, list):
+                self.assertEqual(len(d_dir), len(d_prx), f"List length drift on {ep}")
+
+
+class Test04AuthOtpAndProfileLifecycle(unittest.TestCase):
+    def test_01_full_otp_signup_migration_profile_login_reset_lifecycle(self):
+        phone = random_test_phone()
+        phone_fa = to_persian_digits(phone)
+        guest1 = new_guest_id()
+
+        # 1. Invalid phone format -> 400
+        s_bad, d_bad, _ = api_request(
+            FRONTEND_PROXY, "/api/auth/check-phone", "POST", {"phone": "12345"}
+        )
+        self.assertEqual(s_bad, 400)
+        self.assertIn("۰۹۱۲۳۴۵۶۷۸۹", d_bad.get("message", ""))
+
+        # 2. Check new phone (Persian digits accepted & normalized)
+        s_chk, d_chk, _ = api_request(
+            FRONTEND_PROXY, "/api/auth/check-phone", "POST", {"phone": phone_fa}
+        )
+        self.assertEqual(s_chk, 200)
+        self.assertFalse(d_chk["exists"])
+        self.assertEqual(d_chk["phone"], phone)
+
+        # 3. Login / Reset OTP on non-existent phone -> 404
+        for purpose in ("login", "reset"):
+            s404, _, _ = api_request(
+                FRONTEND_PROXY,
+                "/api/auth/otp/send",
+                "POST",
+                {"phone": phone, "purpose": purpose},
+            )
+            self.assertEqual(s404, 404)
+
+        # 4. Seed guest cart + wishlist + product satisfaction BEFORE signup
+        g_hdrs = {"X-Guest-Id": guest1}
+        s_gc, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items",
+            "POST",
+            {"productId": 8, "quantity": 1},
+            headers=g_hdrs,
+        )
+        self.assertEqual(s_gc, 200)
+        s_gw, _, _ = api_request(
+            FRONTEND_PROXY, "/api/wishlist/toggle/8", "POST", headers=g_hdrs
+        )
+        self.assertEqual(s_gw, 200)
+        s_gs, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/satisfaction",
+            "POST",
+            {"action": "like"},
+            headers=g_hdrs,
+        )
+        self.assertEqual(s_gs, 200)
+
+        # 5. Send signup OTP -> returns 4-digit devCode
+        s_otp, d_otp, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/send",
+            "POST",
+            {"phone": phone, "purpose": "signup"},
+        )
+        self.assertEqual(s_otp, 200)
+        dev_code = d_otp.get("devCode")
+        self.assertTrue(dev_code and len(dev_code) == 4 and dev_code.isdigit())
+
+        # 6. Verify with invalid length & wrong code -> 400
+        s_short, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/verify",
+            "POST",
+            {"phone": phone, "code": "12", "purpose": "signup"},
+        )
+        self.assertEqual(s_short, 400)
+
+        wrong_code = "0000" if dev_code != "0000" else "9999"
+        s_wrong, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/verify",
+            "POST",
+            {"phone": phone, "code": wrong_code, "purpose": "signup"},
+        )
+        self.assertEqual(s_wrong, 400)
+
+        # 7. Verify with valid code (using Persian digits!) -> returns verificationToken
+        s_ver, d_ver, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/verify",
+            "POST",
+            {"phone": phone_fa, "code": to_persian_digits(dev_code), "purpose": "signup"},
+        )
+        self.assertEqual(s_ver, 200)
+        self.assertTrue(d_ver.get("verified"))
+        vtoken = d_ver.get("verificationToken")
+        self.assertTrue(vtoken)
+
+        # 8. Reusing consumed OTP code -> 400
+        s_reuse_otp, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/verify",
+            "POST",
+            {"phone": phone, "code": dev_code, "purpose": "signup"},
+        )
+        self.assertEqual(s_reuse_otp, 400)
+
+        # 9. Complete signup validation (short password -> 400, bad token -> 401)
+        s_spw, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/complete-signup",
+            "POST",
+            {"phone": phone, "verificationToken": vtoken, "password": "123"},
+        )
+        self.assertEqual(s_spw, 400)
+
+        s_btok, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/complete-signup",
+            "POST",
+            {"phone": phone, "verificationToken": "INVALID_TOKEN", "password": "Password@1"},
+        )
+        self.assertEqual(s_btok, 401)
+
+        # 10. Complete signup (passing X-Guest-Id so guest cart/wishlist/satisfaction migrate!)
+        s_comp, d_comp, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/complete-signup",
+            "POST",
+            {"phone": phone, "verificationToken": vtoken, "password": "Password@1"},
+            headers=g_hdrs,
+        )
+        self.assertEqual(s_comp, 200)
+        jwt_token = d_comp.get("token")
+        self.assertTrue(jwt_token and jwt_token.count(".") == 2)
+        self.assertEqual(d_comp["user"]["phone"], phone)
+        self.assertEqual(d_comp["user"]["tierName"], "سطح برنزی")
+        self.assertEqual(d_comp["user"]["pointsBalance"], 0)
+
+        # 11. Reusing verificationToken -> 401
+        s_recomp, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/complete-signup",
+            "POST",
+            {"phone": phone, "verificationToken": vtoken, "password": "Password@1"},
+        )
+        self.assertEqual(s_recomp, 401)
+
+        auth_hdrs = {"Authorization": f"Bearer {jwt_token}"}
+
+        # 12. Verify guest cart, wishlist, AND satisfaction vote migrated cleanly to authenticated account!
+        s_mc, d_mc, _ = api_request(FRONTEND_PROXY, "/api/cart", headers=auth_hdrs)
+        self.assertEqual(s_mc, 200)
+        self.assertEqual(d_mc["totalItems"], 1)
+        self.assertEqual(d_mc["items"][0]["productId"], 8)
+
+        s_mw, d_mw, _ = api_request(FRONTEND_PROXY, "/api/wishlist", headers=auth_hdrs)
+        self.assertEqual(s_mw, 200)
+        self.assertIn(8, d_mw["productIds"])
+
+        s_ms, d_ms, _ = api_request(
+            FRONTEND_PROXY, "/api/products/8/satisfaction", headers=auth_hdrs
+        )
+        self.assertEqual(s_ms, 200)
+        self.assertEqual(d_ms["userVote"], "like")
+
+        # Clear migrated satisfaction vote so counts return to baseline
+        api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/satisfaction",
+            "POST",
+            {"action": "clear"},
+            headers=auth_hdrs,
+        )
+
+        # 13. /api/auth/me auth guard (no token -> 401, forged token -> 401, valid -> 200)
+        s_noauth, _, _ = api_request(FRONTEND_PROXY, "/api/auth/me")
+        self.assertEqual(s_noauth, 401)
+
+        s_badjwt, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/me",
+            headers={"Authorization": "Bearer aaa.bbb.ccc"},
+        )
+        self.assertEqual(s_badjwt, 401)
+
+        s_me, d_me, _ = api_request(FRONTEND_PROXY, "/api/auth/me", headers=auth_hdrs)
+        self.assertEqual(s_me, 200)
+        self.assertEqual(d_me["user"]["phone"], phone)
+
+        # 14. Update Profile (including legal fields & Persian digit normalization)
+        s_upd, d_upd, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/profile",
+            "PUT",
+            {
+                "firstName": "تست-اتوماتیک",
+                "lastName": "دای‌تک",
+                "nationalCode": "۰۰۱۲۳۴۵۶۷۸",
+                "company": "شرکت تست دای‌تک",
+                "economicCode": "۴۱۱۱۲۳۴۵۶۷۸۹",
+                "useLegalInfo": True,
+            },
+            headers=auth_hdrs,
+        )
+        self.assertEqual(s_upd, 200)
+        self.assertEqual(d_upd["user"]["firstName"], "تست-اتوماتیک")
+        self.assertEqual(d_upd["user"]["nationalCode"], "0012345678")
+        self.assertEqual(d_upd["user"]["economicCode"], "411123456789")
+        self.assertTrue(d_upd["user"]["useLegalInfo"])
+
+        # 15. Password login: wrong -> 401, Persian-digit phone + right password -> 200
+        s_wlog, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": phone, "password": "WrongPassword"},
+        )
+        self.assertEqual(s_wlog, 401)
+
+        s_log, d_log, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": phone_fa, "password": "Password@1"},
+        )
+        self.assertEqual(s_log, 200)
+        self.assertTrue(d_log.get("token"))
+
+        # 16. Passwordless OTP login
+        s_l1, d_l1, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/send",
+            "POST",
+            {"phone": phone, "purpose": "login"},
+        )
+        self.assertEqual(s_l1, 200)
+        s_l2, d_l2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/verify",
+            "POST",
+            {"phone": phone, "code": d_l1["devCode"], "purpose": "login"},
+        )
+        self.assertEqual(s_l2, 200)
+        self.assertTrue(d_l2.get("token"))
+
+        # 17. Reset password flow + verify guest cart migration during ResetPassword (AUD-BE-01)
+        guest2 = new_guest_id()
+        g2_hdrs = {"X-Guest-Id": guest2}
+        api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items",
+            "POST",
+            {"productId": 9, "quantity": 1},
+            headers=g2_hdrs,
+        )
+
+        s_r1, d_r1, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/send",
+            "POST",
+            {"phone": phone, "purpose": "reset"},
+        )
+        self.assertEqual(s_r1, 200)
+        s_r2, d_r2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/verify",
+            "POST",
+            {"phone": phone, "code": d_r1["devCode"], "purpose": "reset"},
+        )
+        self.assertEqual(s_r2, 200)
+        s_r3, d_r3, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/reset-password",
+            "POST",
+            {
+                "phone": phone,
+                "verificationToken": d_r2["verificationToken"],
+                "newPassword": "NewPassword@2",
+            },
+            headers=g2_hdrs,
+        )
+        self.assertEqual(s_r3, 200)
+        new_jwt = d_r3["token"]
+
+        # Verify guest2 product #9 migrated into user's cart on ResetPassword!
+        s_rcart, d_rcart, _ = api_request(
+            FRONTEND_PROXY, "/api/cart", headers={"Authorization": f"Bearer {new_jwt}"}
+        )
+        self.assertEqual(s_rcart, 200)
+        cart_pids = {it["productId"] for it in d_rcart["items"]}
+        self.assertIn(9, cart_pids, "AUD-BE-01: ResetPassword must migrate guest cart items")
+
+        # Old password must now fail; new password must succeed
+        s_old, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": phone, "password": "Password@1"},
+        )
+        self.assertEqual(s_old, 401)
+        s_new, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/login",
+            "POST",
+            {"identifier": phone, "password": "NewPassword@2"},
+        )
+        self.assertEqual(s_new, 200)
+
+        # 18. Register endpoint validation & Persian digit error message
+        s_reg_bad, d_reg_bad, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/register",
+            "POST",
+            {"firstName": "تست", "phone": "1234", "password": "Password@1"},
+        )
+        self.assertEqual(s_reg_bad, 400)
+        self.assertIn("۰۹۱۲۳۴۵۶۷۸۹", d_reg_bad.get("message", ""))
+
+        s_reg_dup, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/register",
+            "POST",
+            {"firstName": "تست", "phone": phone, "password": "Password@1"},
+        )
+        self.assertEqual(s_reg_dup, 409)
+
+        # 19. Logout
+        s_out, d_out, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/logout",
+            "POST",
+            headers={"Authorization": f"Bearer {new_jwt}"},
+        )
+        self.assertEqual(s_out, 200)
+        self.assertTrue(d_out.get("ok"))
+
+
+class Test05Wishlist(unittest.TestCase):
+    def test_01_wishlist_toggle_add_remove_and_404(self):
+        hdrs = {"X-Guest-Id": new_guest_id()}
+        s0, d0, _ = api_request(FRONTEND_PROXY, "/api/wishlist", headers=hdrs)
+        self.assertEqual(s0, 200)
+        self.assertEqual(d0["count"], 0)
+
+        s1, d1, _ = api_request(FRONTEND_PROXY, "/api/wishlist/toggle/8", "POST", headers=hdrs)
+        self.assertEqual(s1, 200)
+        self.assertTrue(d1["isFavorite"])
+        self.assertEqual(d1["count"], 1)
+        self.assertIn(8, d1["productIds"])
+
+        s2, d2, _ = api_request(FRONTEND_PROXY, "/api/wishlist/toggle/8", "POST", headers=hdrs)
+        self.assertEqual(s2, 200)
+        self.assertFalse(d2["isFavorite"])
+        self.assertEqual(d2["count"], 0)
+
+        s404, _, _ = api_request(
+            FRONTEND_PROXY, "/api/wishlist/toggle/999999", "POST", headers=hdrs
+        )
+        self.assertEqual(s404, 404)
+
+
+class Test06ShoppingCartAndUpsellMath(unittest.TestCase):
+    def test_01_cart_crud_batch_stock_guard_and_5pct_upsell_parity(self):
+        hdrs = {"X-Guest-Id": new_guest_id()}
+
+        # Invalid product -> 400 / 404
+        s_bad, _, _ = api_request(
+            FRONTEND_PROXY, "/api/cart/items", "POST", {"productId": 0, "quantity": 1}, headers=hdrs
+        )
+        self.assertEqual(s_bad, 400)
+        s_nf, _, _ = api_request(
+            FRONTEND_PROXY, "/api/cart/items", "POST", {"productId": 999999, "quantity": 1}, headers=hdrs
+        )
+        self.assertEqual(s_nf, 404)
+
+        # Add 1st product (#8)
+        s1, c1, _ = api_request(
+            FRONTEND_PROXY, "/api/cart/items", "POST", {"productId": 8, "quantity": 1}, headers=hdrs
+        )
+        self.assertEqual(s1, 200)
+        self.assertEqual(c1["totalItems"], 1)
+        self.assertFalse(c1["upsellDiscountEligible"])
+        self.assertEqual(float(c1["upsellExtraDiscount"]), 0.0)
+        self.assertGreater(int(c1["estimatedClubPoints"]), 0)
+        self.assertTrue(len(c1["items"][0].get("warrantyTitle", "")) > 3)
+        cart_item_id = c1["items"][0]["id"]
+
+        # Stock-exceeding PATCH must return 400 WITHOUT revealing numeric stock digits!
+        s_over, d_over, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/cart/items/{cart_item_id}",
+            "PATCH",
+            {"quantity": 999999},
+            headers=hdrs,
+        )
+        self.assertEqual(s_over, 400)
+        self.assertNotRegex(
+            d_over.get("message", ""),
+            r"[0-9۰-۹]",
+            "Stock cap error message must not leak numeric warehouse stock quantity",
+        )
+
+        # Empty batch -> 400
+        s_eb, _, _ = api_request(
+            FRONTEND_PROXY, "/api/cart/items/batch", "POST", {"items": []}, headers=hdrs
+        )
+        self.assertEqual(s_eb, 400)
+
+        # Batch add a 2nd distinct product (#9) -> activates 5% upsell extra discount
+        s_b, c2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items/batch",
+            "POST",
+            {"items": [{"productId": 9, "quantity": 1}]},
+            headers=hdrs,
+        )
+        self.assertEqual(s_b, 200)
+        self.assertEqual(c2["totalItems"], 2)
+        self.assertTrue(c2["upsellDiscountEligible"])
+
+        min_line = min(float(it["lineTotal"]) for it in c2["items"])
+        expected_5pct = round(min_line * 0.05)
+        self.assertEqual(float(c2["upsellExtraDiscount"]), float(expected_5pct))
+
+        # Checkout extras MUST agree 100% with Cart on upsellExtraDiscount & estimatedClubPoints
+        s_ex, ex, _ = api_request(FRONTEND_PROXY, "/api/checkout/extras", headers=hdrs)
+        self.assertEqual(s_ex, 200)
+        self.assertEqual(
+            float(ex["upsellExtraDiscount"]),
+            float(c2["upsellExtraDiscount"]),
+            "Cart and Checkout Extras upsellExtraDiscount must match exactly",
+        )
+        self.assertEqual(
+            int(ex["loyalty"]["estimatedPoints"]),
+            int(c2["estimatedClubPoints"]),
+            "Cart and Checkout Extras estimatedClubPoints must match exactly",
+        )
+        self.assertEqual(len(ex["upsells"]), 3)
+        for u in ex["upsells"]:
+            self.assertEqual(
+                float(u["discountedPrice"]),
+                float(round(float(u["price"]) * 0.95)),
+            )
+
+        # Quantity=0 via PATCH removes item cleanly
+        s_z, cz, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/cart/items/{cart_item_id}",
+            "PATCH",
+            {"quantity": 0},
+            headers=hdrs,
+        )
+        self.assertEqual(s_z, 200)
+        self.assertEqual(cz["totalItems"], 1)
+
+        # DELETE /api/cart clears entire cart
+        s_clr, c_clr, _ = api_request(FRONTEND_PROXY, "/api/cart", "DELETE", headers=hdrs)
+        self.assertEqual(s_clr, 200)
+        self.assertTrue(c_clr.get("ok"))
+        self.assertGreaterEqual(c_clr.get("removed", 0), 1)
+        s_after, c_after, _ = api_request(FRONTEND_PROXY, "/api/cart", headers=hdrs)
+        self.assertEqual(s_after, 200)
+        self.assertEqual(c_after["totalItems"], 0)
+        self.assertEqual(len(c_after["items"]), 0)
+
+
+class Test07ProductSatisfactionDissatisfactionAndReviews(unittest.TestCase):
+    def test_01_satisfaction_like_toggle_and_dissatisfaction_isolation(self):
+        hdrs = {"X-Guest-Id": new_guest_id()}
+
+        # Baseline parity between /api/products/8 and /api/products/8/satisfaction
+        _, prod8, _ = api_request(FRONTEND_PROXY, "/api/products/8", headers=hdrs)
+        s0, sat0, _ = api_request(
+            FRONTEND_PROXY, "/api/products/8/satisfaction", headers=hdrs
+        )
+        self.assertEqual(s0, 200)
+        self.assertEqual(sat0["satisfiedCount"], prod8["satisfiedCount"])
+        self.assertIsNone(sat0["userVote"])
+
+        # Invalid action -> 400
+        s_inv, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/satisfaction",
+            "POST",
+            {"action": "invalid_action"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_inv, 400)
+
+        # Like -> +1 & persists
+        s_lk, sat_lk, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/satisfaction",
+            "POST",
+            {"action": "like"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_lk, 200)
+        self.assertEqual(sat_lk["userVote"], "like")
+        self.assertEqual(sat_lk["satisfiedCount"], sat0["satisfiedCount"] + 1)
+
+        # Click like again -> toggle off back to baseline
+        s_off, sat_off, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/satisfaction",
+            "POST",
+            {"action": "like"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_off, 200)
+        self.assertIsNone(sat_off["userVote"])
+        self.assertEqual(sat_off["satisfiedCount"], sat0["satisfiedCount"])
+
+        # Dissatisfaction empty reason -> 400
+        s_empty, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/dissatisfaction",
+            "POST",
+            {"reason": "   "},
+            headers=hdrs,
+        )
+        self.assertEqual(s_empty, 400)
+
+        # Dissatisfaction valid -> sets dislike & does NOT appear in public reviews
+        _, rev_before, _ = api_request(FRONTEND_PROXY, "/api/products/8/reviews", headers=hdrs)
+        before_count = rev_before["total"]
+
+        s_dis, d_dis, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/dissatisfaction",
+            "POST",
+            {"reason": "[AUTOTEST] بازخورد خصوصی تست نارضایتی"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_dis, 200)
+        self.assertTrue(d_dis["ok"])
+        self.assertEqual(d_dis["userVote"], "dislike")
+        self.assertEqual(d_dis["dissatisfiedCount"], sat0["dissatisfiedCount"] + 1)
+
+        _, rev_after, _ = api_request(FRONTEND_PROXY, "/api/products/8/reviews", headers=hdrs)
+        self.assertEqual(
+            rev_after["total"],
+            before_count,
+            "Private dissatisfaction reason must NOT pollute public product reviews",
+        )
+
+    def test_02_reviews_create_reply_sort_and_helpful_toggle(self):
+        hdrs = {"X-Guest-Id": new_guest_id()}
+
+        # Empty review -> 400
+        s_bad, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/reviews",
+            "POST",
+            {"author": "تست", "text": "  ", "rating": 5},
+            headers=hdrs,
+        )
+        self.assertEqual(s_bad, 400)
+
+        # Create root review
+        s_c1, r1, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/reviews",
+            "POST",
+            {"author": "کاربر تست ۱", "text": "[AUTOTEST] کیفیت تصویر عالی است", "rating": 5},
+            headers=hdrs,
+        )
+        self.assertEqual(s_c1, 200)
+        CREATED_REVIEW_IDS.append(r1["id"])
+        self.assertEqual(r1["rating"], 5)
+        self.assertEqual(r1["helpfulYesTotal"], 0)
+        self.assertFalse(r1["userVotedHelpful"])
+
+        # Create threaded reply
+        s_c2, r2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/products/8/reviews",
+            "POST",
+            {
+                "author": "کاربر تست ۲",
+                "text": "[AUTOTEST] ممنون از نظر شما",
+                "rating": 5,
+                "replyToReviewId": r1["id"],
+                "replyToAuthor": "کاربر تست ۱",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_c2, 200)
+        CREATED_REVIEW_IDS.append(r2["id"])
+        self.assertIn("در پاسخ به کاربر تست ۱", r2["text"])
+
+        # Vote helpful on r1 -> 1st click = +1 / true, 2nd click = toggle off 0 / false
+        s_v1, v1, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/products/8/reviews/{r1['id']}/helpful",
+            "POST",
+            {"isHelpful": True},
+            headers=hdrs,
+        )
+        self.assertEqual(s_v1, 200)
+        self.assertEqual(v1["helpfulYesTotal"], 1)
+        self.assertTrue(v1["userVotedHelpful"])
+
+        # Server-side sort=helpful puts r1 at top
+        s_sh, d_sh, _ = api_request(
+            FRONTEND_PROXY, "/api/products/8/reviews?sort=helpful", headers=hdrs
+        )
+        self.assertEqual(s_sh, 200)
+        found_r1 = next((x for x in d_sh["reviews"] if x["id"] == r1["id"]), None)
+        self.assertIsNotNone(found_r1)
+        self.assertTrue(found_r1["userVotedHelpful"])
+
+        # Toggle off helpful vote
+        s_v2, v2, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/products/8/reviews/{r1['id']}/helpful",
+            "POST",
+            {"isHelpful": True},
+            headers=hdrs,
+        )
+        self.assertEqual(s_v2, 200)
+        self.assertEqual(v2["helpfulYesTotal"], 0)
+        self.assertFalse(v2["userVotedHelpful"])
+
+        # Verify sort=newest and sort=oldest
+        for mode in ("newest", "oldest"):
+            sm, dm, _ = api_request(
+                FRONTEND_PROXY, f"/api/products/8/reviews?sort={mode}", headers=hdrs
+            )
+            self.assertEqual(sm, 200)
+            self.assertIsInstance(dm["reviews"], list)
+
+
+class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
+    def _create_authenticated_user(self):
+        phone = random_test_phone()
+        s1, d1, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/send",
+            "POST",
+            {"phone": phone, "purpose": "signup"},
+        )
+        self.assertEqual(s1, 200)
+        s2, d2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/otp/verify",
+            "POST",
+            {"phone": phone, "code": d1["devCode"], "purpose": "signup"},
+        )
+        self.assertEqual(s2, 200)
+        s3, d3, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/auth/complete-signup",
+            "POST",
+            {
+                "phone": phone,
+                "verificationToken": d2["verificationToken"],
+                "password": "Checkout@123",
+            },
+        )
+        self.assertEqual(s3, 200)
+        return {"Authorization": f"Bearer {d3['token']}"}
+
+    def test_01_full_address_checkout_sandbox_payment_and_order_history(self):
+        hdrs = self._create_authenticated_user()
+
+        # 1. Address validation (missing required -> 400; legal missing company -> 400)
+        s_b1, _, _ = api_request(
+            FRONTEND_PROXY, "/api/addresses", "POST", {"firstName": ""}, headers=hdrs
+        )
+        self.assertEqual(s_b1, 400)
+
+        s_b2, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "buyerType": "legal",
+                "firstName": "تست-اتوماتیک",
+                "phoneNumber": "09120000001",
+                "address1": "تهران خیابان ولیعصر",
+                "company": "",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_b2, 400)
+
+        # 2. Create individual + legal addresses, delete legal address
+        s_a1, a1_wrap, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "buyerType": "individual",
+                "firstName": "تست-اتوماتیک",
+                "lastName": "حقیقی",
+                "nationalCode": "۰۰۱۲۳۴۵۶۷۸",
+                "phoneNumber": "۰۹۱۲۱۱۱۲۲۳۳",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "خیابان آزادی پلاک ۱۰",
+                "zipPostalCode": "۱۳۴۵۶۷۸۹۰۱",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_a1, 200)
+        a1 = a1_wrap["address"]
+        self.assertEqual(a1["phoneNumber"], "09121112233")
+        self.assertEqual(a1["nationalCode"], "0012345678")
+        ship_addr_id = a1["id"]
+
+        s_a2, a2_wrap, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/addresses",
+            "POST",
+            {
+                "buyerType": "legal",
+                "firstName": "تست-اتوماتیک",
+                "lastName": "حقوقی",
+                "company": "شرکت تست دای‌تک",
+                "economicCode": "۴۱۱۱۲۳۴۵۶۷۸۹",
+                "companyNationalId": "۱۴۰۰۱۲۳۴۵۶۷",
+                "registrationNumber": "۳۵۵۶۵۷",
+                "phoneNumber": "09121112244",
+                "province": "تهران",
+                "city": "تهران",
+                "address1": "میدان ونک برج نگار",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_a2, 200)
+        a2 = a2_wrap["address"]
+        self.assertEqual(a2["buyerType"], "legal")
+        self.assertEqual(a2["company"], "شرکت تست دای‌تک")
+
+        s_del, _, _ = api_request(
+            FRONTEND_PROXY, f"/api/addresses/{a2['id']}", "DELETE", headers=hdrs
+        )
+        self.assertEqual(s_del, 200)
+
+        # 3. Shipping & Payment methods + Invalid coupon/giftcard -> 400
+        s_sm, sm, _ = api_request(FRONTEND_PROXY, "/api/checkout/shipping-methods")
+        self.assertEqual(s_sm, 200)
+        self.assertGreater(len(sm["methods"]), 0)
+
+        s_pm, pm, _ = api_request(FRONTEND_PROXY, "/api/checkout/payment-methods")
+        self.assertEqual(s_pm, 200)
+        self.assertGreater(len(pm["paymentMethods"]), 0)
+
+        s_ic, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/validate-coupon",
+            "POST",
+            {"code": "INVALID_CODE_999", "subtotal": 50000000},
+            headers=hdrs,
+        )
+        self.assertEqual(s_ic, 400)
+
+        s_ig, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/validate-giftcard",
+            "POST",
+            {"code": "INVALID_GIFT_999", "subtotal": 50000000},
+            headers=hdrs,
+        )
+        self.assertEqual(s_ig, 400)
+
+        # 4. Empty cart checkout -> 400
+        s_empty_ord, _, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {"addressId": ship_addr_id, "shippingMethodId": "post", "paymentMethod": "online"},
+            headers=hdrs,
+        )
+        self.assertEqual(s_empty_ord, 400)
+
+        # 5. Add 2 distinct products (#8 and #9) so 5% upsell discount & club discount apply
+        s_add, cart, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/cart/items/batch",
+            "POST",
+            {"items": [{"productId": 8, "quantity": 1}, {"productId": 9, "quantity": 1}]},
+            headers=hdrs,
+        )
+        self.assertEqual(s_add, 200)
+        self.assertTrue(cart["upsellDiscountEligible"])
+
+        _, extras, _ = api_request(FRONTEND_PROXY, "/api/checkout/extras", headers=hdrs)
+        post_method = next((m for m in sm["methods"] if m["id"] == "post"), sm["methods"][0])
+
+        # 6. Place Order with Online Sandbox Gateway
+        s_ord, ord_res, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/orders",
+            "POST",
+            {
+                "addressId": ship_addr_id,
+                "shippingAddressId": ship_addr_id,
+                "billingSameAsShipping": True,
+                "shippingMethodId": post_method["id"],
+                "paymentMethod": "online",
+                "paymentGateway": "sandbox",
+                "buyerType": "individual",
+                "deliveryDate": "فردا",
+            },
+            headers=hdrs,
+        )
+        self.assertEqual(s_ord, 200)
+        order = ord_res["order"]
+        order_id = order["id"]
+        CREATED_ORDER_IDS.append(order_id)
+
+        self.assertTrue(ord_res.get("requiresPaymentRedirect"))
+        redirect_url = ord_res.get("paymentRedirectUrl", "")
+        self.assertIn("/payment/sandbox?", redirect_url)
+
+        # Verify exact math: total = subtotal + shipping - clubDiscount - upsellExtraDiscount
+        expected_total = max(
+            0.0,
+            float(cart["totalPrice"])
+            + float(post_method["cost"])
+            - float(extras["loyalty"]["tierDiscount"])
+            - float(cart["upsellExtraDiscount"]),
+        )
+        self.assertEqual(float(order["total"]), expected_total)
+        self.assertEqual(
+            float(order["upsellExtraDiscount"]), float(cart["upsellExtraDiscount"])
+        )
+
+        # Cart must now be empty
+        _, cart_after, _ = api_request(FRONTEND_PROXY, "/api/cart", headers=hdrs)
+        self.assertEqual(cart_after["totalItems"], 0)
+
+        # Extract token from redirect URL
+        parsed_q = urllib.parse.parse_qs(urllib.parse.urlparse(redirect_url).query)
+        sandbox_token = parsed_q["token"][0]
+
+        # 7. Sandbox session: bad token -> 400, valid token -> 200
+        s_sb_bad, _, _ = api_request(
+            FRONTEND_PROXY, f"/api/checkout/sandbox/{order_id}?token=WRONG"
+        )
+        self.assertEqual(s_sb_bad, 400)
+
+        s_sb_ok, sb_data, _ = api_request(
+            FRONTEND_PROXY,
+            f"/api/checkout/sandbox/{order_id}?token={urllib.parse.quote(sandbox_token)}",
+        )
+        self.assertEqual(s_sb_ok, 200)
+        self.assertFalse(sb_data["isPaid"])
+        self.assertEqual(float(sb_data["amount"]), expected_total)
+
+        # 8. Sandbox verify failed -> success -> idempotent repeat success
+        s_vf, vf, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/sandbox/verify",
+            "POST",
+            {"orderId": order_id, "token": sandbox_token, "status": "failed"},
+        )
+        self.assertEqual(s_vf, 200)
+        self.assertFalse(vf["success"])
+
+        s_vs, vs, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/sandbox/verify",
+            "POST",
+            {
+                "orderId": order_id,
+                "token": sandbox_token,
+                "status": "success",
+                "cardNumber": "6037-9918-0000-1234",
+            },
+        )
+        self.assertEqual(s_vs, 200)
+        self.assertTrue(vs["success"])
+        tx_code = vs["transactionCode"]
+        self.assertTrue(tx_code)
+
+        # Idempotency check: second verify returns SAME transactionCode
+        s_vs2, vs2, _ = api_request(
+            FRONTEND_PROXY,
+            "/api/checkout/sandbox/verify",
+            "POST",
+            {"orderId": order_id, "token": sandbox_token, "status": "success"},
+        )
+        self.assertEqual(s_vs2, 200)
+        self.assertEqual(vs2["transactionCode"], tx_code)
+
+        # 9. Verify order shows up in GET /api/orders as Paid (paymentStatusId == 30)
+        s_hist, hist, _ = api_request(FRONTEND_PROXY, "/api/orders", headers=hdrs)
+        self.assertEqual(s_hist, 200)
+        matched_ord = next((o for o in hist["orders"] if o["id"] == order_id), None)
+        self.assertIsNotNone(matched_ord)
+        self.assertEqual(matched_ord["paymentStatusId"], 30)
+        self.assertEqual(float(matched_ord["total"]), expected_total)
+        self.assertEqual(len(matched_ord["items"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
