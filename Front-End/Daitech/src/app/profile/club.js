@@ -84,10 +84,41 @@ function TierCard({ tier, stretch = false }) {
   );
 }
 
-const CustomerClub = ({ points = 23 }) => {
-  const progress = resolveClubProgress(points);
-  const rightColumnTiers = CLUB_TIERS.filter((t) => t.column === "right");
-  const leftColumnTiers = CLUB_TIERS.filter((t) => t.column === "left");
+const CustomerClub = ({ points = 23, clubData = null }) => {
+  const fallbackProgress = resolveClubProgress(points);
+  const tiersList =
+    Array.isArray(clubData?.tiers) && clubData.tiers.length > 0
+      ? clubData.tiers.map((t, idx) => ({
+          ...t,
+          key: t.id || `tier-${idx}`,
+          pillBg: t.pillBg || "#FFF1EB",
+        }))
+      : CLUB_TIERS;
+
+  const progress = clubData?.currentTier
+    ? {
+        currentTier: {
+          ...clubData.currentTier,
+          heroBadge:
+            clubData.currentTier.heroBadge ||
+            clubData.currentTier.badge ||
+            "/images/profile/tier-bronze.svg",
+        },
+        nextTier: clubData.nextTier
+          ? {
+              ...clubData.nextTier,
+              pillBg: clubData.nextTier.pillBg || "#F1F1FB",
+            }
+          : null,
+        floorPoints: clubData.floorPoints ?? 0,
+        targetPoints: clubData.targetPoints ?? 0,
+        remaining: clubData.remaining ?? 0,
+        progressPct: clubData.progressPercent ?? 0,
+      }
+    : fallbackProgress;
+
+  const rightColumnTiers = tiersList.filter((t) => t.column === "right");
+  const leftColumnTiers = tiersList.filter((t) => t.column === "left");
 
   return (
     <div className="w-full flex flex-col gap-[30px] yekanImp" dir="rtl">

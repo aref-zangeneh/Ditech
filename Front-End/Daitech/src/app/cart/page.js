@@ -1,7 +1,6 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCart,
@@ -12,8 +11,8 @@ import {
   useToggleWishlist,
 } from "@/hooks/useStorefront";
 import { useProducts } from "@/hooks/useProducts";
-import { useCurrentUser } from "@/hooks/useAuth";
-import { formatPrice } from "@/lib/formatPrice";
+import { useCurrentUser, useUpdateProfile } from "@/hooks/useAuth";
+import { useWallet, useGiftCards } from "@/hooks/useProfileData";
 import CartStepIndicator from "../../../components/checkout/CartStepIndicator";
 import CartItem from "../../../components/checkout/cart/CartItem";
 import CartSummary from "../../../components/checkout/cart/CartSummary";
@@ -21,10 +20,28 @@ import CartRankingBox from "../../../components/checkout/cart/CartRankingBox";
 import CartUpsellSuggestions from "../../../components/checkout/cart/CartUpsellSuggestions";
 import EmptyCartView from "../../../components/checkout/cart/EmptyCartView";
 import RecommendedProductsSlider from "../../../components/checkout/cart/RecommendedProductsSlider";
+import CheckoutShippingStep from "../../../components/checkout/CheckoutShippingStep";
+import CheckoutPaymentStep from "../../../components/checkout/CheckoutPaymentStep";
+import OrderResponseView from "../../../components/checkout/OrderResponseView";
+import {
+  BuyerInfoModal,
+  ChooseAddressModal,
+  AddEditAddressModal,
+  LocationPickerModal,
+  GiftCardModal,
+} from "../../../components/checkout/CheckoutModals";
+import {
+  CHECKOUT_DELIVERY_SLOTS,
+  DEMO_BUYER_FILLED,
+  DEMO_BUYER_INDIVIDUAL_ONLY,
+  DEMO_CHECKOUT_ADDRESSES,
+  DEMO_SHIPPING_METHODS,
+  DEMO_GIFT_CARDS,
+} from "../../../components/checkout/checkoutDemoData";
 import {
   useAddresses,
   useCreateAddress,
-  useDeleteAddress,
+  useUpdateAddress,
   useShippingMethods,
   usePaymentMethods,
   useValidateCoupon,
@@ -33,18 +50,6 @@ import {
   usePlaceOrder,
   useClearCart,
 } from "@/hooks/useCheckout";
-import AddressForm, {
-  validateAddressForm,
-  AddressBuyerBadge,
-  AddressLegalDetails,
-} from "../../../components/checkout/AddressForm";
-
-const DELIVERY_SLOTS = [
-  "فردا — ۹ صبح تا ۱۴",
-  "فردا — ۱۴ تا ۲۱",
-  "پس‌فردا — ۹ صبح تا ۱۴",
-  "پس‌فردا — ۱۴ تا ۲۱",
-];
 
 function ClearCartTrashIcon() {
   return (
@@ -68,10 +73,16 @@ function ClearCartTrashIcon() {
   );
 }
 
+const DEFAULT_SLOT_VALUE = `${CHECKOUT_DELIVERY_SLOTS[0].dayLabel} بازه ${CHECKOUT_DELIVERY_SLOTS[0].timeLabel}`;
+
 function CartPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const viewParam = searchParams.get("view"); // "empty" | "filled" | null
+  const stepParam = searchParams.get("step"); // "basket" | "shipping" | "payment" | "success" | "failed" | null
+  const demoParam = searchParams.get("demo"); // "filled" | "empty" | null
+  const modalParam = searchParams.get("modal"); // "choose-address" | "add-address" | "location" | "buyer-info" | "gift-card" | null
+  const discountParam = searchParams.get("discount"); // "open" | null
 
   const { data: cartData, isLoading: cartLoading } = useCart();
   const addToCart = useAddToCart();
@@ -89,80 +100,157 @@ function CartPageContent() {
   });
 
   const { data: currentUser } = useCurrentUser();
-  const { data: addresses = [], isLoading: addressesLoading } = useAddresses();
+  const updateProfile = useUpdateProfile();
+  const { data: liveAddresses = [] } = useAddresses();
   const createAddress = useCreateAddress();
-  const deleteAddress = useDeleteAddress();
-  const { data: shippingMethods = [] } = useShippingMethods();
+  const updateAddress = useUpdateAddress();
+  const { data: liveShippingMethods = [] } = useShippingMethods();
   const { data: configuredPaymentMethods = [] } = usePaymentMethods();
   const { data: extrasData } = useCheckoutExtras();
+  const { data: liveWalletData } = useWallet(Boolean(currentUser) && !demoParam);
+  const { data: liveGiftCardsData } = useGiftCards(Boolean(currentUser) && !demoParam);
   const validateCoupon = useValidateCoupon();
   const validateGiftCard = useValidateGiftCard();
   const placeOrder = usePlaceOrder();
 
-  const [step, setStep] = useState("basket"); // basket | shipping | payment | success
+  const isDemoCheckout = Boolean(demoParam);
+  const isEmptyShippingDemo = stepParam === "shipping" && demoParam === "empty";
+
+  const initialStep =
+    stepParam === "shipping" ||
+    stepParam === "payment" ||
+    stepParam === "success" ||
+    stepParam === "failed"
+      ? stepParam
+      : "basket";
+
+  const [step, setStep] = useState(initialStep);
   const [errorMsg, setErrorMsg] = useState("");
 
+  // Sync step & preview modals when URL query params change
+  useEffect(() => {
+    if (
+      stepParam === "basket" ||
+      stepParam === "shipping" ||
+      stepParam === "payment" ||
+      stepParam === "success" ||
+      stepParam === "failed"
+    ) {
+      setStep(stepParam);
+    }
+  }, [stepParam]);
+
   // Buyer info state (Bill To — Single Buyer's Individual & Legal tax identities)
-  const [buyerType, setBuyerType] = useState("individual");
-  const [buyerInfo, setBuyerInfo] = useState({
-    firstName: "",
-    lastName: "",
-    nationalCode: "",
-    company: "",
-    economicCode: "",
-    companyNationalId: "",
-    registrationNumber: "",
-    landlinePhone: "",
-  });
+  const [buyerType, setBuyerType] = useState(
+    demoParam === "filled" ? "legal" : "individual"
+  );
+  const [buyerInfo, setBuyerInfo] = useState(
+    demoParam === "filled"
+      ? DEMO_BUYER_FILLED
+      : demoParam === "empty"
+      ? DEMO_BUYER_INDIVIDUAL_ONLY
+      : {
+          firstName: "",
+          lastName: "",
+          nationalCode: "",
+          phone: "",
+          email: "",
+          gender: "مرد",
+          birthDate: "",
+          ibanNumber: "",
+          company: "",
+          economicCode: "",
+          companyNationalId: "",
+          registrationNumber: "",
+          landlinePhone: "",
+          legalProvince: "تهران",
+          legalCity: "تهران",
+          legalAddress: "",
+          legalZipPostalCode: "",
+        }
+  );
 
-  // Shipping (Ship To) state
-  const [selectedAddressId, setSelectedAddressId] = useState(null);
-  const [showNewAddressForm, setShowNewAddressForm] = useState(false);
-  const [newAddr, setNewAddr] = useState({
-    firstName: "",
-    lastName: "",
-    phoneNumber: "",
-    province: "تهران",
-    city: "تهران",
-    address1: "",
-    zipPostalCode: "",
-  });
+  // Demo local addresses for interactive preview mode
+  const [demoAddresses, setDemoAddresses] = useState(
+    isEmptyShippingDemo ? [] : DEMO_CHECKOUT_ADDRESSES
+  );
 
-  // Billing (Bill To) state — completely separate from Ship To when unchecked
-  const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
-  const [selectedBillingAddressId, setSelectedBillingAddressId] = useState(null);
-  const [showNewBillingForm, setShowNewBillingForm] = useState(false);
-  const [newBillingAddr, setNewBillingAddr] = useState({
-    firstName: "",
-    lastName: "",
-    phoneNumber: "",
-    province: "تهران",
-    city: "تهران",
-    address1: "",
-    zipPostalCode: "",
-    company: "",
-    nationalCode: "",
-  });
+  useEffect(() => {
+    if (demoParam === "filled") {
+      setBuyerType("legal");
+      setBuyerInfo(DEMO_BUYER_FILLED);
+      setDemoAddresses(DEMO_CHECKOUT_ADDRESSES);
+      setSelectedAddressId(DEMO_CHECKOUT_ADDRESSES[0].id);
+    } else if (demoParam === "empty") {
+      setBuyerType("individual");
+      setBuyerInfo(DEMO_BUYER_INDIVIDUAL_ONLY);
+      setDemoAddresses([]);
+      setSelectedAddressId(null);
+    }
+  }, [demoParam]);
 
+  const addresses = isDemoCheckout ? demoAddresses : liveAddresses;
+  const [selectedAddressId, setSelectedAddressId] = useState(
+    isDemoCheckout && !isEmptyShippingDemo ? DEMO_CHECKOUT_ADDRESSES[0].id : null
+  );
+
+  // Checkout Modals State (Figma 679:3041, 679:3406, 775:5518, 1105:8157)
+  const [buyerModalOpen, setBuyerModalOpen] = useState(modalParam === "buyer-info");
+  const [buyerModalMode, setBuyerModalMode] = useState("legal");
+  const [chooseAddressOpen, setChooseAddressOpen] = useState(
+    modalParam === "choose-address"
+  );
+  const [addAddressOpen, setAddAddressOpen] = useState(modalParam === "add-address");
+  const [editingAddress, setEditingAddress] = useState(null);
+  const [locationPickerOpen, setLocationPickerOpen] = useState(
+    modalParam === "location"
+  );
+  const [pickedLocation, setPickedLocation] = useState(null);
+  const [giftCardModalOpen, setGiftCardModalOpen] = useState(
+    modalParam === "gift-card"
+  );
+
+  useEffect(() => {
+    setBuyerModalOpen(modalParam === "buyer-info");
+    setChooseAddressOpen(modalParam === "choose-address");
+    setAddAddressOpen(modalParam === "add-address");
+    setLocationPickerOpen(modalParam === "location");
+    setGiftCardModalOpen(modalParam === "gift-card");
+  }, [modalParam]);
+
+  // Shipping Method, Delivery Slot & Notes
+  const shippingMethods =
+    liveShippingMethods.length > 0 ? liveShippingMethods : DEMO_SHIPPING_METHODS;
   const [shippingMethodId, setShippingMethodId] = useState("post");
-  const [deliveryDate, setDeliveryDate] = useState(DELIVERY_SLOTS[0]);
+  const [deliveryDate, setDeliveryDate] = useState(DEFAULT_SLOT_VALUE);
   const [shippingNotes, setShippingNotes] = useState("");
 
-  // Payment, Coupon & Gift Card state (Figma Step 3 - synced with Admin -> Payment -> Methods)
+  // Payment, Coupon & Gift Card state
   const [paymentMethod, setPaymentMethod] = useState("online");
-  const [paymentGateway, setPaymentGateway] = useState("sandbox");
+  const [paymentGateway, setPaymentGateway] = useState("mellat");
   const [paymentInitialized, setPaymentInitialized] = useState(false);
 
-  const onlineGateways = useMemo(
-    () => configuredPaymentMethods.filter((m) => m.category === "online_gateway"),
-    [configuredPaymentMethods]
-  );
+  const onlineGateways = useMemo(() => {
+    if (isDemoCheckout) {
+      return [
+        { id: "mellat", title: "به‌پرداخت ملت", category: "online_gateway", isSandbox: false },
+        { id: "saman", title: "سامان کیش", category: "online_gateway", isSandbox: false },
+      ];
+    }
+    return configuredPaymentMethods.filter((m) => m.category === "online_gateway");
+  }, [configuredPaymentMethods, isDemoCheckout]);
+
   const otherPaymentMethods = useMemo(
     () => configuredPaymentMethods.filter((m) => m.category !== "online_gateway"),
     [configuredPaymentMethods]
   );
 
   useEffect(() => {
+    if (isDemoCheckout) {
+      setPaymentMethod("online");
+      setPaymentGateway("mellat");
+      return;
+    }
     if (paymentInitialized || configuredPaymentMethods.length === 0) return;
     const defaultItem =
       configuredPaymentMethods.find((m) => m.isDefault) || configuredPaymentMethods[0];
@@ -176,7 +264,15 @@ function CartPageContent() {
       }
       setPaymentInitialized(true);
     }
-  }, [configuredPaymentMethods, onlineGateways, paymentInitialized]);
+  }, [configuredPaymentMethods, onlineGateways, paymentInitialized, isDemoCheckout]);
+
+  const [discountSectionOpen, setDiscountSectionOpen] = useState(
+    discountParam === "open"
+  );
+  useEffect(() => {
+    if (discountParam === "open") setDiscountSectionOpen(true);
+  }, [discountParam]);
+
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponMsg, setCouponMsg] = useState(null);
@@ -187,13 +283,15 @@ function CartPageContent() {
   // Completed order receipt
   const [completedOrder, setCompletedOrder] = useState(null);
 
-  // Interactive preview state when inspecting /cart?view=filled with an empty live cart
+  // Interactive preview state when inspecting ?view=filled OR ?demo=filled / ?demo=empty with empty live cart
   const [previewItems, setPreviewItems] = useState(null);
   const [previewFavIds, setPreviewFavIds] = useState([]);
 
   const realItems = cartData?.items || [];
   const isFilledPreviewMode =
-    viewParam === "filled" && !cartLoading && realItems.length === 0;
+    (viewParam === "filled" || isDemoCheckout) &&
+    !cartLoading &&
+    realItems.length === 0;
   const isEmptyPreviewMode = viewParam === "empty";
 
   const catalogProducts = useMemo(
@@ -201,7 +299,7 @@ function CartPageContent() {
     [catalogData]
   );
 
-  // Seed ?view=filled preview with 2 real store products (preferring discounted ones)
+  // Seed preview items with 2-3 real catalog products
   useEffect(() => {
     if (!isFilledPreviewMode || previewItems !== null || catalogProducts.length === 0) {
       return;
@@ -211,10 +309,12 @@ function CartPageContent() {
       const bOff = Number(b.off) > 0 && Number(b.price) > Number(b.off) ? 1 : 0;
       return bOff - aOff;
     });
-    const picked = sorted.slice(0, 2).map((p, idx) => {
+    const count = step === "payment" ? 3 : 2;
+    const picked = sorted.slice(0, count).map((p, idx) => {
       const orig = Number(p.price || 0);
       const off = Number(p.off || 0);
       const eff = off > 0 && off < orig ? off : orig;
+      const qty = idx === 0 && step === "payment" ? 2 : 1;
       return {
         id: `preview-${p.id}-${idx}`,
         productId: p.id,
@@ -222,14 +322,14 @@ function CartPageContent() {
         image: p.image,
         price: orig,
         effectivePrice: eff,
-        quantity: 1,
+        quantity: qty,
         stockQuantity: 10,
         warrantyTitle: "گارانتی خدمات ۲۴ ماهه دای‌تک",
-        lineTotal: eff,
+        lineTotal: eff * qty,
       };
     });
     setPreviewItems(picked);
-  }, [isFilledPreviewMode, previewItems, catalogProducts]);
+  }, [isFilledPreviewMode, previewItems, catalogProducts, step]);
 
   const items = isEmptyPreviewMode
     ? []
@@ -247,7 +347,8 @@ function CartPageContent() {
   const subtotal = useMemo(() => {
     if (isFilledPreviewMode) {
       return items.reduce(
-        (acc, it) => acc + Number(it.effectivePrice ?? it.price ?? 0) * Number(it.quantity || 1),
+        (acc, it) =>
+          acc + Number(it.effectivePrice ?? it.price ?? 0) * Number(it.quantity || 1),
         0
       );
     }
@@ -304,7 +405,10 @@ function CartPageContent() {
         merged.push({
           id: p.id,
           title: p.title,
-          price: Number(p.off) > 0 && Number(p.off) < Number(p.price) ? Number(p.off) : Number(p.price || 0),
+          price:
+            Number(p.off) > 0 && Number(p.off) < Number(p.price)
+              ? Number(p.off)
+              : Number(p.price || 0),
           image: p.image,
         });
       }
@@ -312,6 +416,97 @@ function CartPageContent() {
     return merged.slice(0, 3);
   }, [extrasData, items, catalogProducts]);
 
+  // Hydrate buyer info from logged-in user (when NOT in static demo override)
+  useEffect(() => {
+    if (!currentUser || isDemoCheckout) return;
+    setBuyerInfo((prev) => ({
+      ...prev,
+      firstName: prev.firstName || currentUser.firstName || "",
+      lastName: prev.lastName || currentUser.lastName || "",
+      nationalCode: prev.nationalCode || currentUser.nationalCode || "",
+      phone: prev.phone || currentUser.phone || "",
+      email: prev.email || currentUser.email || "",
+      gender: prev.gender || currentUser.gender || "مرد",
+      birthDate: prev.birthDate || currentUser.birthDate || "",
+      ibanNumber: prev.ibanNumber || currentUser.ibanNumber || "",
+      company: prev.company || currentUser.company || currentUser.legalProfile?.company || "",
+      economicCode:
+        prev.economicCode || currentUser.economicCode || currentUser.legalProfile?.economicCode || "",
+      companyNationalId:
+        prev.companyNationalId ||
+        currentUser.companyNationalId ||
+        currentUser.nationalId ||
+        currentUser.legalProfile?.companyNationalId ||
+        "",
+      registrationNumber:
+        prev.registrationNumber ||
+        currentUser.registrationNumber ||
+        currentUser.legalProfile?.registrationNumber ||
+        "",
+      landlinePhone:
+        prev.landlinePhone ||
+        currentUser.landlinePhone ||
+        currentUser.legalProfile?.landlinePhone ||
+        "",
+      legalProvince: prev.legalProvince || currentUser.legalProvince || "تهران",
+      legalCity: prev.legalCity || currentUser.legalCity || "تهران",
+      legalAddress: prev.legalAddress || currentUser.legalAddress || "",
+      legalZipPostalCode: prev.legalZipPostalCode || currentUser.legalZipPostalCode || "",
+    }));
+    if (currentUser.useLegalInfo) setBuyerType("legal");
+  }, [currentUser, isDemoCheckout]);
+
+  // Auto-select default/first saved address in live mode
+  useEffect(() => {
+    if (isDemoCheckout) return;
+    if (liveAddresses.length > 0 && !selectedAddressId) {
+      const def = liveAddresses.find((a) => a.isDefault) || liveAddresses[0];
+      setSelectedAddressId(def.id);
+    }
+  }, [liveAddresses, selectedAddressId, isDemoCheckout]);
+
+  const activeShippingMethod = useMemo(() => {
+    return (
+      shippingMethods.find((m) => m.id === shippingMethodId) ||
+      shippingMethods[0] || {
+        id: "post",
+        title: "ارسال با پست پیشتاز",
+        cost: 100000,
+      }
+    );
+  }, [shippingMethods, shippingMethodId]);
+
+  const selectedAddress =
+    addresses.find((a) => a.id === selectedAddressId) || null;
+
+  const shippingCost =
+    step === "basket" || !selectedAddress ? 0 : Number(activeShippingMethod.cost || 0);
+  const clubDiscount = Number(loyalty.tierDiscount || 0);
+  const upsellExtraDiscount = useMemo(() => {
+    if (isFilledPreviewMode) {
+      const distinctIds = new Set(items.map((it) => Number(it.productId)));
+      if (distinctIds.size < 2) return 0;
+      const minLine = Math.min(
+        ...items.map((it) =>
+          Number(
+            it.lineTotal ??
+              Number(it.effectivePrice ?? it.price ?? 0) * Number(it.quantity || 1)
+          )
+        )
+      );
+      return Math.round(minLine * 0.05);
+    }
+    return Number(cartData?.upsellExtraDiscount ?? extrasData?.upsellExtraDiscount ?? 0);
+  }, [isFilledPreviewMode, items, cartData, extrasData]);
+
+  const couponDiscount = Number(appliedCoupon?.discountAmount || 0);
+  const giftCardDiscount = Number(appliedGiftCard?.appliedAmount || 0);
+  const finalPayable = Math.max(
+    0,
+    subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount - giftCardDiscount
+  );
+
+  // Basket handlers
   const handleUpdateQty = (item, nextQty) => {
     if (isFilledPreviewMode) {
       if (nextQty <= 0) {
@@ -331,12 +526,8 @@ function CartPageContent() {
       }
       return;
     }
-
-    if (nextQty <= 0) {
-      removeCartItem.mutate(item.id);
-    } else {
-      updateCartItem.mutate({ id: item.id, quantity: nextQty });
-    }
+    if (nextQty <= 0) removeCartItem.mutate(item.id);
+    else updateCartItem.mutate({ id: item.id, quantity: nextQty });
   };
 
   const handleClearAll = () => {
@@ -397,144 +588,90 @@ function CartPageContent() {
     addToCart.mutate({ productId: u.id, quantity: 1 });
   };
 
-  const isEffectiveLoading =
-    !isEmptyPreviewMode &&
-    (cartLoading || (isFilledPreviewMode && previewItems === null && catalogLoading));
+  // Buyer modal save (non-destructive dual-identity update on /api/auth/profile)
+  const handleSaveBuyerInfo = async (mode, form) => {
+    setBuyerInfo((prev) => ({ ...prev, ...form }));
+    setBuyerType(mode);
 
-  // Pre-fill buyer (Bill To) & initial recipient (Ship To) from logged-in user profile
-  useEffect(() => {
-    if (!currentUser) return;
-    setBuyerInfo((prev) => ({
-      firstName: prev.firstName || currentUser.firstName || "",
-      lastName: prev.lastName || currentUser.lastName || "",
-      nationalCode: prev.nationalCode || currentUser.nationalCode || "",
-      company: prev.company || currentUser.company || currentUser.legalProfile?.company || "",
-      economicCode:
-        prev.economicCode || currentUser.economicCode || currentUser.legalProfile?.economicCode || "",
-      companyNationalId:
-        prev.companyNationalId ||
-        currentUser.companyNationalId ||
-        currentUser.nationalId ||
-        currentUser.legalProfile?.companyNationalId ||
-        "",
-      registrationNumber:
-        prev.registrationNumber ||
-        currentUser.registrationNumber ||
-        currentUser.legalProfile?.registrationNumber ||
-        "",
-      landlinePhone:
-        prev.landlinePhone ||
-        currentUser.landlinePhone ||
-        currentUser.legalProfile?.landlinePhone ||
-        "",
-    }));
-    setNewAddr((prev) => ({
-      ...prev,
-      firstName: prev.firstName || currentUser.firstName || "",
-      lastName: prev.lastName || currentUser.lastName || "",
-      phoneNumber: prev.phoneNumber || currentUser.phone || "",
-    }));
-    setNewBillingAddr((prev) => ({
-      ...prev,
-      firstName: prev.firstName || currentUser.firstName || "",
-      lastName: prev.lastName || currentUser.lastName || "",
-      phoneNumber: prev.phoneNumber || currentUser.phone || "",
-      company: prev.company || currentUser.company || "",
-      nationalCode: prev.nationalCode || currentUser.nationalCode || "",
-    }));
-    if (currentUser.useLegalInfo) setBuyerType("legal");
-  }, [currentUser]);
-
-  // Auto-select first saved address
-  useEffect(() => {
-    if (addresses.length > 0 && !selectedAddressId) {
-      setSelectedAddressId(addresses[0].id);
-      setShowNewAddressForm(false);
-    } else if (!addressesLoading && addresses.length === 0) {
-      setShowNewAddressForm(true);
+    if (currentUser && !isDemoCheckout) {
+      const payload =
+        mode === "legal"
+          ? {
+              firstName: form.firstName,
+              lastName: form.lastName,
+              company: form.company,
+              economicCode: form.economicCode,
+              companyNationalId: form.companyNationalId,
+              registrationNumber: form.registrationNumber,
+              landlinePhone: form.landlinePhone,
+              legalZipPostalCode: form.legalZipPostalCode,
+              email: form.email || undefined,
+              useLegalInfo: true,
+            }
+          : {
+              firstName: form.firstName,
+              lastName: form.lastName,
+              nationalCode: form.nationalCode,
+              phone: form.phone || undefined,
+              email: form.email || undefined,
+              gender: form.gender || undefined,
+              birthDate: form.birthDate || undefined,
+              ibanNumber: form.ibanNumber || undefined,
+              useLegalInfo: false,
+            };
+      await updateProfile.mutateAsync(payload);
     }
-  }, [addresses, addressesLoading, selectedAddressId]);
 
-  const activeShippingMethod = useMemo(() => {
-    return (
-      shippingMethods.find((m) => m.id === shippingMethodId) || {
-        id: "post",
-        title: "ارسال با پست پیشتاز",
-        cost: 100000,
-      }
-    );
-  }, [shippingMethods, shippingMethodId]);
-
-  const shippingCost = step === "basket" ? 0 : Number(activeShippingMethod.cost || 0);
-  const clubDiscount = Number(loyalty.tierDiscount || 0);
-  const upsellExtraDiscount = useMemo(() => {
-    if (isFilledPreviewMode) {
-      const distinctIds = new Set(items.map((it) => Number(it.productId)));
-      if (distinctIds.size < 2) return 0;
-      const minLine = Math.min(
-        ...items.map((it) => Number(it.lineTotal ?? Number(it.effectivePrice ?? it.price ?? 0) * Number(it.quantity || 1)))
-      );
-      return Math.round(minLine * 0.05);
-    }
-    return Number(cartData?.upsellExtraDiscount ?? extrasData?.upsellExtraDiscount ?? 0);
-  }, [isFilledPreviewMode, items, cartData, extrasData]);
-  const couponDiscount = Number(appliedCoupon?.discountAmount || 0);
-  const giftCardDiscount = Number(appliedGiftCard?.appliedAmount || 0);
-  const finalPayable = Math.max(
-    0,
-    subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount - giftCardDiscount
-  );
-
-  const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || null;
-  const selectedBillingAddress = billingSameAsShipping
-    ? selectedAddress
-    : addresses.find((a) => a.id === selectedBillingAddressId) || null;
-
-  const handleSaveNewAddress = async (e) => {
-    e.preventDefault();
-    setErrorMsg("");
-    const vErr = validateAddressForm({ ...newAddr, buyerType: "individual" });
-    if (vErr) {
-      setErrorMsg(vErr);
-      return;
-    }
-    try {
-      const saved = await createAddress.mutateAsync({
-        ...newAddr,
-        buyerType: "individual",
-      });
-      if (saved?.id) {
-        setSelectedAddressId(saved.id);
-        setShowNewAddressForm(false);
-      }
-    } catch (err) {
-      setErrorMsg(err?.response?.data?.message || "خطا در ذخیره آدرس تحویل‌گیرنده.");
-    }
+    setBuyerModalOpen(false);
   };
 
-  const handleSaveNewBillingAddress = async (e) => {
-    e.preventDefault();
-    setErrorMsg("");
-    const vErr = validateAddressForm(newBillingAddr);
-    if (vErr) {
-      setErrorMsg(vErr);
+  // Add / Edit Ship-To Address modal save
+  const handleSaveAddressModal = async (form, existingId) => {
+    if (isDemoCheckout) {
+      const receiver = `${form.firstName || ""} ${form.lastName || ""}`.trim();
+      if (existingId) {
+        setDemoAddresses((prev) =>
+          prev.map((a) => (a.id === existingId ? { ...a, ...form, receiver } : a))
+        );
+        setSelectedAddressId(existingId);
+      } else {
+        const nextId = Date.now();
+        const created = { id: nextId, ...form, receiver, isDefault: demoAddresses.length === 0 };
+        setDemoAddresses((prev) => [created, ...prev]);
+        setSelectedAddressId(nextId);
+      }
+      setAddAddressOpen(false);
+      setEditingAddress(null);
       return;
     }
-    try {
-      const saved = await createAddress.mutateAsync(newBillingAddr);
-      if (saved?.id) {
-        setSelectedBillingAddressId(saved.id);
-        setShowNewBillingForm(false);
-      }
-    } catch (err) {
-      setErrorMsg(err?.response?.data?.message || "خطا در ذخیره آدرس صورت‌حساب.");
+
+    if (existingId) {
+      const updated = await updateAddress.mutateAsync({ id: existingId, ...form });
+      if (updated?.id) setSelectedAddressId(updated.id);
+    } else {
+      const saved = await createAddress.mutateAsync(form);
+      if (saved?.id) setSelectedAddressId(saved.id);
     }
+    setAddAddressOpen(false);
+    setEditingAddress(null);
   };
 
+  // Coupon & Gift Card handlers
   const handleApplyCoupon = async (e) => {
     e.preventDefault();
     setCouponMsg(null);
     if (!couponInput.trim()) return;
+    if (isDemoCheckout) {
+      if (couponInput.trim().toUpperCase().startsWith("DAITECH")) {
+        const amt = 200000;
+        setAppliedCoupon({ code: couponInput.trim().toUpperCase(), discountAmount: amt });
+        setCouponMsg({ ok: true, text: "کد تخفیف اعمال شد." });
+      } else {
+        setAppliedCoupon(null);
+        setCouponMsg({ ok: false, text: "کد تخفیف معتبر نیست!" });
+      }
+      return;
+    }
     try {
       const res = await validateCoupon.mutateAsync({
         code: couponInput.trim(),
@@ -546,101 +683,86 @@ function CartPageContent() {
       setAppliedCoupon(null);
       setCouponMsg({
         ok: false,
-        text: err?.response?.data?.message || "کد تخفیف معتبر نیست.",
+        text: err?.response?.data?.message || "کد تخفیف معتبر نیست!",
       });
     }
   };
 
   const handleApplyGiftCard = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     setGiftCardMsg(null);
     if (!giftCardInput.trim()) return;
+    const maxRemaining = Math.max(
+      0,
+      subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount
+    );
+    if (isDemoCheckout) {
+      const amt = Math.min(200000, maxRemaining);
+      setAppliedGiftCard({ code: giftCardInput.trim().toUpperCase(), appliedAmount: amt });
+      setGiftCardMsg({ ok: true, text: "کارت هدیه اعمال شد." });
+      setGiftCardModalOpen(false);
+      return;
+    }
     try {
-      const maxRemaining = Math.max(
-        0,
-        subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount
-      );
       const res = await validateGiftCard.mutateAsync({
         code: giftCardInput.trim(),
         subtotal: maxRemaining,
       });
       setAppliedGiftCard(res);
       setGiftCardMsg({ ok: true, text: res.message || "کارت هدیه اعمال شد." });
+      setGiftCardModalOpen(false);
     } catch (err) {
       setAppliedGiftCard(null);
       setGiftCardMsg({
         ok: false,
-        text: err?.response?.data?.message || "کد کارت هدیه معتبر نیست.",
+        text: err?.response?.data?.message || "کد کارت هدیه معتبر نیست!",
       });
     }
   };
 
-  const handleProceedFromShipping = async () => {
+  const handleSelectSavedGiftCard = (card) => {
+    const maxRemaining = Math.max(
+      0,
+      subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount
+    );
+    const appliedAmount = Math.min(Number(card.amount || 0), maxRemaining);
+    setAppliedGiftCard({ code: card.code, appliedAmount });
+    setGiftCardMsg({ ok: true, text: "کارت هدیه اعمال شد." });
+    setGiftCardModalOpen(false);
+  };
+
+  // Step 2 -> Step 3 validation
+  const handleProceedFromShipping = () => {
     setErrorMsg("");
-    let shipId = selectedAddressId;
-
-    if (!shipId) {
-      if (!newAddr.firstName.trim() || !newAddr.phoneNumber.trim() || !newAddr.address1.trim()) {
-        setErrorMsg("لطفاً آدرس تحویل‌گیرنده (Ship To) را انتخاب یا فرم آن را کامل کنید.");
-        return;
-      }
-      try {
-        const saved = await createAddress.mutateAsync(newAddr);
-        shipId = saved?.id;
-        setSelectedAddressId(shipId);
-        setShowNewAddressForm(false);
-      } catch (err) {
-        setErrorMsg(err?.response?.data?.message || "خطا در ثبت آدرس تحویل‌گیرنده.");
-        return;
-      }
+    if (!selectedAddress) {
+      setErrorMsg("برای ادامه فرآیند خرید، لطفا آدرس دریافت سفارش را وارد کنید.");
+      return;
     }
-
-    if (!billingSameAsShipping) {
-      let billId = selectedBillingAddressId;
-      if (!billId) {
-        if (
-          !newBillingAddr.firstName.trim() ||
-          !newBillingAddr.phoneNumber.trim() ||
-          !newBillingAddr.address1.trim()
-        ) {
-          setErrorMsg(
-            "لطفاً آدرس صورت‌حساب (Bill To) را انتخاب یا فرم آدرس صورت‌حساب جدید را کامل کنید."
-          );
-          return;
-        }
-        try {
-          const savedBill = await createAddress.mutateAsync({
-            ...newBillingAddr,
-            company: buyerType === "legal" ? newBillingAddr.company || buyerInfo.company : "",
-            nationalCode: newBillingAddr.nationalCode || buyerInfo.nationalCode,
-          });
-          billId = savedBill?.id;
-          setSelectedBillingAddressId(billId);
-          setShowNewBillingForm(false);
-        } catch (err) {
-          setErrorMsg(err?.response?.data?.message || "خطا در ثبت آدرس صورت‌حساب.");
-          return;
-        }
-      }
+    if (
+      buyerType === "legal" &&
+      (!buyerInfo.company?.trim() ||
+        (!buyerInfo.economicCode?.trim() && !buyerInfo.companyNationalId?.trim()))
+    ) {
+      setErrorMsg("لطفاً اطلاعات خریدار حقوقی (نام شرکت و کد اقتصادی یا شناسه ملی) را تکمیل کنید.");
+      setBuyerModalMode("legal");
+      setBuyerModalOpen(true);
+      return;
     }
-
     setStep("payment");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // Step 3 -> Place Order
   const handlePlaceOrder = async () => {
     setErrorMsg("");
     if (isFilledPreviewMode) {
-      setErrorMsg("در حالت پیش‌نمایش امکان ثبت سفارش واقعی وجود ندارد. لطفاً ابتدا کالاها را از فروشگاه به سبد خرید اضافه کنید.");
+      setErrorMsg(
+        "در حالت پیش‌نمایش امکان ثبت سفارش واقعی وجود ندارد. لطفاً ابتدا کالاها را از فروشگاه به سبد خرید اضافه کنید."
+      );
       return;
     }
     if (!selectedAddressId) {
-      setErrorMsg("آدرس تحویل‌گیرنده (Ship To) انتخاب نشده است.");
-      setStep("shipping");
-      return;
-    }
-    if (!billingSameAsShipping && !selectedBillingAddressId) {
-      setErrorMsg("آدرس صورت‌حساب (Bill To) انتخاب نشده است.");
+      setErrorMsg("آدرس تحویل‌گیرنده انتخاب نشده است.");
       setStep("shipping");
       return;
     }
@@ -649,8 +771,8 @@ function CartPageContent() {
       const result = await placeOrder.mutateAsync({
         addressId: selectedAddressId,
         shippingAddressId: selectedAddressId,
-        billingSameAsShipping,
-        billingAddressId: billingSameAsShipping ? null : selectedBillingAddressId,
+        billingSameAsShipping: true,
+        billingAddressId: null,
         shippingMethodId,
         paymentMethod,
         paymentGateway,
@@ -677,248 +799,28 @@ function CartPageContent() {
     }
   };
 
-  // STEP 4: Order Confirmation Receipt
-  if (step === "success" && completedOrder) {
+  const isEffectiveLoading =
+    !isEmptyPreviewMode &&
+    (cartLoading || (isFilledPreviewMode && previewItems === null && catalogLoading));
+
+  // STEP 4: Order Response (Success 669:3630 or Failed 672:2709)
+  if (step === "success" || step === "failed") {
     return (
-      <div className="max-w-[920px] mx-auto px-4 py-10 space-y-6 yekanImp">
-        <div className="bg-white border border-green-200 rounded-[20px] p-7 sm:p-8 text-center space-y-4 shadow-xs">
-          <div className="w-16 h-16 mx-auto rounded-full bg-green-100 text-green-600 flex items-center justify-center text-3xl font-bold">
-            ✓
-          </div>
-          <h1 className="text-[20px] font-[700] text-[#292A33]">
-            سفارش شما با موفقیت ثبت شد!
-          </h1>
-          <p className="text-[13px] text-[#6F7285]">
-            کد پیگیری سفارش شما در سیستم دای‌تک ثبت شده و در حال آماده‌سازی است.
-          </p>
-
-          <div className="inline-flex flex-wrap items-center justify-center gap-4 bg-[#F9F9FD] border border-[#E6E7EF] rounded-[14px] px-5 py-3 text-[13px] faNum">
-            <div>
-              <span className="text-[#6F7285]">شماره سفارش: </span>
-              <strong className="text-[#F57313]">{completedOrder.orderNumber}</strong>
-            </div>
-            <span className="text-[#E6E7EF]">|</span>
-            <div>
-              <span className="text-[#6F7285]">وضعیت سفارش: </span>
-              <strong className="text-[#292A33]">{completedOrder.orderStatus}</strong>
-            </div>
-            <span className="text-[#E6E7EF]">|</span>
-            <div>
-              <span className="text-[#6F7285]">وضعیت پرداخت: </span>
-              <strong className="text-green-600">{completedOrder.paymentStatus}</strong>
-            </div>
-            {Number(completedOrder.earnedPoints || 0) > 0 && (
-              <>
-                <span className="text-[#E6E7EF]">|</span>
-                <div className="text-[#F57313] font-[600]">
-                  +{completedOrder.earnedPoints} امتیاز باشگاه مشتریان
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-5">
-          <h2 className="text-[16px] font-[600] text-[#292A33] border-b border-[#E6E7EF] pb-3">
-            جزئیات سفارش
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-[13px]">
-            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5 border border-[#E6E7EF]/60">
-              <p className="text-[#F57313] text-[12px] font-[600]">
-                تحویل‌گیرنده و آدرس ارسال (Ship To)
-              </p>
-              <p className="font-[600] text-[#292A33]">
-                {(completedOrder.shippingAddress || completedOrder.address)?.receiver} —{" "}
-                <span className="faNum">
-                  {(completedOrder.shippingAddress || completedOrder.address)?.phoneNumber}
-                </span>
-              </p>
-              <p className="text-[#6F7285] leading-6">
-                {(completedOrder.shippingAddress || completedOrder.address)?.province
-                  ? `${(completedOrder.shippingAddress || completedOrder.address).province}، `
-                  : ""}
-                {(completedOrder.shippingAddress || completedOrder.address)?.city}،{" "}
-                {(completedOrder.shippingAddress || completedOrder.address)?.address1}
-              </p>
-              {(completedOrder.shippingAddress || completedOrder.address)?.zipPostalCode && (
-                <p className="text-[12px] text-[#6F7285] faNum">
-                  کد پستی:{" "}
-                  {(completedOrder.shippingAddress || completedOrder.address).zipPostalCode}
-                </p>
-              )}
-            </div>
-
-            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5 border border-[#E6E7EF]/60">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[#292A33] text-[12px] font-[600]">
-                  صورت‌حساب و صدور فاکتور (Bill To)
-                </p>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-[500] bg-[#FFF3EB] text-[#F57313]">
-                  {completedOrder.legalInvoice || completedOrder.buyerType === "legal"
-                    ? "فاکتور رسمی حقوقی"
-                    : "فاکتور حقیقی"}
-                </span>
-              </div>
-              {(completedOrder.billingInfo?.company ||
-                completedOrder.billingAddress?.company) && (
-                <p className="font-[600] text-[#292A33]">
-                  {completedOrder.billingInfo?.company ||
-                    completedOrder.billingAddress?.company}
-                </p>
-              )}
-              <p className="font-[500] text-[#292A33]">
-                {completedOrder.billingInfo?.fullName ||
-                  (completedOrder.billingAddress || completedOrder.address)?.receiver}{" "}
-                —{" "}
-                <span className="faNum">
-                  {completedOrder.billingInfo?.phone ||
-                    (completedOrder.billingAddress || completedOrder.address)?.phoneNumber}
-                </span>
-              </p>
-              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#6F7285] faNum">
-                {(completedOrder.billingInfo?.companyNationalId ||
-                  completedOrder.billingAddress?.companyNationalId) && (
-                  <span>
-                    شناسه ملی:{" "}
-                    {completedOrder.billingInfo?.companyNationalId ||
-                      completedOrder.billingAddress?.companyNationalId}
-                  </span>
-                )}
-                {(completedOrder.billingInfo?.economicCode ||
-                  completedOrder.billingAddress?.economicCode) && (
-                  <span>
-                    کد اقتصادی:{" "}
-                    {completedOrder.billingInfo?.economicCode ||
-                      completedOrder.billingAddress?.economicCode}
-                  </span>
-                )}
-                {(completedOrder.billingInfo?.registrationNumber ||
-                  completedOrder.billingAddress?.registrationNumber) && (
-                  <span>
-                    شماره ثبت:{" "}
-                    {completedOrder.billingInfo?.registrationNumber ||
-                      completedOrder.billingAddress?.registrationNumber}
-                  </span>
-                )}
-                {!(completedOrder.legalInvoice || completedOrder.buyerType === "legal") &&
-                  (completedOrder.billingInfo?.nationalCode ||
-                    completedOrder.billingAddress?.nationalCode) && (
-                    <span>
-                      کد ملی:{" "}
-                      {completedOrder.billingInfo?.nationalCode ||
-                        completedOrder.billingAddress?.nationalCode}
-                    </span>
-                  )}
-              </div>
-              <p className="text-[#6F7285] leading-6">
-                {(completedOrder.billingAddress || completedOrder.address)?.province
-                  ? `${(completedOrder.billingAddress || completedOrder.address).province}، `
-                  : ""}
-                {(completedOrder.billingAddress || completedOrder.address)?.city}،{" "}
-                {(completedOrder.billingAddress || completedOrder.address)?.address1}
-              </p>
-            </div>
-
-            <div className="bg-[#F9F9FD] rounded-[12px] p-4 space-y-1.5 border border-[#E6E7EF]/60">
-              <p className="text-[#6F7285] text-[12px] font-[600]">نحوه ارسال و پرداخت</p>
-              <p className="font-[600] text-[#292A33]">{completedOrder.shippingMethod}</p>
-              <p className="text-[#6F7285]">{completedOrder.paymentMethod}</p>
-              {completedOrder.notes && (
-                <p className="text-[12px] text-[#6F7285]">{completedOrder.notes}</p>
-              )}
-            </div>
-          </div>
-
-          <div className="divide-y divide-[#E6E7EF]/70">
-            {(completedOrder.items || []).map((it, idx) => (
-              <div key={idx} className="py-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={it.image || "/images/blog1.png"}
-                    alt={it.title}
-                    className="w-12 h-12 rounded-[8px] object-contain bg-[#F9F9FD] p-1 border border-[#E6E7EF]/60 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-[500] text-[#292A33] truncate">{it.title}</p>
-                    <p className="text-[11px] text-[#6F7285] faNum">
-                      تعداد: {it.quantity}
-                      {it.variantLabel ? ` • ${it.variantLabel}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[13px] font-[600] text-[#292A33] faNum shrink-0">
-                  {formatPrice(it.lineTotal || 0)} تومان
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="border-t border-[#E6E7EF] pt-4 space-y-2 text-[13px] faNum">
-            <div className="flex justify-between text-[#6F7285]">
-              <span>جمع کالاها</span>
-              <span>{formatPrice(completedOrder.subtotal || 0)} تومان</span>
-            </div>
-            <div className="flex justify-between text-[#6F7285]">
-              <span>هزینه ارسال</span>
-              <span>
-                {Number(completedOrder.shippingCost || 0) > 0
-                  ? `${formatPrice(completedOrder.shippingCost)} تومان`
-                  : "رایگان / پس‌کرایه"}
-              </span>
-            </div>
-            {Number(completedOrder.clubDiscount || 0) > 0 && (
-              <div className="flex justify-between text-green-600">
-                <span>تخفیف رتبه باشگاه مشتریان</span>
-                <span>− {formatPrice(completedOrder.clubDiscount)} تومان</span>
-              </div>
-            )}
-            {Number(completedOrder.upsellExtraDiscount || 0) > 0 && (
-              <div className="flex justify-between text-green-600">
-                <span>تخفیف ۵٪ کالای مکمل</span>
-                <span>− {formatPrice(completedOrder.upsellExtraDiscount)} تومان</span>
-              </div>
-            )}
-            {Number(completedOrder.couponDiscount || 0) > 0 && (
-              <div className="flex justify-between text-green-600">
-                <span>تخفیف کد تخفیف</span>
-                <span>− {formatPrice(completedOrder.couponDiscount)} تومان</span>
-              </div>
-            )}
-            {Number(completedOrder.giftCardDiscount || 0) > 0 && (
-              <div className="flex justify-between text-green-600">
-                <span>کارت هدیه اعمال‌شده</span>
-                <span>− {formatPrice(completedOrder.giftCardDiscount)} تومان</span>
-              </div>
-            )}
-            <div className="flex justify-between text-[15px] font-[700] text-[#F57313] pt-2 border-t border-[#E6E7EF]">
-              <span>مبلغ نهایی سفارش</span>
-              <span>{formatPrice(completedOrder.total || 0)} تومان</span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap justify-center gap-3 pt-2">
-            <Link
-              href="/profile?tab=orders"
-              className="px-6 py-2.5 rounded-[10px] bg-[#F57313] hover:bg-[#e2650c] text-white text-[13px] font-[500]"
-            >
-              مشاهده در تاریخچه سفارشات
-            </Link>
-            <Link
-              href="/store"
-              className="px-6 py-2.5 rounded-[10px] border border-[#E6E7EF] hover:border-[#F57313] text-[#292A33] text-[13px]"
-            >
-              ادامه خرید در فروشگاه
-            </Link>
-          </div>
-        </div>
-      </div>
+      <OrderResponseView
+        status={step}
+        order={completedOrder}
+        onRetry={() => {
+          setStep("payment");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+        showStepper
+      />
     );
   }
 
   return (
     <div className="max-w-[1340px] mx-auto px-4 py-6 sm:py-8 space-y-[32px] lg:space-y-[40px] yekanImp">
-      {/* 3-Step Stepper — Hidden when cart is empty (Figma 603:1882 vs 555:3838) */}
+      {/* 3-Step Stepper — Hidden when cart is empty (Figma 603:1882) */}
       {!isEmptyPreviewMode && !isEffectiveLoading && items.length > 0 && (
         <CartStepIndicator
           currentStep={step}
@@ -944,14 +846,13 @@ function CartPageContent() {
         <EmptyCartView />
       ) : (
         <div className="space-y-12 lg:space-y-[70px]">
-          {/* Main 2-Column RTL Layout: 983px Right + 20px Gap + 337px Left Sticky (Figma 555:3864) */}
+          {/* Main 2-Column RTL Layout: 983px Right + 20px Gap + 337px Left Sticky */}
           <div className="flex flex-col lg:flex-row items-start gap-[20px]">
-            {/* Right Main Step Column (983px on 1340px container) */}
+            {/* Right Main Step Column */}
             <div className="w-full flex-1 min-w-0 space-y-[20px]">
-              {/* STEP 1: BASKET — Matches Figma 592:1763 (Desktop) & 1040:13130 (Mobile) */}
+              {/* STEP 1: BASKET (Figma 555:3838) */}
               {step === "basket" && (
                 <section className="space-y-[20px]" aria-label="اقلام سبد خرید">
-                  {/* Floating Header: سبد خرید + پاک کردن سبد خرید — Figma 775:5365 */}
                   <div className="flex items-center justify-between gap-3 w-full">
                     <div className="flex items-center gap-[10px]">
                       <span className="w-[11px] h-[11px] rounded-[3px] bg-[#F57313] shrink-0" />
@@ -971,7 +872,6 @@ function CartPageContent() {
                     </button>
                   </div>
 
-                  {/* Individual White Bordered Cart Item Cards — Figma 555:3910 */}
                   <div className="flex flex-col gap-[20px]">
                     {items.map((item) => {
                       const isFav = wishlistIds.includes(Number(item.productId));
@@ -982,7 +882,9 @@ function CartPageContent() {
                           isFav={isFav}
                           busy={updateCartItem.isPending || removeCartItem.isPending}
                           wishlistBusy={toggleWishlist.isPending}
-                          onIncrement={() => handleUpdateQty(item, Number(item.quantity || 1) + 1)}
+                          onIncrement={() =>
+                            handleUpdateQty(item, Number(item.quantity || 1) + 1)
+                          }
                           onDecrementOrRemove={() =>
                             handleUpdateQty(item, Number(item.quantity || 1) - 1)
                           }
@@ -994,678 +896,87 @@ function CartPageContent() {
                 </section>
               )}
 
-              {/* STEP 2: SHIPPING & BUYER INFO */}
+              {/* STEP 2: SHIPPING & BUYER INFO (Figma 621:3856 & 1040:14011) */}
               {step === "shipping" && (
-                <div className="space-y-5">
-                  {!currentUser && (
-                    <div className="bg-[#FFF3EB] border border-[#F57313]/30 rounded-[14px] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                      <span className="text-[#292A33]">
-                        برای ذخیره آدرس‌ها، امتیاز باشگاه مشتریان و پیگیری سفارش وارد حساب کاربری شوید.
-                      </span>
-                      <Link
-                        href="/login?redirect=/cart"
-                        className="text-[#F57313] font-[600] hover:underline"
-                      >
-                        ورود یا ثبت‌نام ←
-                      </Link>
-                    </div>
-                  )}
-
-                  {/* Buyer Info & Billing Address (Bill To) */}
-                  <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h2 className="text-[15px] font-[600] text-[#292A33]">
-                          اطلاعات خریدار و صدور فاکتور (Bill To)
-                        </h2>
-                        <p className="text-[11px] text-[#6F7285] mt-0.5">
-                          فاکتور رسمی سفارش به نام و مشخصات این بخش صادر می‌شود
-                        </p>
-                      </div>
-                      <div className="flex gap-2">
-                        {[
-                          { key: "individual", label: "خریدار حقیقی" },
-                          { key: "legal", label: "خریدار حقوقی (شرکت/سازمان)" },
-                        ].map((opt) => (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            onClick={() => setBuyerType(opt.key)}
-                            className={`px-3.5 py-2 rounded-[10px] text-[12px] border cursor-pointer transition-colors ${
-                              buyerType === opt.key
-                                ? "bg-[#FFF3EB] border-[#F57313] text-[#F57313] font-[600]"
-                                : "bg-[#F9F9FD] border-[#E6E7EF] text-[#6F7285]"
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <input
-                        type="text"
-                        value={buyerInfo.firstName}
-                        onChange={(e) =>
-                          setBuyerInfo((p) => ({ ...p, firstName: e.target.value }))
-                        }
-                        placeholder="نام خریدار"
-                        className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={buyerInfo.lastName}
-                        onChange={(e) =>
-                          setBuyerInfo((p) => ({ ...p, lastName: e.target.value }))
-                        }
-                        placeholder="نام خانوادگی خریدار"
-                        className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={buyerInfo.nationalCode}
-                        onChange={(e) =>
-                          setBuyerInfo((p) => ({ ...p, nationalCode: e.target.value }))
-                        }
-                        placeholder="کد ملی / شناسه ملی"
-                        className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
-                      />
-                      {buyerType === "legal" && (
-                        <>
-                          <input
-                            type="text"
-                            value={buyerInfo.company}
-                            onChange={(e) =>
-                              setBuyerInfo((p) => ({ ...p, company: e.target.value }))
-                            }
-                            placeholder="نام شرکت / سازمان *"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none sm:col-span-2"
-                          />
-                          <input
-                            type="text"
-                            value={buyerInfo.companyNationalId}
-                            onChange={(e) =>
-                              setBuyerInfo((p) => ({
-                                ...p,
-                                companyNationalId: e.target.value,
-                              }))
-                            }
-                            placeholder="شناسه ملی شرکت (۱۱ رقمی)"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
-                          />
-                          <input
-                            type="text"
-                            value={buyerInfo.economicCode}
-                            onChange={(e) =>
-                              setBuyerInfo((p) => ({ ...p, economicCode: e.target.value }))
-                            }
-                            placeholder="کد اقتصادی"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
-                          />
-                          <input
-                            type="text"
-                            value={buyerInfo.registrationNumber}
-                            onChange={(e) =>
-                              setBuyerInfo((p) => ({
-                                ...p,
-                                registrationNumber: e.target.value,
-                              }))
-                            }
-                            placeholder="شماره ثبت"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
-                          />
-                          <input
-                            type="tel"
-                            value={buyerInfo.landlinePhone}
-                            onChange={(e) =>
-                              setBuyerInfo((p) => ({
-                                ...p,
-                                landlinePhone: e.target.value,
-                              }))
-                            }
-                            placeholder="تلفن ثابت شرکت"
-                            className="h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] focus:bg-white focus:border-[#F57313] px-3 text-[13px] focus:outline-none faNum"
-                          />
-                        </>
-                      )}
-                    </div>
-
-                    {/* Toggle: Billing Address Same As Shipping Address */}
-                    <div className="pt-2 border-t border-[#E6E7EF]/70 space-y-3">
-                      <label className="flex items-center gap-2.5 cursor-pointer text-[13px] text-[#292A33] select-none">
-                        <input
-                          type="checkbox"
-                          checked={billingSameAsShipping}
-                          onChange={(e) => {
-                            const same = e.target.checked;
-                            setBillingSameAsShipping(same);
-                            if (!same && addresses.length === 0) {
-                              setShowNewBillingForm(true);
-                            }
-                          }}
-                          className="w-4 h-4 accent-[#F57313] cursor-pointer"
-                        />
-                        <span>
-                          آدرس صورت‌حساب (Bill To) با آدرس تحویل‌گیرنده (Ship To) یکسان است
-                        </span>
-                      </label>
-
-                      {!billingSameAsShipping && (
-                        <div className="bg-[#F9F9FD] border border-[#E6E7EF] rounded-[14px] p-4 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[13px] font-[600] text-[#292A33]">
-                              انتخاب آدرس مجزای صورت‌حساب (Bill To)
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setShowNewBillingForm((v) => !v)}
-                              className="text-[12px] bg-[#FFF3EB] text-[#F57313] px-3 py-1 rounded-[8px] font-[500] cursor-pointer"
-                            >
-                              {showNewBillingForm
-                                ? "بستن فرم صورت‌حساب"
-                                : "+ افزودن آدرس صورت‌حساب جدید"}
-                            </button>
-                          </div>
-
-                          {addresses.length > 0 && (
-                            <div className="space-y-2">
-                              {addresses.map((addr) => {
-                                const active = addr.id === selectedBillingAddressId;
-                                return (
-                                  <div
-                                    key={`bill-${addr.id}`}
-                                    onClick={() => setSelectedBillingAddressId(addr.id)}
-                                    className={`p-3 rounded-[12px] border cursor-pointer transition-all text-[12px] ${
-                                      active
-                                        ? "border-[#F57313] bg-[#FFF3EB]/60"
-                                        : "border-[#E6E7EF] bg-white hover:border-[#F57313]/50"
-                                    }`}
-                                  >
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <span
-                                        className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
-                                          active ? "border-[#F57313]" : "border-gray-300"
-                                        }`}
-                                      >
-                                        {active && (
-                                          <span className="w-1.5 h-1.5 rounded-full bg-[#F57313]" />
-                                        )}
-                                      </span>
-                                      <AddressBuyerBadge addr={addr} />
-                                      <span className="font-[600] text-[#292A33]">
-                                        {addr.receiver}
-                                      </span>
-                                      <span className="text-[#6F7285] faNum">
-                                        ({addr.phoneNumber})
-                                      </span>
-                                    </div>
-                                    <AddressLegalDetails addr={addr} className="pr-5 mt-1" />
-                                    <p className="text-[#6F7285] pr-5 mt-0.5">
-                                      {addr.province ? `${addr.province}، ` : ""}
-                                      {addr.city}، {addr.address1}
-                                      {addr.address2 ? ` (${addr.address2})` : ""}
-                                    </p>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          {showNewBillingForm && (
-                            <AddressForm
-                              value={newBillingAddr}
-                              onChange={setNewBillingAddr}
-                              onSubmit={handleSaveNewBillingAddress}
-                              isPending={createAddress.isPending}
-                              mode="billing"
-                              title="ثبت نشانی رسمی صورت‌حساب (Bill To)"
-                              submitLabel="ثبت و انتخاب نشانی صورت‌حساب"
-                              compact
-                            />
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </section>
-
-                  {/* Saved Addresses + New Address Form (Ship To) */}
-                  <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-[15px] font-[600] text-[#292A33]">
-                          آدرس و مشخصات تحویل‌گیرنده سفارش (Ship To)
-                        </h2>
-                        <p className="text-[11px] text-[#6F7285] mt-0.5">
-                          اگر سفارش را برای فرد دیگری می‌خرید، نام و نشانی تحویل‌گیرنده را اینجا ثبت یا انتخاب کنید
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowNewAddressForm((v) => !v)}
-                        className="text-[12px] bg-[#FFF3EB] text-[#F57313] px-3 py-1.5 rounded-[8px] font-[500] cursor-pointer"
-                      >
-                        {showNewAddressForm ? "بستن فرم تحویل‌گیرنده" : "+ افزودن تحویل‌گیرنده / آدرس جدید"}
-                      </button>
-                    </div>
-
-                    {addresses.length > 0 && (
-                      <div className="space-y-2.5">
-                        {addresses.map((addr) => {
-                          const active = addr.id === selectedAddressId;
-                          return (
-                            <div
-                              key={addr.id}
-                              onClick={() => setSelectedAddressId(addr.id)}
-                              className={`p-4 rounded-[14px] border cursor-pointer transition-all flex items-start justify-between gap-3 ${
-                                active
-                                  ? "border-[#F57313] bg-[#FFF3EB]/50"
-                                  : "border-[#E6E7EF] bg-[#F9F9FD] hover:border-[#F57313]/50"
-                              }`}
-                            >
-                              <div className="space-y-1 text-[13px]">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span
-                                    className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                                      active ? "border-[#F57313]" : "border-gray-300"
-                                    }`}
-                                  >
-                                    {active && (
-                                      <span className="w-2 h-2 rounded-full bg-[#F57313]" />
-                                    )}
-                                  </span>
-                                  {addr.isDefault && (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-[500] bg-[#FFF3EB] text-[#F57313]">
-                                      پیش‌فرض
-                                    </span>
-                                  )}
-                                  <span className="font-[600] text-[#292A33]">
-                                    {addr.receiver}
-                                  </span>
-                                  <span className="text-[#6F7285] faNum">
-                                    ({addr.phoneNumber})
-                                  </span>
-                                </div>
-                                <AddressLegalDetails addr={addr} className="pr-6" />
-                                <p className="text-[#6F7285] pr-6">
-                                  {addr.province ? `${addr.province}، ` : ""}
-                                  {addr.city}، {addr.address1}
-                                  {addr.address2 ? ` (${addr.address2})` : ""}
-                                </p>
-                                {addr.zipPostalCode && (
-                                  <p className="text-[11px] text-[#6F7285] pr-6 faNum">
-                                    کد پستی: {addr.zipPostalCode}
-                                  </p>
-                                )}
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  deleteAddress.mutate(addr.id);
-                                  if (selectedAddressId === addr.id) setSelectedAddressId(null);
-                                }}
-                                className="text-[11px] text-red-500 hover:underline cursor-pointer shrink-0"
-                              >
-                                حذف
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {showNewAddressForm && (
-                      <AddressForm
-                        value={newAddr}
-                        onChange={setNewAddr}
-                        onSubmit={handleSaveNewAddress}
-                        isPending={createAddress.isPending}
-                        mode="shipping"
-                        title="ثبت اطلاعات تحویل‌گیرنده و نشانی ارسال (Ship To)"
-                        submitLabel="ثبت و انتخاب این تحویل‌گیرنده"
-                      />
-                    )}
-                  </section>
-
-                  {/* Shipping Method */}
-                  <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-3">
-                    <h2 className="text-[15px] font-[600] text-[#292A33]">روش ارسال</h2>
-                    <div className="space-y-2.5">
-                      {shippingMethods.map((m) => {
-                        const active = m.id === shippingMethodId;
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => setShippingMethodId(m.id)}
-                            className={`w-full text-right p-4 rounded-[12px] border flex items-center justify-between gap-3 cursor-pointer transition-all ${
-                              active
-                                ? "border-[#F57313] bg-[#FFF3EB]/60"
-                                : "border-[#E6E7EF] bg-[#F9F9FD] hover:border-[#F57313]/50"
-                            }`}
-                          >
-                            <div>
-                              <p className="text-[13px] font-[600] text-[#292A33]">{m.title}</p>
-                              <p className="text-[11px] text-[#6F7285] mt-0.5">{m.description}</p>
-                            </div>
-                            <span className="text-[13px] font-[600] text-[#F57313] faNum shrink-0">
-                              {Number(m.cost) > 0
-                                ? `${formatPrice(m.cost)} تومان`
-                                : m.id === "tipax"
-                                ? "پس‌کرایه"
-                                : "رایگان"}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-
-                  {/* Delivery Slot & Notes */}
-                  <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
-                    <h2 className="text-[15px] font-[600] text-[#292A33]">
-                      زمان ارسال و توضیحات
-                    </h2>
-                    <div className="flex flex-wrap gap-2">
-                      {DELIVERY_SLOTS.map((slot) => (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => setDeliveryDate(slot)}
-                          className={`px-3.5 py-2 rounded-[10px] text-[12px] cursor-pointer transition-colors faNum ${
-                            deliveryDate === slot
-                              ? "bg-[#F57313] text-white font-[500]"
-                              : "bg-[#F1F1FB] text-[#292A33] hover:bg-[#FFF3EB]"
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      ))}
-                    </div>
-                    <textarea
-                      rows={2}
-                      value={shippingNotes}
-                      onChange={(e) => setShippingNotes(e.target.value)}
-                      placeholder="در مورد نحوه ارسال نکته‌ای دارید؟ اینجا بنویسید..."
-                      className="w-full rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] p-3 text-[13px] focus:bg-white focus:border-[#F57313] focus:outline-none"
-                    />
-                  </section>
-                </div>
+                <CheckoutShippingStep
+                  currentUser={currentUser}
+                  isPreviewMode={isDemoCheckout}
+                  buyerType={buyerType}
+                  onBuyerTypeChange={setBuyerType}
+                  buyerInfo={buyerInfo}
+                  onOpenBuyerModal={(mode) => {
+                    setBuyerModalMode(mode);
+                    setBuyerModalOpen(true);
+                  }}
+                  selectedAddress={selectedAddress}
+                  onOpenChooseAddressModal={() => setChooseAddressOpen(true)}
+                  onOpenAddAddressModal={() => {
+                    setEditingAddress(null);
+                    setPickedLocation(null);
+                    setAddAddressOpen(true);
+                  }}
+                  shippingMethods={shippingMethods}
+                  shippingMethodId={shippingMethodId}
+                  onSelectShippingMethod={setShippingMethodId}
+                  shippingNotes={shippingNotes}
+                  onShippingNotesChange={setShippingNotes}
+                  deliveryDate={deliveryDate}
+                  onDeliveryDateChange={setDeliveryDate}
+                />
               )}
 
-              {/* STEP 3: PAYMENT, COUPON, GIFT CARD & ORDER SUMMARY (Figma) */}
+              {/* STEP 3: PAYMENT (Figma 669:2980 & 1049:6976) */}
               {step === "payment" && (
-                <div className="space-y-5">
-                  {/* Payment Methods + Gateways */}
-                  <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
-                    <h2 className="text-[15px] font-[600] text-[#292A33]">نحوه پرداخت</h2>
-
-                    {/* Online Gateways (Dynamic from Admin -> Payment -> Methods) */}
-                    {onlineGateways.length > 0 && (
-                      <div
-                        onClick={() => {
-                          setPaymentMethod("online");
-                          if (!onlineGateways.some((g) => g.id === paymentGateway)) {
-                            setPaymentGateway(onlineGateways[0].id);
-                          }
-                        }}
-                        className={`p-4 rounded-[14px] border cursor-pointer space-y-3 transition-all ${
-                          paymentMethod === "online"
-                            ? "border-[#F57313] bg-[#FFF3EB]/40"
-                            : "border-[#E6E7EF] bg-[#F9F9FD]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                              paymentMethod === "online" ? "border-[#F57313]" : "border-gray-300"
-                            }`}
-                          >
-                            {paymentMethod === "online" && (
-                              <span className="w-2 h-2 rounded-full bg-[#F57313]" />
-                            )}
-                          </span>
-                          <div>
-                            <p className="text-[13px] font-[600] text-[#292A33]">
-                              درگاه‌های پرداخت آنلاین
-                            </p>
-                            <p className="text-[11px] text-[#6F7285]">
-                              جهت پرداخت یکی از درگاه‌های فعال زیر را انتخاب کنید
-                            </p>
-                          </div>
-                        </div>
-
-                        {paymentMethod === "online" && (
-                          <div className="flex flex-wrap gap-3 pr-6">
-                            {onlineGateways.map((gw) => (
-                              <button
-                                key={gw.id}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPaymentMethod("online");
-                                  setPaymentGateway(gw.id);
-                                }}
-                                className={`px-4 py-2.5 rounded-[10px] border text-[12px] font-[500] cursor-pointer transition-all flex items-center gap-2 ${
-                                  paymentGateway === gw.id
-                                    ? "border-[#F57313] bg-white text-[#F57313] shadow-xs"
-                                    : "border-[#E6E7EF] bg-white text-[#6F7285] hover:border-[#F57313]/50"
-                                }`}
-                              >
-                                <span>{gw.title}</span>
-                                {gw.isSandbox && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-[600] bg-amber-100 text-amber-800">
-                                    سندباکس
-                                  </span>
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Other Active Payment Methods (Wallet, SnappPay, COD, etc. from Admin) */}
-                    {otherPaymentMethods.map((pm) => {
-                      const active = paymentMethod === pm.id;
-                      return (
-                        <button
-                          key={pm.id}
-                          type="button"
-                          onClick={() => setPaymentMethod(pm.id)}
-                          className={`w-full text-right p-4 rounded-[14px] border flex items-start gap-2.5 cursor-pointer transition-all ${
-                            active
-                              ? "border-[#F57313] bg-[#FFF3EB]/40"
-                              : "border-[#E6E7EF] bg-[#F9F9FD] hover:border-[#F57313]/50"
-                          }`}
-                        >
-                          <span
-                            className={`mt-1 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                              active ? "border-[#F57313]" : "border-gray-300"
-                            }`}
-                          >
-                            {active && (
-                              <span className="w-2 h-2 rounded-full bg-[#F57313]" />
-                            )}
-                          </span>
-                          <div>
-                            <p className="text-[13px] font-[600] text-[#292A33]">{pm.title}</p>
-                            {pm.description && (
-                              <p className="text-[11px] text-[#6F7285] mt-0.5">{pm.description}</p>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </section>
-
-                  {/* Coupon + Gift Card (Figma side-by-side box) */}
-                  <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
-                    <h2 className="text-[15px] font-[600] text-[#292A33]">
-                      کد تخفیف یا کارت هدیه دارید؟
-                    </h2>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {/* Discount Coupon */}
-                      <form onSubmit={handleApplyCoupon} className="space-y-2">
-                        <label className="block text-[12px] text-[#6F7285]">
-                          کد تخفیف را وارد نمایید
-                        </label>
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={couponInput}
-                            onChange={(e) => setCouponInput(e.target.value)}
-                            placeholder="مثلاً DAITECH10"
-                            className="flex-1 h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F1F1FB] focus:bg-white px-3 text-[13px] focus:border-[#F57313] focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            disabled={validateCoupon.isPending}
-                            className="px-4 h-[42px] rounded-[10px] border border-[#F57313] text-[#F57313] hover:bg-[#F57313] hover:text-white text-[12px] font-[500] cursor-pointer transition-colors"
-                          >
-                            {validateCoupon.isPending ? "..." : "بررسی"}
-                          </button>
-                        </div>
-                        {couponMsg && (
-                          <p
-                            className={`text-[11px] ${
-                              couponMsg.ok ? "text-green-600" : "text-red-500"
-                            }`}
-                          >
-                            {couponMsg.text}
-                          </p>
-                        )}
-                      </form>
-
-                      {/* Gift Card */}
-                      <form onSubmit={handleApplyGiftCard} className="space-y-2">
-                        <label className="block text-[12px] text-[#6F7285]">
-                          کد کارت هدیه را وارد نمایید
-                        </label>
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={giftCardInput}
-                            onChange={(e) => setGiftCardInput(e.target.value)}
-                            placeholder="مثلاً GIFT500"
-                            className="flex-1 h-[42px] rounded-[10px] border border-[#E6E7EF] bg-[#F1F1FB] focus:bg-white px-3 text-[13px] focus:border-[#F57313] focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            disabled={validateGiftCard.isPending}
-                            className="px-4 h-[42px] rounded-[10px] border border-[#F57313] text-[#F57313] hover:bg-[#F57313] hover:text-white text-[12px] font-[500] cursor-pointer transition-colors"
-                          >
-                            {validateGiftCard.isPending ? "..." : "اعمال"}
-                          </button>
-                        </div>
-                        {giftCardMsg && (
-                          <p
-                            className={`text-[11px] ${
-                              giftCardMsg.ok ? "text-green-600" : "text-red-500"
-                            }`}
-                          >
-                            {giftCardMsg.text}
-                          </p>
-                        )}
-                      </form>
-                    </div>
-                  </section>
-
-                  {/* Figma Order Summary Card in Step 3 */}
-                  <section className="bg-white border border-[#E6E7EF] rounded-[20px] p-6 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-[15px] font-[600] text-[#292A33]">خلاصه سفارش</h2>
-                      <button
-                        type="button"
-                        onClick={() => setStep("shipping")}
-                        className="text-[12px] text-[#F57313] hover:underline cursor-pointer"
-                      >
-                        ویرایش اطلاعات ارسال
-                      </button>
-                    </div>
-
-                    <div className="bg-[#FFF3EB] text-[#F57313] rounded-[10px] px-4 py-2.5 text-[12px] font-[500] faNum">
-                      🚚 {activeShippingMethod.title} — {deliveryDate}
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
-                      {selectedAddress && (
-                        <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 space-y-1">
-                          <p className="text-[#F57313] font-[600]">تحویل‌گیرنده (Ship To)</p>
-                          <p className="font-[600] text-[#292A33]">
-                            {selectedAddress.receiver} —{" "}
-                            <span className="faNum">{selectedAddress.phoneNumber}</span>
-                          </p>
-                          <p className="text-[#6F7285]">
-                            {selectedAddress.province ? `${selectedAddress.province}، ` : ""}
-                            {selectedAddress.city}، {selectedAddress.address1}
-                          </p>
-                        </div>
-                      )}
-                      {selectedBillingAddress && (
-                        <div className="bg-[#F9F9FD] border border-[#E6E7EF]/70 rounded-[12px] p-3 space-y-1">
-                          <p className="text-[#292A33] font-[600]">صورت‌حساب (Bill To)</p>
-                          <p className="font-[600] text-[#292A33]">
-                            {selectedBillingAddress.receiver} —{" "}
-                            <span className="faNum">{selectedBillingAddress.phoneNumber}</span>
-                          </p>
-                          <p className="text-[#6F7285]">
-                            {selectedBillingAddress.province
-                              ? `${selectedBillingAddress.province}، `
-                              : ""}
-                            {selectedBillingAddress.city}، {selectedBillingAddress.address1}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="divide-y divide-[#E6E7EF]/70">
-                      {items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="py-3 flex items-center justify-between gap-3 text-[13px]"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <img
-                              src={item.image || "/images/blog1.png"}
-                              alt={item.title}
-                              className="w-11 h-11 rounded-[8px] object-contain bg-[#F9F9FD] p-1 border border-[#E6E7EF]/60 shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <p className="font-[500] text-[#292A33] truncate">{item.title}</p>
-                              {item.variantLabel && (
-                                <p className="text-[11px] text-[#6F7285]">{item.variantLabel}</p>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-3 shrink-0 faNum">
-                            <span className="bg-[#FFF3EB] text-[#F57313] px-2.5 py-0.5 rounded-full text-[11px] font-[600]">
-                              {item.quantity} عدد
-                            </span>
-                            <span className="font-[600] text-[#292A33]">
-                              {formatPrice(item.lineTotal || 0)} تومان
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                </div>
+                <CheckoutPaymentStep
+                  onlineGateways={onlineGateways}
+                  otherPaymentMethods={otherPaymentMethods}
+                  paymentMethod={paymentMethod}
+                  paymentGateway={paymentGateway}
+                  onSelectPaymentMethod={setPaymentMethod}
+                  onSelectPaymentGateway={setPaymentGateway}
+                  walletBalance={
+                    isDemoCheckout
+                      ? 1300000
+                      : Number(
+                          liveWalletData?.balance ??
+                            currentUser?.walletBalance ??
+                            0
+                        )
+                  }
+                  payableTotal={finalPayable}
+                  discountSectionOpen={discountSectionOpen}
+                  onOpenDiscountSection={() => setDiscountSectionOpen(true)}
+                  couponInput={couponInput}
+                  onCouponInputChange={setCouponInput}
+                  onApplyCoupon={handleApplyCoupon}
+                  isValidatingCoupon={validateCoupon.isPending}
+                  couponMsg={couponMsg}
+                  appliedCoupon={appliedCoupon}
+                  giftCardMsg={giftCardMsg}
+                  appliedGiftCard={appliedGiftCard}
+                  onOpenGiftCardModal={() => setGiftCardModalOpen(true)}
+                  activeShippingMethod={activeShippingMethod}
+                  deliveryDate={deliveryDate}
+                  items={items}
+                />
               )}
             </div>
 
-            {/* Left Sticky Sidebar Column (337px on desktop — Figma 775:5389) */}
+            {/* Left Sticky Sidebar Column (337px on desktop) */}
             <aside className="w-full lg:w-[337px] shrink-0 flex flex-col gap-[20px] lg:sticky lg:top-6">
-              {/* 1. Cart Summary Card — Figma 555:3865 */}
               <CartSummary
                 step={step}
                 totalItems={totalItems}
-                totalDiscountDisplay={productDiscount + clubDiscount + upsellExtraDiscount + couponDiscount + giftCardDiscount}
+                totalDiscountDisplay={
+                  productDiscount +
+                  clubDiscount +
+                  upsellExtraDiscount +
+                  couponDiscount +
+                  giftCardDiscount
+                }
                 shippingCost={shippingCost}
                 shippingMethodId={shippingMethodId}
+                hasSelectedAddress={Boolean(selectedAddress)}
                 clubDiscount={clubDiscount}
                 upsellExtraDiscount={upsellExtraDiscount}
                 couponDiscount={couponDiscount}
@@ -1683,15 +994,19 @@ function CartPageContent() {
                     handleProceedFromShipping();
                   }
                 }}
-                onPrevStep={() => {
-                  setErrorMsg("");
-                  setStep(step === "payment" ? "shipping" : "basket");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
+                onPrevStep={
+                  step === "basket"
+                    ? undefined
+                    : () => {
+                        setErrorMsg("");
+                        setStep(step === "payment" ? "shipping" : "basket");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }
+                }
                 onPlaceOrder={handlePlaceOrder}
               />
 
-              {/* 2. Customer Club / Loyalty Card — Figma 796:9936 */}
+              {/* Customer Club / Loyalty Card — shown on Basket & Shipping (Figma 555:3838 & 621:3856), hidden on Payment (669:2980) */}
               {step !== "payment" && (
                 <CartRankingBox
                   tierName={loyalty.tierName}
@@ -1701,7 +1016,7 @@ function CartPageContent() {
                 />
               )}
 
-              {/* 3. Cross-Sell Upsell Suggestions — Figma 796:9977 */}
+              {/* Cross-Sell Upsell Suggestions — Basket only */}
               {step === "basket" && (
                 <CartUpsellSuggestions
                   upsells={upsells}
@@ -1712,7 +1027,7 @@ function CartPageContent() {
             </aside>
           </div>
 
-          {/* 4. Bottom Recommended Products 5-Card Slider — Figma 555:3981 */}
+          {/* Bottom Recommended Products 5-Card Slider — Basket only */}
           {step === "basket" && (
             <RecommendedProductsSlider
               excludeProductIds={items.map((it) => it.productId)}
@@ -1720,6 +1035,86 @@ function CartPageContent() {
           )}
         </div>
       )}
+
+      {/* Checkout Modals matching Figma 775:5518, 679:3041, 679:3406, 1105:8157 */}
+      <BuyerInfoModal
+        open={buyerModalOpen}
+        mode={buyerModalMode}
+        initialData={buyerInfo}
+        isSaving={updateProfile.isPending}
+        onClose={() => setBuyerModalOpen(false)}
+        onSave={handleSaveBuyerInfo}
+      />
+
+      <ChooseAddressModal
+        open={chooseAddressOpen}
+        addresses={addresses}
+        selectedAddressId={selectedAddressId}
+        onClose={() => setChooseAddressOpen(false)}
+        onSelect={(id) => setSelectedAddressId(id)}
+        onAddNew={() => {
+          setChooseAddressOpen(false);
+          setEditingAddress(null);
+          setPickedLocation(null);
+          setAddAddressOpen(true);
+        }}
+        onEditAddress={(addr) => {
+          setChooseAddressOpen(false);
+          setEditingAddress(addr);
+          setPickedLocation(
+            addr.lat && addr.lng ? { lat: addr.lat, lng: addr.lng } : null
+          );
+          setAddAddressOpen(true);
+        }}
+      />
+
+      <AddEditAddressModal
+        open={addAddressOpen}
+        editingAddress={editingAddress}
+        isSaving={createAddress.isPending || updateAddress.isPending}
+        pickedLocation={pickedLocation}
+        onClose={() => {
+          setAddAddressOpen(false);
+          setEditingAddress(null);
+        }}
+        onOpenLocationPicker={() => {
+          setAddAddressOpen(false);
+          setLocationPickerOpen(true);
+        }}
+        onSave={handleSaveAddressModal}
+      />
+
+      <LocationPickerModal
+        open={locationPickerOpen}
+        initialPosition={pickedLocation}
+        onClose={() => {
+          setLocationPickerOpen(false);
+          setAddAddressOpen(true);
+        }}
+        onConfirm={(pos) => {
+          setPickedLocation(pos);
+          setLocationPickerOpen(false);
+          setAddAddressOpen(true);
+        }}
+      />
+
+      <GiftCardModal
+        open={giftCardModalOpen}
+        giftCardInput={giftCardInput}
+        onGiftCardInputChange={setGiftCardInput}
+        onVerifyGiftCardCode={handleApplyGiftCard}
+        onSelectSavedCard={handleSelectSavedGiftCard}
+        isVerifying={validateGiftCard.isPending}
+        giftCardMsg={giftCardMsg}
+        savedCards={
+          isDemoCheckout
+            ? DEMO_GIFT_CARDS
+            : Array.isArray(liveGiftCardsData?.cards)
+            ? liveGiftCardsData.cards.filter((c) => c.status === "valid")
+            : []
+        }
+        onClose={() => setGiftCardModalOpen(false)}
+      />
     </div>
   );
 }

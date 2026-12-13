@@ -3,11 +3,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
-import axiosInstance from "@/lib/axios";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useCart } from "@/hooks/useStorefront";
 import { useCategories, flattenCategories } from "@/hooks/useCategories";
-import { formatPrice } from "@/lib/formatPrice";
+import { useBrands } from "@/hooks/useBrands";
+import { useSearchSuggestions } from "@/hooks/useCompareAndSearch";
+import { formatPrice, toPersianDigits } from "@/lib/formatPrice";
 import logo from "../public/images/daitech_logo.png";
 import login from "../public/images/icon/login.svg";
 import cart from "../public/images/icon/cart.svg";
@@ -17,7 +18,7 @@ import widget2 from "../public/images/icon/widget-2-linear.svg";
 import ticket from "../public/images/icon/ticket-sale.svg";
 import dot from "../public/images/icon/Frame-dot.svg";
 import headphones from "../public/images/icon/headphones.svg";
-import { Button, OutlinedInput, TextField } from "@mui/material";
+import { Button } from "@mui/material";
 import ProductCategory from "../components/menuNavbar/productCategory";
 import BrandMenu from "../components/menuNavbar/brandMenu";
 import MoreMenu from "../components/menuNavbar/moreMenu";
@@ -29,34 +30,142 @@ import search from "../public/images/icon/search.svg";
 import user from "../public/images/icon/user-icon.svg";
 import daitech from "../public/images/daitech-naav.png";
 
-const POPULAR_SEARCHES = [
+const FALLBACK_POPULAR_SEARCHES = [
   "پروژکتور خانگی",
   "پروژکتور اداری",
   "پروژکتور سینمایی",
   "اپسون",
+  "پاناسونیک",
   "4K",
-  "لیزری",
 ];
+
+const MOBILE_MORE_LINKS = [
+  { title: "مقایسه محصولات", href: "/compare" },
+  { title: "درخواست محصول ناموجود", href: "/product-request" },
+  { title: "بلاگ دای‌تک", href: "/blog" },
+  { title: "درباره ما", href: "/aboutUs" },
+  { title: "تماس با ما", href: "/contact" },
+  { title: "سوالات متداول", href: "/page/Faq" },
+  { title: "قوانین و مقررات", href: "/rules" },
+];
+
+const FALLBACK_PRODUCT_IMG = "/images/portable-projector.png";
+
+function MagnifierIcon({ className = "w-[20px] h-[20px] text-[#6F7285]" }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={`shrink-0 ${className}`}
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M16.5 16.5L21 21"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function CloseSvg({ size = 20 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className="shrink-0"
+      aria-hidden="true"
+    >
+      <path
+        d="M6 6L18 18M18 6L6 18"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function ChevronDownSvg({ rotated = false }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      className={`shrink-0 transition-transform duration-200 ${
+        rotated ? "rotate-180 text-[#F57313]" : "text-[#6F7285]"
+      }`}
+      aria-hidden="true"
+    >
+      <path
+        d="M6 9L12 15L18 9"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 const Navbar = () => {
   const router = useRouter();
   const { data: currentUser } = useCurrentUser();
   const { data: cartData } = useCart();
   const { data: catTree = [] } = useCategories({ topMenuOnly: true });
+  const { data: brands = [] } = useBrands();
   const mobileCategories = flattenCategories(catTree);
   const cartCount = cartData?.totalItems || 0;
+
   const [activeMenu, setActiveMenu] = useState(null);
   const [focused, setFocused] = useState(false);
   const [sideBarMenu, setSideBarMenu] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [drawerSection, setDrawerSection] = useState("categories");
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
-  const [searchTotal, setSearchTotal] = useState(0);
-  const [isSearching, setIsSearching] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
 
   const searchBoxRef = useRef(null);
   const searchInputRef = useRef(null);
+  const mobileSearchInputRef = useRef(null);
+
+  // Debounce search query for live suggestions API
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const {
+    data: suggestions,
+    isLoading: isSuggestionsLoading,
+    isFetching: isSuggestionsFetching,
+  } = useSearchSuggestions(debouncedQuery, focused || mobileSearchOpen);
+
+  const popularSearches =
+    Array.isArray(suggestions?.popularSearches) &&
+    suggestions.popularSearches.length > 0
+      ? suggestions.popularSearches
+      : FALLBACK_POPULAR_SEARCHES;
+  const matchedCategories = Array.isArray(suggestions?.categories)
+    ? suggestions.categories
+    : [];
+  const matchedBrands = Array.isArray(suggestions?.brands)
+    ? suggestions.brands
+    : [];
+  const matchedProducts = Array.isArray(suggestions?.products)
+    ? suggestions.products
+    : [];
+  const searchTotal = Number(suggestions?.totalProducts || 0);
+  const isSearching =
+    Boolean(debouncedQuery) && (isSuggestionsLoading || isSuggestionsFetching);
 
   // Close desktop search dropdown when clicking outside
   useEffect(() => {
@@ -69,50 +178,41 @@ const Navbar = () => {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  // Auto-focus expanded input when opening dropdown
+  // Auto-focus expanded input when opening desktop dropdown or mobile search overlay
   useEffect(() => {
     if (focused && searchInputRef.current) {
       searchInputRef.current.focus();
     }
   }, [focused]);
 
-  // Debounced live search against /api/products
   useEffect(() => {
-    if (!focused && !mobileSearchOpen) return;
+    if (mobileSearchOpen && mobileSearchInputRef.current) {
+      mobileSearchInputRef.current.focus();
+    }
+  }, [mobileSearchOpen]);
 
-    const controller = new AbortController();
-    let cancelled = false;
-    setIsSearching(true);
-    const timer = setTimeout(async () => {
-      try {
-        const res = await axiosInstance.get("/products", {
-          params: {
-            q: searchQuery.trim() || undefined,
-            page: 1,
-            pageSize: 6,
-          },
-          signal: controller.signal,
-        });
-        if (!cancelled) {
-          setSearchResults(res.data?.products || []);
-          setSearchTotal(res.data?.pagination?.totalItems || 0);
-        }
-      } catch (err) {
-        if (!cancelled && err?.name !== "CanceledError" && err?.code !== "ERR_CANCELED") {
-          setSearchResults([]);
-          setSearchTotal(0);
-        }
-      } finally {
-        if (!cancelled) setIsSearching(false);
-      }
-    }, 200);
+  // Lock background scroll when mobile search overlay or mobile drawer is open
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (sideBarMenu || mobileSearchOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [sideBarMenu, mobileSearchOpen]);
 
-    return () => {
-      cancelled = true;
-      controller.abort();
-      clearTimeout(timer);
+  // Listen for MobileBottomNav "categories" trigger
+  useEffect(() => {
+    const openDrawerHandler = () => {
+      setDrawerSection("categories");
+      setSideBarMenu(true);
     };
-  }, [searchQuery, focused, mobileSearchOpen]);
+    window.addEventListener("daitech:open-mobile-drawer", openDrawerHandler);
+    return () =>
+      window.removeEventListener("daitech:open-mobile-drawer", openDrawerHandler);
+  }, []);
 
   const navigateToSearch = (term) => {
     const q = (term ?? searchQuery).trim();
@@ -120,9 +220,9 @@ const Navbar = () => {
     setMobileSearchOpen(false);
     if (q) {
       setSearchQuery(q);
-      router.push(`/store?q=${encodeURIComponent(q)}`);
+      router.push(`/search?q=${encodeURIComponent(q)}`);
     } else {
-      router.push("/store");
+      router.push("/search");
     }
   };
 
@@ -136,178 +236,292 @@ const Navbar = () => {
     }
   };
 
+  const renderProductPriceOrStatus = (p) => {
+    const status =
+      p.availabilityStatus ||
+      (p.availableForPreOrder
+        ? "coming_soon"
+        : p.isOutOfStock
+        ? "out_of_stock"
+        : "in_stock");
+
+    if (status === "sourcing") {
+      return (
+        <span className="text-[11px] font-[500] text-[#F57313] whitespace-nowrap shrink-0">
+          {p.availabilityLabel || "درحال تامین"}
+        </span>
+      );
+    }
+    if (status === "coming_soon") {
+      return (
+        <span className="text-[11px] font-[500] text-[#F57313] whitespace-nowrap shrink-0">
+          {p.availabilityLabel || "به‌زودی"}
+        </span>
+      );
+    }
+    if (status === "out_of_stock") {
+      return (
+        <span className="text-[11px] font-[500] text-[#6F7285] whitespace-nowrap shrink-0">
+          {p.availabilityLabel || "ناموجود"}
+        </span>
+      );
+    }
+    const effective = Number(p.effectivePrice || p.off || p.price || 0);
+    return (
+      <span className="text-[12px] font-[600] text-[#F57313] whitespace-nowrap faNum shrink-0">
+        {effective > 0 ? `${formatPrice(effective)} تومان` : "تماس بگیرید"}
+      </span>
+    );
+  };
+
+  const renderSearchBody = ({ onClose, maxProductsHeight = "max-h-[260px]" }) => {
+    const trimmed = searchQuery.trim();
+
+    if (!trimmed) {
+      // Figma Idle State (Desktop 732:7645 / Mobile 1118:7684)
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12px] text-[#6F7285] font-[500]">
+              جستجوهای پرطرفدار
+            </p>
+            <Link
+              href="/store"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 text-[12px] text-[#F57313] font-[500] hover:opacity-80"
+            >
+              <span>مشاهده فروشگاه</span>
+              <Image src={arrowOrange} alt="" width={6} height={10} />
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {popularSearches.map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => navigateToSearch(item)}
+                className="h-[32px] px-3 rounded-[10px] bg-[#F1F1FB] hover:bg-[#FFF3EB] hover:text-[#F57313] text-[12px] font-[400] text-[#292A33] cursor-pointer transition-colors"
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    // Figma Typing State (Desktop 732:7942 / Mobile 1118:7326)
+    return (
+      <div className="space-y-3.5">
+        {/* Top Row: جستجو برای ... | مشاهده نتایج ← */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 min-w-0 text-right">
+            <span className="text-[12px] text-[#6F7285] shrink-0">
+              جستجو برای
+            </span>
+            <span className="text-[13px] font-[600] text-[#292A33] truncate">
+              «{trimmed}»
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigateToSearch(trimmed)}
+            className="inline-flex items-center gap-1.5 text-[12px] sm:text-[13px] font-[500] text-[#F57313] hover:opacity-80 shrink-0 cursor-pointer"
+          >
+            <span>
+              {isSearching
+                ? "در حال جستجو..."
+                : searchTotal > 0
+                ? `مشاهده نتایج (${toPersianDigits(searchTotal)})`
+                : "مشاهده نتایج"}
+            </span>
+            <Image src={arrowOrange} alt="" width={6} height={10} />
+          </button>
+        </div>
+
+        {/* Matched Categories & Brands Pills (Figma Frame 829) */}
+        {(matchedCategories.length > 0 || matchedBrands.length > 0) && (
+          <>
+            <div className="border-t border-[#E6E7EF] w-full" />
+            <div className="space-y-2.5">
+              <p className="text-[12px] text-[#6F7285] font-[500]">
+                دسته‌بندی‌ها
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {matchedCategories.map((cat) => (
+                  <Link
+                    key={`cat-${cat.id || cat.name}`}
+                    href={`/store?category=${encodeURIComponent(cat.name)}`}
+                    onClick={onClose}
+                    className="h-[32px] px-3 rounded-[10px] bg-[#F1F1FB] hover:bg-[#FFF3EB] hover:text-[#F57313] text-[12px] text-[#292A33] inline-flex items-center transition-colors"
+                  >
+                    {cat.name}
+                  </Link>
+                ))}
+                {matchedBrands.map((brand) => (
+                  <Link
+                    key={`brand-${brand.id || brand.name}`}
+                    href={`/store?brand=${encodeURIComponent(brand.name)}`}
+                    onClick={onClose}
+                    className="h-[32px] px-3 rounded-[10px] bg-[#FFF3EB]/75 hover:bg-[#FFF3EB] text-[12px] text-[#F57313] inline-flex items-center transition-colors"
+                  >
+                    برند {brand.name}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Matched Products List (Figma Frame 830 — 45×45 thumbnails) */}
+        <div className="border-t border-[#E6E7EF] w-full" />
+        <div className="space-y-2">
+          <p className="text-[12px] text-[#6F7285] font-[500]">محصولات</p>
+
+          {isSearching ? (
+            <div className="space-y-2 py-1">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-[52px] rounded-[10px] bg-[#F6F7FC] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : matchedProducts.length === 0 ? (
+            <div className="py-4 px-2 text-center space-y-2.5">
+              <p className="text-[12px] text-[#6F7285]">
+                کالایی با عنوان «{trimmed}» پیدا نشد.
+              </p>
+              <Link
+                href={`/product-request?name=${encodeURIComponent(trimmed)}`}
+                onClick={onClose}
+                className="inline-flex items-center justify-center h-[36px] px-4 rounded-[10px] bg-[#FFF3EB] hover:bg-[#F57313] text-[#F57313] hover:text-white text-[12px] font-[500] transition-colors"
+              >
+                ثبت درخواست محصول ناموجود
+              </Link>
+            </div>
+          ) : (
+            <div
+              className={`flex flex-col divide-y divide-[#F1F1FB] ${maxProductsHeight} overflow-y-auto`}
+            >
+              {matchedProducts.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/store/${p.id}`}
+                  onClick={onClose}
+                  className="flex items-center justify-between gap-3 py-2.5 px-2 rounded-[10px] hover:bg-[#F9F9FD] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={p.image || FALLBACK_PRODUCT_IMG}
+                      alt={p.title}
+                      onError={(e) => {
+                        e.currentTarget.src = FALLBACK_PRODUCT_IMG;
+                      }}
+                      className="w-[45px] h-[45px] rounded-[8px] object-contain bg-[#F6F7FC] border border-[#E6E7EF]/60 p-1 shrink-0"
+                    />
+                    <div className="min-w-0 text-right">
+                      <p className="text-[13px] text-[#292A33] font-[500] line-clamp-2 leading-[1.5]">
+                        {p.title}
+                      </p>
+                      {(p.brand || p.category) && (
+                        <p className="text-[11px] text-[#6F7285] truncate mt-0.5">
+                          {[p.brand, p.category].filter(Boolean).join(" • ")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {renderProductPriceOrStatus(p)}
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
+      {/* ==================== DESKTOP HEADER ==================== */}
       <div
-        className="relative lg:block hidden border-b border-[#E6E7EF]/70 bg-white z-40"
+        className="relative lg:block hidden border-b border-[#E6E7EF]/70 bg-white z-40 yekanImp"
         onMouseLeave={() => setActiveMenu(null)}
       >
         <nav className="relative max-w-[1340px] flex flex-col gap-[10px] mx-auto px-4 pt-5 pb-1">
           <div className="flex items-center justify-between gap-6 w-full">
             <div className="flex gap-[24px] items-center relative flex-1 min-w-0">
               <Link href="/" className="shrink-0">
-                <Image src={logo} alt="logo" width={175} height={38} />
+                <Image src={logo} alt="دای‌تک" width={175} height={38} />
               </Link>
-              <div ref={searchBoxRef} className="relative flex-1 max-w-[560px]">
-                {!focused && (
-                  <OutlinedInput
+
+              {/* Desktop Search Box + Floating Live Dropdown (Figma 732:7645 & 732:7942) */}
+              <div
+                ref={searchBoxRef}
+                className="relative flex-1 max-w-[626px] h-[44px]"
+              >
+                <div
+                  onClick={() => setFocused(true)}
+                  className={`flex items-center gap-2.5 w-full h-[44px] px-4 rounded-[10px] bg-[#F1F1FB] border border-transparent hover:border-[#E6E7EF] cursor-text transition-colors ${
+                    focused ? "opacity-0 pointer-events-none" : "opacity-100"
+                  }`}
+                >
+                  <MagnifierIcon />
+                  <input
+                    type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onFocus={() => setFocused(true)}
                     onKeyDown={handleSearchKeyDown}
                     placeholder="جستجو در نام، برند، کد کالا، رنگ یا مشخصات فنی..."
-                    sx={{
-                      fontFamily: "Yekan Bakh",
-                      fontSize: "13px",
-                      borderRadius: "10px",
-                      backgroundColor: "#F1F1FB",
-                      color: "#292A33",
-                      width: "100%",
-                      height: "44px",
-                      "& .MuiOutlinedInput-notchedOutline": {
-                        borderColor: "#F1F1FB",
-                      },
-                      "&:hover .MuiOutlinedInput-notchedOutline": {
-                        borderColor: "#E6E7EF",
-                      },
-                      "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-                        borderColor: "#F57313",
-                      },
-                    }}
+                    aria-label="جستجو در محصولات دای‌تک"
+                    className="w-full bg-transparent text-[13px] text-[#292A33] placeholder:text-[#6F7285] focus:outline-none"
                   />
-                )}
+                </div>
 
                 {focused && (
-                  <div>
-                    <div className="flex flex-col gap-[10px] absolute top-[-20px] left-0 right-0 bg-white border border-[#E6E7EF] rounded-[16px] shadow-lg px-6 py-4 z-50">
-                      <div className="flex items-center gap-2">
-                        <TextField
-                          inputRef={searchInputRef}
-                          variant="standard"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          onKeyDown={handleSearchKeyDown}
-                          placeholder="جستجو در نام، برند، کد کالا، رنگ یا مشخصات فنی..."
-                          InputProps={{
-                            disableUnderline: true,
-                            sx: {
-                              fontFamily: "Yekan Bakh",
-                              fontSize: "13px",
-                              backgroundColor: "#FFFFFF",
-                              borderRadius: "10px",
-                              color: "#292A33",
-                              height: "32px",
-                            },
-                          }}
-                          sx={{
-                            width: "100%",
-                          }}
-                        />
-                        {searchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSearchQuery("");
-                              searchInputRef.current?.focus();
-                            }}
-                            className="text-xs text-[#6F7285] hover:text-[#F57313] px-2 py-1 cursor-pointer"
-                            title="پاک کردن"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="border-t border-[#E6E7EF] w-full" />
-
-                      <div className="flex justify-between items-center">
-                        <p className="text-[13px] text-[#6F7285] font-[400]">
-                          جستجوهای پرطرفدار
-                        </p>
+                  <div className="absolute top-0 left-0 right-0 bg-white border border-[#E6E7EF] rounded-[16px] shadow-[0_12px_32px_rgba(41,42,51,0.12)] z-50 overflow-hidden">
+                    {/* Input Row */}
+                    <div className="flex items-center gap-2.5 h-[48px] px-4 border-b border-[#E6E7EF]">
+                      <MagnifierIcon className="w-[20px] h-[20px] text-[#F57313]" />
+                      <input
+                        ref={searchInputRef}
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={handleSearchKeyDown}
+                        placeholder="جستجو در نام، برند، کد کالا، رنگ یا مشخصات فنی..."
+                        aria-label="عبارت جستجو"
+                        className="flex-1 min-w-0 bg-transparent text-[13px] text-[#292A33] placeholder:text-[#8E92A8] focus:outline-none"
+                      />
+                      {searchQuery && (
                         <button
                           type="button"
-                          onClick={() => navigateToSearch(searchQuery)}
-                          className="flex gap-[7px] justify-end items-center cursor-pointer hover:opacity-80"
+                          onClick={() => {
+                            setSearchQuery("");
+                            searchInputRef.current?.focus();
+                          }}
+                          className="w-[28px] h-[28px] rounded-[8px] hover:bg-[#F1F1FB] text-[#6F7285] hover:text-[#F57313] flex items-center justify-center cursor-pointer transition-colors"
+                          aria-label="پاک کردن متن جستجو"
                         >
-                          <span className="text-[13px] text-[#F57313] font-[500]">
-                            {searchQuery.trim()
-                              ? isSearching
-                                ? "در حال جستجو..."
-                                : `مشاهده همه نتایج (${Number(searchTotal).toLocaleString("fa-IR")})`
-                              : "مشاهده فروشگاه"}
-                          </span>
-                          <Image src={arrowOrange} alt="arrowOrange" />
+                          <CloseSvg size={15} />
                         </button>
-                      </div>
+                      )}
+                    </div>
 
-                      <div className="flex flex-wrap gap-2 py-[6px]">
-                        {POPULAR_SEARCHES.map((item, index) => (
-                          <button
-                            key={index}
-                            type="button"
-                            onClick={() => navigateToSearch(item)}
-                            className="px-3 py-1 bg-[#F1F1FB] hover:bg-[#FFF3EB] hover:text-[#F57313] rounded-full text-[12px] font-[400] text-[#6F7285] cursor-pointer transition-colors"
-                          >
-                            {item}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="border-t border-[#E6E7EF] w-full" />
-
-                      <div className="flex flex-col gap-2 w-full">
-                        <span className="text-[13px] text-[#6F7285] font-[400] text-right">
-                          {searchQuery.trim() ? "محصولات مرتبط" : "محصولات پیشنهادی"}
-                        </span>
-
-                        {isSearching ? (
-                          <div className="py-4 text-center text-[12px] text-[#6F7285]">
-                            در حال جستجو...
-                          </div>
-                        ) : searchResults.length === 0 ? (
-                          <div className="py-4 text-center text-[12px] text-[#6F7285]">
-                            محصولی با عبارت «{searchQuery}» یافت نشد.
-                          </div>
-                        ) : (
-                          <div className="flex flex-col divide-y divide-[#F1F1FB] max-h-[280px] overflow-y-auto">
-                            {searchResults.map((p) => {
-                              const price = Number(p.effectivePrice || p.off || p.price || 0);
-                              return (
-                                <Link
-                                  key={p.id}
-                                  href={`/store/${p.id}`}
-                                  onClick={() => setFocused(false)}
-                                  className="flex items-center justify-between gap-3 py-2 px-2 rounded-[10px] hover:bg-[#F9F9FD] transition-colors"
-                                >
-                                  <div className="flex items-center gap-3 min-w-0">
-                                    <img
-                                      src={p.image || "/images/blog1.png"}
-                                      alt={p.title}
-                                      className="w-11 h-11 rounded-[8px] object-contain bg-[#F1F1FB] p-1 shrink-0"
-                                    />
-                                    <div className="min-w-0 text-right">
-                                      <p className="text-[13px] text-[#292A33] font-[500] truncate">
-                                        {p.title}
-                                      </p>
-                                      <p className="text-[11px] text-[#6F7285] truncate">
-                                        {p.brand} • {p.category}
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <span className="text-[12px] font-[600] text-[#F57313] whitespace-nowrap faNum shrink-0">
-                                    {price > 0 ? `${formatPrice(price)} تومان` : "تماس بگیرید"}
-                                  </span>
-                                </Link>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
+                    {/* Dropdown Content */}
+                    <div className="px-5 py-4">
+                      {renderSearchBody({
+                        onClose: () => setFocused(false),
+                        maxProductsHeight: "max-h-[260px]",
+                      })}
                     </div>
                   </div>
                 )}
               </div>
             </div>
+
+            {/* Right Actions: Cart + Profile / Login */}
             <div className="flex gap-3 items-center justify-end shrink-0">
               <div
                 className="relative"
@@ -316,52 +530,56 @@ const Navbar = () => {
               >
                 <Link
                   href="/cart"
-                  className="relative inline-flex text-[#292A33] border-[1px] border-solid hover:bg-[#F1F1FB] border-[#E6E7EF] py-[10px] px-[12px] rounded-[10px] cursor-pointer"
+                  aria-label="سبد خرید"
+                  className="relative inline-flex items-center justify-center w-[44px] h-[44px] text-[#292A33] border border-[#E6E7EF] hover:bg-[#F1F1FB] rounded-[10px] cursor-pointer transition-colors"
                 >
-                  <Image src={cart} alt="cart" />
+                  <Image src={cart} alt="سبد خرید" width={22} height={22} />
                   {cartCount > 0 && (
                     <span className="absolute -top-2 -right-2 min-w-[20px] h-[20px] px-1 rounded-full bg-[#F57313] text-white text-[11px] font-[700] flex items-center justify-center faNum">
-                      {cartCount}
+                      {toPersianDigits(cartCount)}
                     </span>
                   )}
                 </Link>
                 {activeMenu === "cart" && (
                   <div className="absolute top-full left-0 pt-2 z-50">
-                    <CartMenu setCartHover={(v) => setActiveMenu(v ? "cart" : null)} />
+                    <CartMenu
+                      setCartHover={(v) => setActiveMenu(v ? "cart" : null)}
+                    />
                   </div>
                 )}
               </div>
+
               {currentUser ? (
                 <div
                   className="relative"
                   onMouseEnter={() => setActiveMenu("profile")}
                   onMouseLeave={() => setActiveMenu(null)}
                 >
-                  <Link href="/profile">
-                    <Button
-                      variant="outlined"
-                      startIcon={<Image src={user} alt="user" width={16} height={16} className="ml-2" />}
-                      sx={{
-                        color: "#F57313",
-                        fontFamily: "Yekan Bakh",
-                        border: "1px solid #F57313",
-                        backgroundColor: "#FFF3EB",
-                        padding: "10px 14px",
-                        borderRadius: "10px",
-                        whiteSpace: "nowrap",
-                        "&:hover": {
-                          border: "1px solid #F57313",
-                          backgroundColor: "#FFE6D5",
-                        },
-                      }}
-                    >
-                      {currentUser.fullName || currentUser.phone || currentUser.email || "پروفایل من"}
-                    </Button>
+                  <Link
+                    href="/profile"
+                    className="inline-flex items-center gap-2 h-[44px] px-3.5 rounded-[10px] border border-[#F57313]/40 bg-[#FFF3EB] hover:bg-[#FFE6D5] text-[#F57313] text-[13px] font-[500] transition-colors max-w-[200px]"
+                  >
+                    <Image
+                      src={user}
+                      alt="کاربر"
+                      width={16}
+                      height={16}
+                      className="shrink-0"
+                    />
+                    <span className="truncate">
+                      {currentUser.fullName ||
+                        currentUser.phone ||
+                        currentUser.email ||
+                        "پروفایل من"}
+                    </span>
+                    <ChevronDownSvg rotated={activeMenu === "profile"} />
                   </Link>
                   {activeMenu === "profile" && (
                     <div className="absolute top-full left-0 pt-2 z-50">
                       <ProfileMenu
-                        setProfileHover={(v) => setActiveMenu(v ? "profile" : null)}
+                        setProfileHover={(v) =>
+                          setActiveMenu(v ? "profile" : null)
+                        }
                         user={currentUser}
                       />
                     </div>
@@ -371,7 +589,9 @@ const Navbar = () => {
                 <Link href="/login">
                   <Button
                     variant="outlined"
-                    startIcon={<Image src={login} alt="login" className="ml-2" />}
+                    startIcon={
+                      <Image src={login} alt="ورود" className="ml-2" />
+                    }
                     sx={{
                       color: "#292A33",
                       fontFamily: "Yekan Bakh",
@@ -379,6 +599,12 @@ const Navbar = () => {
                       padding: "10px 12px",
                       borderRadius: "10px",
                       whiteSpace: "nowrap",
+                      height: "44px",
+                      "&:hover": {
+                        borderColor: "#F57313",
+                        backgroundColor: "#FFF3EB",
+                        color: "#F57313",
+                      },
                     }}
                   >
                     ورود یا ثبت‌نام
@@ -387,20 +613,24 @@ const Navbar = () => {
               )}
             </div>
           </div>
+
+          {/* Desktop Navigation Bar */}
           <div className="flex justify-between items-center gap-4 w-full">
             <div className="flex items-center gap-[22px] whitespace-nowrap">
               <Link
                 href="/store"
                 className={`flex items-center gap-[7px] py-[12px] cursor-pointer transition-colors ${
-                  activeMenu === "category" ? "text-[#F57313]" : "text-[#292A33] hover:text-[#F57313]"
+                  activeMenu === "category"
+                    ? "text-[#F57313]"
+                    : "text-[#292A33] hover:text-[#F57313]"
                 }`}
                 onMouseEnter={() => setActiveMenu("category")}
               >
-                <Image src={projector} alt="projector" width={24} height={24} />
+                <Image src={projector} alt="دسته‌بندی" width={24} height={24} />
                 <span className="text-[13px] font-[500]">
                   دسته‌بندی محصولات
                 </span>
-                <Image src={arrowDown} alt="arrowDown" />
+                <Image src={arrowDown} alt="" />
               </Link>
               <span className="border-solid border-r-[2px] h-[14px] border-[#E6E7EF]" />
               <div
@@ -411,57 +641,53 @@ const Navbar = () => {
                 <Link
                   href="/brands"
                   className={`flex items-center gap-[5px] py-[12px] cursor-pointer transition-colors ${
-                    activeMenu === "brand" ? "text-[#F57313]" : "text-[#292A33] hover:text-[#F57313]"
+                    activeMenu === "brand"
+                      ? "text-[#F57313]"
+                      : "text-[#292A33] hover:text-[#F57313]"
                   }`}
                 >
-                  <Image src={widget2} alt="widget2" width={24} height={24} />
-                  <span className="text-[13px] font-[400]">
-                    برندها
-                  </span>
-                  <Image src={arrowDown} alt="arrowDown" />
+                  <Image src={widget2} alt="برندها" width={24} height={24} />
+                  <span className="text-[13px] font-[400]">برندها</span>
+                  <Image src={arrowDown} alt="" />
                 </Link>
                 {activeMenu === "brand" && (
                   <div className="absolute top-full right-0 pt-0 z-50">
-                    <BrandMenu setBrandHover={(v) => setActiveMenu(v ? "brand" : null)} />
+                    <BrandMenu
+                      setBrandHover={(v) => setActiveMenu(v ? "brand" : null)}
+                    />
                   </div>
                 )}
               </div>
               <Link
-                href="/store?discounted=true"
+                href="/offers"
                 onMouseEnter={() => setActiveMenu(null)}
                 className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
               >
-                <Image src={ticket} alt="ticket" width={24} height={24} />
+                <Image src={ticket} alt="تخفیف‌ها" width={24} height={24} />
                 <span className="text-[13px] font-[400]">
                   تخفیف‌های شگفت‌انگیز
                 </span>
               </Link>
               <Link
-                href="/aboutUs"
+                href="/page/Warranty"
                 onMouseEnter={() => setActiveMenu(null)}
                 className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
               >
-                <span className="text-[13px] font-[400]">
-                  گارانتی محصولات
-                </span>
+                <span className="text-[13px] font-[400]">گارانتی محصولات</span>
               </Link>
               <Link
-                href="/page/CorporateSales"
+                href="/corporate-sales"
                 onMouseEnter={() => setActiveMenu(null)}
                 className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
               >
-                <span className="text-[13px] font-[400]">
-                  خرید سازمانی
-                </span>
+                <span className="text-[13px] font-[400]">خرید سازمانی</span>
               </Link>
               <Link
                 href="/store?category=%D8%A8%D8%B1%D8%AF%20%D9%87%D9%88%D8%B4%D9%85%D9%86%D8%AF"
                 onMouseEnter={() => setActiveMenu(null)}
                 className="flex items-center gap-[5px] py-[12px] cursor-pointer text-[#292A33] hover:text-[#F57313] transition-colors"
               >
-                <span className="text-[13px] font-[400]">
-                  برد هوشمند
-                </span>
+                <span className="text-[13px] font-[400]">برد هوشمند</span>
               </Link>
               <div
                 className="relative"
@@ -470,24 +696,27 @@ const Navbar = () => {
               >
                 <div
                   className={`flex items-center gap-[7px] py-[12px] cursor-pointer transition-colors ${
-                    activeMenu === "more" ? "text-[#F57313]" : "text-[#292A33] hover:text-[#F57313]"
+                    activeMenu === "more"
+                      ? "text-[#F57313]"
+                      : "text-[#292A33] hover:text-[#F57313]"
                   }`}
                 >
-                  <Image src={dot} alt="dot" />
-                  <span className="text-[13px] font-[400]">
-                    سایر
-                  </span>
-                  <Image src={arrowDown} alt="arrowDown" />
+                  <Image src={dot} alt="سایر" />
+                  <span className="text-[13px] font-[400]">سایر</span>
+                  <Image src={arrowDown} alt="" />
                 </div>
                 {activeMenu === "more" && (
                   <div className="absolute top-full right-0 pt-0 z-50">
-                    <MoreMenu setMoreHover={(v) => setActiveMenu(v ? "more" : null)} />
+                    <MoreMenu
+                      setMoreHover={(v) => setActiveMenu(v ? "more" : null)}
+                    />
                   </div>
                 )}
               </div>
             </div>
+
             <div
-              className="flex gap-[5px] justify-center items-center"
+              className="flex gap-[8px] justify-center items-center shrink-0"
               onMouseEnter={() => setActiveMenu(null)}
             >
               <span className="text-[13px] font-[400] text-[#292A33]">
@@ -497,14 +726,17 @@ const Navbar = () => {
                 href="tel:02191314014"
                 className="bg-[#FFF3EB] hover:bg-[#FFE6D5] transition-colors text-nowrap flex items-center justify-center gap-[5px] py-[6px] px-[11px] rounded-[130px]"
               >
-                <span dir="ltr" className="font-[600] text-[13px] text-center text-[#F57313]">
+                <span
+                  dir="ltr"
+                  className="font-[600] text-[13px] text-center text-[#F57313]"
+                >
                   ۰۲۱-۹۱۳۱۴۰۱۴
                 </span>
                 <Image
                   src={headphones}
-                  alt="headphones"
-                  width={24}
-                  height={24}
+                  alt="پشتیبانی"
+                  width={22}
+                  height={22}
                 />
               </a>
             </div>
@@ -513,192 +745,355 @@ const Navbar = () => {
           {/* Full-width Category Mega Menu anchored directly under nav */}
           {activeMenu === "category" && (
             <div className="absolute top-full inset-x-0 px-4 z-50">
-              <ProductCategory setIsHovered={(v) => setActiveMenu(v ? "category" : null)} />
+              <ProductCategory
+                setIsHovered={(v) => setActiveMenu(v ? "category" : null)}
+              />
             </div>
           )}
         </nav>
       </div>
-      <div className="lg:hidden flex flex-col p-4 w-full gap-3">
-        <div className="flex justify-between items-center gap-4 w-full">
-          <div className="flex gap-[10px]">
+
+      {/* ==================== MOBILE / TABLET HEADER ==================== */}
+      <div className="lg:hidden flex flex-col px-4 py-3 w-full bg-white yekanImp">
+        <div className="flex justify-between items-center gap-2 w-full h-[52px]">
+          {/* Right: Menu Drawer + Search Trigger (44×44 touch targets per Figma 1447:11580) */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px] cursor-pointer"
-              onClick={() => setSideBarMenu((v) => !v)}
+              aria-label="باز کردن منو"
+              className="w-[44px] h-[44px] border border-[#E6E7EF] hover:border-[#F57313] rounded-[10px] flex items-center justify-center cursor-pointer transition-colors"
+              onClick={() => setSideBarMenu(true)}
             >
-              <Image src={sideBar} alt="sideBar" width={24} height={24} />
+              <Image src={sideBar} alt="منو" width={22} height={22} />
             </button>
             <button
               type="button"
-              onClick={() => setMobileSearchOpen((v) => !v)}
-              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px] cursor-pointer"
+              onClick={() => setMobileSearchOpen(true)}
+              className="w-[44px] h-[44px] border border-[#E6E7EF] hover:border-[#F57313] rounded-[10px] flex items-center justify-center cursor-pointer transition-colors"
               aria-label="جستجو"
             >
-              <Image src={search} alt="search" width={24} height={24} />
+              <Image src={search} alt="جستجو" width={22} height={22} />
             </button>
           </div>
-          <Link href="/">
-            <Image src={daitech} alt="daitech" width={140} height={35} />
+
+          {/* Center: Daitech Logo */}
+          <Link href="/" className="shrink-0">
+            <Image
+              src={daitech}
+              alt="دای‌تک"
+              width={132}
+              height={34}
+              className="w-[118px] sm:w-[136px] h-auto"
+            />
           </Link>
-          <div className="flex gap-[10px]">
+
+          {/* Left: Cart + Account (44×44 touch targets) */}
+          <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/cart"
-              className="relative border-[#E6E7EF] border-solid border-[1px] rounded-[10px] p-[10px]"
+              className="relative w-[44px] h-[44px] border border-[#E6E7EF] hover:border-[#F57313] rounded-[10px] flex items-center justify-center transition-colors"
               aria-label="سبد خرید"
             >
-              <Image src={cart} alt="cart" width={24} height={24} />
+              <Image src={cart} alt="سبد خرید" width={22} height={22} />
               {cartCount > 0 && (
-                <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F57313] text-white text-[10px] font-[700] flex items-center justify-center faNum">
-                  {cartCount}
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F57313] text-white text-[10px] font-[700] flex items-center justify-center faNum">
+                  {toPersianDigits(cartCount)}
                 </span>
               )}
             </Link>
             <Link
               href={currentUser ? "/profile" : "/login"}
-              className="border-[#E6E7EF] border-solid border-[1px] rounded-[10px] py-[10px] px-[14px]"
+              className={`w-[44px] h-[44px] border rounded-[10px] flex items-center justify-center transition-colors ${
+                currentUser
+                  ? "border-[#F57313]/40 bg-[#FFF3EB]"
+                  : "border-[#E6E7EF] hover:border-[#F57313]"
+              }`}
               aria-label={currentUser ? "پروفایل کاربری" : "ورود یا ثبت‌نام"}
             >
-              <Image src={user} alt="user" width={14} height={14} />
+              <Image src={user} alt="حساب کاربری" width={16} height={16} />
             </Link>
           </div>
         </div>
 
+        {/* ==================== MOBILE FULL-SCREEN SEARCH OVERLAY (Figma 1118:7684 & 1118:7326) ==================== */}
         {mobileSearchOpen && (
-          <div className="bg-white border border-[#E6E7EF] rounded-[14px] p-3 space-y-3 shadow-sm">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={handleSearchKeyDown}
-                placeholder="جستجو در محصولات..."
-                className="flex-1 bg-[#F1F1FB] rounded-[10px] px-3 py-2 text-[13px] text-[#292A33] focus:outline-none"
-                autoFocus
-              />
-              <button
-                type="button"
-                onClick={() => navigateToSearch(searchQuery)}
-                className="bg-[#F57313] text-white rounded-[10px] px-3 py-2 text-[12px] font-[500] cursor-pointer"
-              >
-                جستجو
-              </button>
-            </div>
-            {searchQuery.trim() && (
-              <div className="flex flex-col divide-y divide-[#F1F1FB]">
-                {isSearching ? (
-                  <p className="text-[12px] text-[#6F7285] text-center py-2">در حال جستجو...</p>
-                ) : searchResults.length === 0 ? (
-                  <p className="text-[12px] text-[#6F7285] text-center py-2">محصولی یافت نشد.</p>
-                ) : (
-                  searchResults.slice(0, 4).map((p) => (
-                    <Link
-                      key={p.id}
-                      href={`/store/${p.id}`}
-                      onClick={() => setMobileSearchOpen(false)}
-                      className="flex items-center justify-between py-2 text-[12px]"
-                    >
-                      <span className="text-[#292A33] truncate">{p.title}</span>
-                      <span className="text-[#F57313] font-[600] faNum shrink-0 mr-2">
-                        {Number(p.effectivePrice || p.price || 0) > 0
-                          ? `${formatPrice(p.effectivePrice || p.price)} تومان`
-                          : "تماس بگیرید"}
-                      </span>
-                    </Link>
-                  ))
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="جستجو در دای‌تک"
+            className="fixed inset-0 z-[70] bg-white flex flex-col h-[100vh] h-[100dvh] yekanImp"
+            dir="rtl"
+          >
+            {/* Top Bar — 76px matching Figma Frame 20 */}
+            <div className="h-[76px] shrink-0 px-4 border-b border-[#E6E7EF] flex items-center gap-3">
+              <div className="flex-1 min-w-0 h-[44px] px-3 rounded-[10px] bg-[#F1F1FB] flex items-center gap-2">
+                <MagnifierIcon className="w-[20px] h-[20px] text-[#F57313]" />
+                <input
+                  ref={mobileSearchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="جستجو در محصولات..."
+                  className="flex-1 min-w-0 bg-transparent text-[14px] text-[#292A33] placeholder:text-[#8E92A8] focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      mobileSearchInputRef.current?.focus();
+                    }}
+                    className="w-[28px] h-[28px] rounded-[8px] text-[#6F7285] hover:text-[#F57313] flex items-center justify-center cursor-pointer"
+                    aria-label="پاک کردن"
+                  >
+                    <CloseSvg size={16} />
+                  </button>
                 )}
               </div>
-            )}
+
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                aria-label="بستن جستجو"
+                className="w-[44px] h-[44px] shrink-0 rounded-[10px] border border-[#E6E7EF] text-[#292A33] hover:border-[#F57313] hover:text-[#F57313] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <CloseSvg size={20} />
+              </button>
+            </div>
+
+            {/* Scrollable Suggestions Body */}
+            <div className="flex-1 overflow-y-auto px-4 py-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
+              {renderSearchBody({
+                onClose: () => setMobileSearchOpen(false),
+                maxProductsHeight: "max-h-none",
+              })}
+            </div>
           </div>
         )}
+
+        {/* ==================== MOBILE DRAWER (Figma 1116:12109) ==================== */}
         {sideBarMenu && (
-          <div className="fixed inset-0 z-50 flex yekanImp">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="منوی اصلی"
+            className="fixed inset-0 z-[70] flex yekanImp"
+            dir="rtl"
+          >
             <div
-              className="fixed inset-0 bg-black/40"
+              className="fixed inset-0 bg-[#292A33]/45 backdrop-blur-[2px]"
               onClick={() => setSideBarMenu(false)}
             />
-            <div className="relative z-10 w-[300px] max-w-[85vw] bg-white h-full overflow-y-auto p-5 flex flex-col gap-4 shadow-xl">
-              <div className="flex items-center justify-between border-b border-[#E6E7EF] pb-3">
+            <div className="relative z-10 w-[308px] max-w-[86vw] bg-white h-[100vh] h-[100dvh] flex flex-col shadow-2xl overflow-hidden">
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-[#E6E7EF] shrink-0">
                 <Link href="/" onClick={() => setSideBarMenu(false)}>
-                  <Image src={daitech} alt="daitech" width={120} height={30} />
+                  <Image src={daitech} alt="دای‌تک" width={118} height={30} />
                 </Link>
                 <button
                   type="button"
                   onClick={() => setSideBarMenu(false)}
-                  className="w-8 h-8 rounded-[8px] bg-[#F1F1FB] text-[#292A33] text-sm cursor-pointer"
+                  className="w-[36px] h-[36px] rounded-[10px] border border-[#E6E7EF] bg-[#F9F9FD] text-[#292A33] hover:text-[#F57313] flex items-center justify-center cursor-pointer"
                   aria-label="بستن منو"
                 >
-                  ✕
+                  <CloseSvg size={18} />
                 </button>
               </div>
 
-              <div className="flex flex-col gap-1 text-[13px]">
-                <Link
-                  href="/store"
-                  onClick={() => setSideBarMenu(false)}
-                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313] font-[500]"
-                >
-                  فروشگاه محصولات
-                </Link>
-                <Link
-                  href="/brands"
-                  onClick={() => setSideBarMenu(false)}
-                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
-                >
-                  برندها
-                </Link>
-                <Link
-                  href="/store?discounted=true"
-                  onClick={() => setSideBarMenu(false)}
-                  className="py-2.5 px-3 rounded-[10px] text-[#F57313] bg-[#FFF3EB]/70 font-[500]"
-                >
-                  تخفیف‌های شگفت‌انگیز
-                </Link>
-                <Link
-                  href={currentUser ? "/profile" : "/login"}
-                  onClick={() => setSideBarMenu(false)}
-                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313]"
-                >
-                  {currentUser
-                    ? `حساب کاربری (${currentUser.fullName || currentUser.phone})`
-                    : "ورود یا ثبت‌نام"}
-                </Link>
-                <Link
-                  href="/cart"
-                  onClick={() => setSideBarMenu(false)}
-                  className="py-2.5 px-3 rounded-[10px] text-[#292A33] hover:bg-[#FFF3EB] hover:text-[#F57313] flex items-center justify-between"
-                >
-                  <span>سبد خرید</span>
-                  {cartCount > 0 && (
-                    <span className="bg-[#F57313] text-white text-[11px] px-2 py-0.5 rounded-full faNum">
-                      {cartCount}
-                    </span>
-                  )}
-                </Link>
-              </div>
-
-              {mobileCategories.length > 0 && (
-                <div className="border-t border-[#E6E7EF] pt-3 space-y-1.5">
-                  <p className="text-[12px] font-[600] text-[#6F7285] px-3">
-                    دسته‌بندی محصولات
-                  </p>
-                  <div className="flex flex-col gap-0.5 text-[13px]">
-                    {mobileCategories.map((cat) => (
-                      <Link
-                        key={cat.id}
-                        href={`/store?category=${encodeURIComponent(cat.name)}`}
-                        onClick={() => setSideBarMenu(false)}
-                        className="py-2 px-3 rounded-[8px] text-[#292A33] hover:bg-[#F1F1FB] hover:text-[#F57313]"
-                      >
-                        {cat.name}
-                      </Link>
-                    ))}
-                  </div>
+              {/* Scrollable Content */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3 pb-[calc(24px+env(safe-area-inset-bottom))]">
+                {/* Support Bar (Figma 1118:7313) */}
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6E7EF]">
+                  <span className="text-[12px] font-[500] text-[#292A33]">
+                    پشتیبانی و مشاوره خرید
+                  </span>
+                  <a
+                    href="tel:02191314014"
+                    className="inline-flex items-center gap-1.5 h-[34px] px-2.5 rounded-full bg-[#FFF3EB] text-[#F57313] text-[12px] font-[600] shrink-0"
+                  >
+                    <span dir="ltr">۰۲۱-۹۱۳۱۴۰۱۴</span>
+                    <Image src={headphones} alt="" width={18} height={18} />
+                  </a>
                 </div>
-              )}
 
-              <div className="mt-auto border-t border-[#E6E7EF] pt-3 flex items-center justify-between text-[12px] text-[#6F7285]">
-                <span>پشتیبانی خرید:</span>
-                <span className="text-[#F57313] font-[600] faNum">۰۲۱-۹۱۳۱۴۰۱۴</span>
+                {/* Collapsible Categories (Figma 1116:12442) */}
+                <div className="border-b border-[#E6E7EF] pb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDrawerSection((prev) =>
+                        prev === "categories" ? "" : "categories"
+                      )
+                    }
+                    className="w-full h-[44px] flex items-center justify-between text-[13px] font-[500] text-[#292A33] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Image src={projector} alt="" width={20} height={20} />
+                      <span>دسته‌بندی محصولات</span>
+                    </span>
+                    <ChevronDownSvg rotated={drawerSection === "categories"} />
+                  </button>
+                  {drawerSection === "categories" && (
+                    <div className="pr-2 pb-2 space-y-1">
+                      <Link
+                        href="/store"
+                        onClick={() => setSideBarMenu(false)}
+                        className="block py-2 px-3 rounded-[8px] text-[12px] font-[500] text-[#F57313] bg-[#FFF3EB]/70"
+                      >
+                        مشاهده همه محصولات
+                      </Link>
+                      {mobileCategories.map((cat) => (
+                        <Link
+                          key={cat.id}
+                          href={`/store?category=${encodeURIComponent(
+                            cat.name
+                          )}`}
+                          onClick={() => setSideBarMenu(false)}
+                          className="block py-2 px-3 rounded-[8px] text-[13px] text-[#292A33] hover:bg-[#F1F1FB] hover:text-[#F57313]"
+                        >
+                          {cat.name}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Collapsible Brands (Figma 1116:12469) */}
+                <div className="border-b border-[#E6E7EF] pb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDrawerSection((prev) =>
+                        prev === "brands" ? "" : "brands"
+                      )
+                    }
+                    className="w-full h-[44px] flex items-center justify-between text-[13px] font-[500] text-[#292A33] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Image src={widget2} alt="" width={20} height={20} />
+                      <span>برندها</span>
+                    </span>
+                    <ChevronDownSvg rotated={drawerSection === "brands"} />
+                  </button>
+                  {drawerSection === "brands" && (
+                    <div className="pr-2 pb-2 space-y-1">
+                      <Link
+                        href="/brands"
+                        onClick={() => setSideBarMenu(false)}
+                        className="block py-2 px-3 rounded-[8px] text-[12px] font-[500] text-[#F57313] bg-[#FFF3EB]/70"
+                      >
+                        مشاهده همه برندها
+                      </Link>
+                      {brands.slice(0, 8).map((brand) => (
+                        <Link
+                          key={brand.id}
+                          href={`/store?brand=${encodeURIComponent(
+                            brand.name
+                          )}`}
+                          onClick={() => setSideBarMenu(false)}
+                          className="block py-2 px-3 rounded-[8px] text-[13px] text-[#292A33] hover:bg-[#F1F1FB] hover:text-[#F57313]"
+                        >
+                          {brand.name}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Collapsible More (Figma 1116:12495) */}
+                <div className="border-b border-[#E6E7EF] pb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDrawerSection((prev) =>
+                        prev === "more" ? "" : "more"
+                      )
+                    }
+                    className="w-full h-[44px] flex items-center justify-between text-[13px] font-[500] text-[#292A33] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Image src={dot} alt="" width={18} height={18} />
+                      <span>سایر</span>
+                    </span>
+                    <ChevronDownSvg rotated={drawerSection === "more"} />
+                  </button>
+                  {drawerSection === "more" && (
+                    <div className="pr-2 pb-2 space-y-1">
+                      {MOBILE_MORE_LINKS.map((item) => (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setSideBarMenu(false)}
+                          className="block py-2 px-3 rounded-[8px] text-[13px] text-[#292A33] hover:bg-[#F1F1FB] hover:text-[#F57313]"
+                        >
+                          {item.title}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Direct Links (Figma 1116:12483 - 1118:7223) */}
+                <div className="divide-y divide-[#E6E7EF]">
+                  <Link
+                    href="/offers"
+                    onClick={() => setSideBarMenu(false)}
+                    className="h-[46px] flex items-center gap-2.5 text-[13px] font-[500] text-[#F57313]"
+                  >
+                    <Image src={ticket} alt="" width={20} height={20} />
+                    <span>تخفیف‌های شگفت‌انگیز</span>
+                  </Link>
+                  <Link
+                    href="/page/Warranty"
+                    onClick={() => setSideBarMenu(false)}
+                    className="h-[46px] flex items-center text-[13px] text-[#292A33] hover:text-[#F57313]"
+                  >
+                    گارانتی محصولات
+                  </Link>
+                  <Link
+                    href="/corporate-sales"
+                    onClick={() => setSideBarMenu(false)}
+                    className="h-[46px] flex items-center text-[13px] text-[#292A33] hover:text-[#F57313]"
+                  >
+                    خرید سازمانی
+                  </Link>
+                  <Link
+                    href="/store?category=%D8%A8%D8%B1%D8%AF%20%D9%87%D9%88%D8%B4%D9%85%D9%86%D8%AF"
+                    onClick={() => setSideBarMenu(false)}
+                    className="h-[46px] flex items-center text-[13px] text-[#292A33] hover:text-[#F57313]"
+                  >
+                    برد هوشمند
+                  </Link>
+                </div>
+
+                {/* Account & Cart Quick Actions */}
+                <div className="pt-3 border-t border-[#E6E7EF] space-y-2">
+                  <Link
+                    href={currentUser ? "/profile" : "/login"}
+                    onClick={() => setSideBarMenu(false)}
+                    className="w-full h-[42px] px-3 rounded-[10px] bg-[#F1F1FB] hover:bg-[#FFF3EB] text-[#292A33] hover:text-[#F57313] text-[13px] font-[500] flex items-center justify-between transition-colors"
+                  >
+                    <span className="truncate">
+                      {currentUser
+                        ? `حساب کاربری (${
+                            currentUser.fullName || currentUser.phone
+                          })`
+                        : "ورود یا ثبت‌نام"}
+                    </span>
+                    <Image src={user} alt="" width={15} height={15} />
+                  </Link>
+                  <Link
+                    href="/cart"
+                    onClick={() => setSideBarMenu(false)}
+                    className="w-full h-[42px] px-3 rounded-[10px] bg-[#FFF3EB] text-[#F57313] text-[13px] font-[500] flex items-center justify-between"
+                  >
+                    <span>سبد خرید</span>
+                    <span className="bg-[#F57313] text-white text-[11px] px-2 py-0.5 rounded-full faNum">
+                      {toPersianDigits(cartCount)} کالا
+                    </span>
+                  </Link>
+                </div>
               </div>
             </div>
           </div>

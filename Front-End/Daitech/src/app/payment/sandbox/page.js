@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import axiosInstance from "@/lib/axios";
 import { formatPrice } from "@/lib/formatPrice";
+import OrderResponseView from "../../../../components/checkout/OrderResponseView";
 
 function SandboxGatewayContent() {
   const searchParams = useSearchParams();
@@ -116,111 +117,63 @@ function SandboxGatewayContent() {
           </div>
           <h1 className="text-[17px] font-[700] text-[#292A33]">خطا در درگاه پرداخت</h1>
           <p className="text-[13px] text-[#6F7285]">{error}</p>
-          <Link
-            href="/cart"
-            className="inline-block px-6 py-2.5 rounded-[12px] bg-[#F57313] text-white text-[13px] font-[600]"
-          >
-            بازگشت به سبد خرید
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/cart"
+              className="inline-block px-6 py-2.5 rounded-[12px] bg-[#F57313] text-white text-[13px] font-[600]"
+            >
+              بازگشت به سبد خرید
+            </Link>
+            <Link
+              href="/profile?tab=orders"
+              className="inline-block px-6 py-2.5 rounded-[12px] border border-[#E6E7EF] bg-white text-[#292A33] text-[13px] font-[600]"
+            >
+              مشاهده سفارش‌های من
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
-  // Receipt screen (Success or Failed)
+  // Figma Order Response screen (Success 669:3630 or Failed 672:2709)
   if (result) {
+    const nowFormatted = new Intl.DateTimeFormat("fa-IR", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date());
+
+    const dateOnlyFormatted = new Intl.DateTimeFormat("fa-IR", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }).format(new Date());
+
     return (
-      <div className="max-w-[680px] mx-auto px-4 py-12 yekanImp">
-        <div
-          className={`bg-white border rounded-[22px] p-7 sm:p-9 text-center space-y-5 shadow-xs ${
-            result.success ? "border-green-200" : "border-red-200"
-          }`}
-        >
-          <div
-            className={`w-16 h-16 mx-auto rounded-full flex items-center justify-center text-3xl font-bold ${
-              result.success
-                ? "bg-green-100 text-green-600"
-                : "bg-red-100 text-red-600"
-            }`}
-          >
-            {result.success ? "✓" : "✕"}
-          </div>
-
-          <h1 className="text-[20px] font-[700] text-[#292A33]">
-            {result.success
-              ? "پرداخت با موفقیت انجام شد!"
-              : "پرداخت ناموفق بود یا لغو شد"}
-          </h1>
-
-          <p className="text-[13px] text-[#6F7285]">
-            {result.success
-              ? "تراکنش شما در درگاه سندباکس دای‌تک تایید و سفارش شما در پنل مدیریت ثبت شد."
-              : "تراکنش نهایی نشد. می‌توانید مجدداً اقدام به پرداخت کنید."}
-          </p>
-
-          <div className="bg-[#F9F9FD] border border-[#E6E7EF] rounded-[16px] p-5 text-right space-y-3 text-[13px]">
-            <div className="flex items-center justify-between">
-              <span className="text-[#6F7285]">شماره سفارش:</span>
-              <span className="font-[700] text-[#292A33]" dir="ltr">
-                {result.orderNumber}
-              </span>
-            </div>
-            {result.transactionCode && (
-              <div className="flex items-center justify-between">
-                <span className="text-[#6F7285]">شماره تراکنش (پیگیری بانکی):</span>
-                <span
-                  className="font-[700] text-green-700 bg-green-50 border border-green-200 px-3 py-0.5 rounded-[8px]"
-                  dir="ltr"
-                >
-                  {result.transactionCode}
-                </span>
-              </div>
-            )}
-            {result.amount != null && (
-              <div className="flex items-center justify-between">
-                <span className="text-[#6F7285]">مبلغ پرداخت‌شده:</span>
-                <span className="font-[700] text-[#292A33]">
-                  {formatPrice(result.amount)} تومان
-                </span>
-              </div>
-            )}
-            <div className="flex items-center justify-between">
-              <span className="text-[#6F7285]">وضعیت پرداخت:</span>
-              <span
-                className={`font-[600] ${
-                  result.success ? "text-green-600" : "text-red-600"
-                }`}
-              >
-                {result.paymentStatus || (result.success ? "پرداخت شده" : "در انتظار پرداخت")}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            {!result.success && (
-              <button
-                type="button"
-                onClick={() => setResult(null)}
-                className="px-6 py-2.5 rounded-[12px] bg-[#F57313] text-white text-[13px] font-[600] cursor-pointer"
-              >
-                تلاش مجدد برای پرداخت
-              </button>
-            )}
-            <Link
-              href="/profile?tab=orders"
-              className="px-6 py-2.5 rounded-[12px] bg-[#292A33] text-white text-[13px] font-[600]"
-            >
-              مشاهده سفارش‌های من
-            </Link>
-            <Link
-              href="/"
-              className="px-6 py-2.5 rounded-[12px] border border-[#E6E7EF] bg-white text-[#292A33] text-[13px] font-[600]"
-            >
-              بازگشت به صفحه اصلی
-            </Link>
-          </div>
-        </div>
-      </div>
+      <OrderResponseView
+        status={result.success ? "success" : "failed"}
+        order={{
+          id: result.orderId || session?.orderId,
+          orderNumber: result.orderNumber || session?.orderNumber,
+          gatewayName:
+            result.paymentMethod ||
+            session?.gatewayTitle ||
+            "درگاه بانکی سندباکس",
+          paidAt: nowFormatted,
+          createdAt: dateOnlyFormatted,
+          shippingCost: result.shippingCost ?? session?.shippingCost ?? 0,
+          total: result.amount ?? session?.amount ?? 0,
+          recipientName: session?.customerName || "مشتری گرامی",
+          recipientPhone: session?.customerPhone || "—",
+          shippingMethod: session?.shippingMethod || "ارسال استاندارد",
+          transactionCode: result.transactionCode || "",
+        }}
+        onRetry={() => setResult(null)}
+        showStepper
+      />
     );
   }
 
@@ -361,7 +314,9 @@ function SandboxGatewayContent() {
             </div>
             <div className="flex justify-between">
               <span className="text-[#6F7285]">تعداد اقلام:</span>
-              <span className="font-[600] text-[#292A33]">{formatPrice(session?.itemsCount || 0)} عدد</span>
+              <span className="font-[600] text-[#292A33]">
+                {formatPrice(session?.itemsCount || 0)} عدد
+              </span>
             </div>
             <div className="pt-3 border-t border-[#E6E7EF] flex items-center justify-between">
               <span className="font-[600] text-[#292A33]">مبلغ قابل پرداخت:</span>

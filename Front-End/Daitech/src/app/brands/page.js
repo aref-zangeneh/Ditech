@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useBrands } from "@/hooks/useBrands";
+import { toPersianDigits } from "@/lib/formatPrice";
 
 export default function BrandsPage() {
   const { data: brands = [], isLoading, isError } = useBrands();
@@ -34,7 +35,7 @@ export default function BrandsPage() {
             برندهای محصولات دای‌تک
           </h1>
           <p className="text-[13px] text-[#6F7285] faNum">
-            مشاهده و انتخاب از میان {brands.length} برند معتبر و اورجینال با گارانتی رسمی
+            مشاهده و انتخاب از میان {toPersianDigits(brands.length)} برند معتبر و اورجینال با گارانتی رسمی
           </p>
         </div>
 
@@ -88,7 +89,7 @@ export default function BrandsPage() {
                     {brand.name}
                   </h2>
                   <span className="inline-block text-[11px] bg-[#F1F1FB] text-[#6F7285] px-2.5 py-0.5 rounded-full faNum">
-                    {brand.productCount} محصول موجود
+                    {toPersianDigits(brand.productCount)} محصول موجود
                   </span>
                 </div>
               </div>
@@ -102,7 +103,19 @@ export default function BrandsPage() {
 
               <div className="flex items-center justify-between pt-3 border-t border-[#E6E7EF]/70 text-[12px] text-[#F57313] font-[500]">
                 <span>مشاهده محصولات {brand.name}</span>
-                <span>←</span>
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
               </div>
             </Link>
           ))}

@@ -35,7 +35,7 @@ const DiscountSlider = () => {
               از تخفیف‌ها جا نمون!
             </h2>
             <Link
-              href="/store?discounted=true"
+              href="/offers"
               className="bg-[#FFF3EB] hover:bg-[#FFE6D5] py-[5px] px-[11px] rounded-full flex items-center gap-1.5 transition-colors shrink-0"
             >
               <span className="font-[500] text-[11px] sm:text-[12px] lg:text-[13px] text-[#F57313] whitespace-nowrap">

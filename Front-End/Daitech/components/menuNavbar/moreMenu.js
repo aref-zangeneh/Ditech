@@ -6,9 +6,11 @@ import Image from "next/image";
 import arrowLeft from "../../public/images/icon/arrow-left-orange.svg";
 
 const MORE_ITEMS = [
+  { title: "مقایسه محصولات", href: "/compare" },
+  { title: "درخواست محصول", href: "/product-request" },
   { title: "بلاگ دای‌تک", href: "/blog" },
   { title: "درباره ما", href: "/aboutUs" },
-  { title: "تماس با ما", href: "/page/ContactUs" },
+  { title: "تماس با ما", href: "/contact" },
   { title: "سوالات متداول", href: "/page/Faq" },
   { title: "قوانین و مقررات", href: "/rules" },
 ];

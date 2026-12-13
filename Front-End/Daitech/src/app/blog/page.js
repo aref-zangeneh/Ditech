@@ -82,12 +82,28 @@ function BlogArchiveContent() {
 
   return (
     <main className="w-full max-w-[1340px] mx-auto px-4 py-8 lg:py-12 yekanImp">
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 text-[12px] text-[#6F7285] mb-6">
+      {/* Breadcrumb — Exact Figma Pill */}
+      <nav
+        aria-label="مسیر صفحه"
+        className="inline-flex flex-wrap items-center gap-2 bg-white border border-[#E6E7EF] rounded-[10px] px-3.5 py-2 text-[12px] text-[#6F7285] mb-6"
+      >
         <Link href="/" className="hover:text-[#F57313] transition-colors">
           صفحه اصلی
         </Link>
-        <span>/</span>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="text-[#9CA0B5] shrink-0"
+          aria-hidden="true"
+        >
+          <path d="m15 18-6-6 6-6" />
+        </svg>
         <span className="text-[#292A33] font-[500]">بلاگ دای‌تک</span>
       </nav>
 

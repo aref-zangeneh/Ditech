@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="tabler:square-check-filled">
+<path id="Vector" d="M18.333 2C20.293 2 21.893 3.537 21.995 5.472L22 5.667V18.333C22 20.293 20.463 21.893 18.528 21.995L18.333 22H5.667C4.72818 22 3.82509 21.64 3.1438 20.9941C2.46252 20.3481 2.05492 19.4655 2.005 18.528L2 18.333V5.667C2 3.707 3.537 2.107 5.472 2.005L5.667 2H18.333Z" fill="#F57313"/>
+<g id="Group">
+<path id="Vector_2" d="M8 12.5L10.5 15L16 9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</g>
+</svg>

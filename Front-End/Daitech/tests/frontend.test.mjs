@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { formatPrice } from "../src/lib/formatPrice.js";
+import { formatPrice, toPersianDigits } from "../src/lib/formatPrice.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_ROOT = path.resolve(__dirname, "..");
@@ -45,6 +45,15 @@ test("Unit: formatPrice converts prices to Persian digits with thousand separato
   assert.equal(formatPrice(NaN), "۰");
   assert.equal(formatPrice(undefined), "۰");
   assert.equal(formatPrice(null), "۰");
+});
+
+test("Unit: toPersianDigits converts ASCII digits to Persian digits safely", () => {
+  assert.equal(toPersianDigits(0), "۰");
+  assert.equal(toPersianDigits("021-91314014"), "۰۲۱-۹۱۳۱۴۰۱۴");
+  assert.equal(toPersianDigits("01:23:34:05"), "۰۱:۲۳:۳۴:۰۵");
+  assert.equal(toPersianDigits("4K مدل 2026"), "۴K مدل ۲۰۲۶");
+  assert.equal(toPersianDigits(null), "");
+  assert.equal(toPersianDigits(undefined), "");
 });
 
 test("Unit: flattenCategories logic flattens multi-level category trees preserving depth", () => {
@@ -254,6 +263,52 @@ test("Audit Hygiene: cart GiftCard calculation subtracts upsellExtraDiscount & g
   assert.match(src, /if\s*\(isFilledPreviewMode\)/);
 });
 
+test("Audit Hygiene: cross-browser mobile CSS guards exist in globals.css", () => {
+  const css = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "src/app/globals.css"),
+    "utf8"
+  );
+  for (const snippet of [
+    "overflow-x: clip",
+    "-webkit-text-size-adjust: 100%",
+    "100dvh",
+    "touch-action: manipulation",
+    "font-size: 16px !important",
+    "-webkit-backdrop-filter",
+    "scrollbar-width: none",
+  ]) {
+    assert.ok(
+      css.includes(snippet),
+      `Expected cross-browser CSS rule "${snippet}" in src/app/globals.css`
+    );
+  }
+});
+
+test("Audit Hygiene: SelectCompareProductModal passes filters.search to useProducts and MobileBottomNav hides on product detail", () => {
+  const modalSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components/compare/SelectCompareProductModal.js"),
+    "utf8"
+  );
+  assert.match(modalSrc, /filters:\s*\{\s*search:/);
+
+  const bottomNavSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "layout/MobileBottomNav.js"),
+    "utf8"
+  );
+  assert.ok(bottomNavSrc.includes('pathname.startsWith("/cart")'));
+  assert.ok(bottomNavSrc.includes('pathname.startsWith("/login")'));
+  assert.ok(bottomNavSrc.includes("/^\\/store\\/[^/]+/.test(pathname)"));
+});
+
+test("Audit Hygiene: checkout uses live walletBalance (never hardcoded 1300000 for live users)", () => {
+  const cartSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "src/app/cart/page.js"),
+    "utf8"
+  );
+  assert.ok(cartSrc.includes("useWallet("), "Expected cart page to fetch live wallet via useWallet");
+  assert.ok(!cartSrc.includes("walletBalance={1300000}"), "Hardcoded walletBalance={1300000} must not exist");
+});
+
 // ---------------------------------------------------------------------------
 // 3. Live Next.js SSR Route & API Proxy Smoke Tests
 // ---------------------------------------------------------------------------
@@ -263,14 +318,42 @@ const SSR_ROUTES = [
   "/store",
   "/store/8",
   "/store/9",
+  "/offers",
+  "/search",
+  "/search?q=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1",
+  "/search?q=%DA%A9%D8%A7%D9%84%D8%A7%DB%8C-%D9%86%D8%A7%D9%85%D9%88%D8%AC%D9%88%D8%AF-%D8%AA%D8%B3%D8%AA",
+  "/compare",
+  "/compare?ids=8,9",
   "/cart",
   "/cart?view=filled",
   "/cart?view=empty",
+  "/cart?step=shipping&demo=filled",
+  "/cart?step=shipping&demo=empty",
+  "/cart?step=shipping&demo=filled&modal=choose-address",
+  "/cart?step=shipping&demo=filled&modal=add-address",
+  "/cart?step=shipping&demo=filled&modal=location",
+  "/cart?step=shipping&demo=filled&modal=buyer-info",
+  "/cart?step=payment&demo=filled",
+  "/cart?step=payment&demo=filled&discount=open",
+  "/cart?step=payment&demo=filled&modal=gift-card",
+  "/order-response?status=success",
+  "/order-response?status=failed",
   "/login",
   "/brands",
   "/blog",
   "/aboutUs",
+  "/contact",
+  "/corporate-sales",
+  "/product-request",
   "/rules",
+  "/page/Faq",
+  "/page/ContactUs",
+  "/page/CorporateSales",
+  "/page/ProductRequest",
+  "/page/DeviceSetup",
+  "/page/ShippingInfo",
+  "/page/Warranty",
+  "/page/PrivacyInfo",
   "/profile",
   "/profile?tab=info&demo=filled",
   "/profile?tab=addresses&demo=filled",
@@ -314,12 +397,24 @@ const PROXY_JSON_ROUTES = [
   "/api/categories",
   "/api/brands",
   "/api/offers",
+  "/api/offers/campaign",
+  "/api/products/compare?ids=8,9",
+  "/api/compare?ids=8,9",
+  "/api/search/suggestions",
+  "/api/search/suggestions?q=%D9%BE%D8%B1%D9%88%DA%98%DA%A9%D8%AA%D9%88%D8%B1",
   "/api/footer",
   "/api/social-links",
   "/api/social-links?placement=footer",
   "/api/social-links?placement=login",
   "/api/storefront/home-config",
   "/api/blogs",
+  "/api/topics",
+  "/api/topics/ConditionsOfUse",
+  "/api/topics/AboutUs",
+  "/api/contact/info",
+  "/api/corporate-sales/content",
+  "/api/product-requests/content",
+  "/api/profile/club",
 ];
 
 for (const ep of PROXY_JSON_ROUTES) {

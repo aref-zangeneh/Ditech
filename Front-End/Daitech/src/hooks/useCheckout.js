@@ -134,6 +134,10 @@ export function usePlaceOrder() {
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["product"] });
       qc.invalidateQueries({ queryKey: ["checkout-extras"] });
+      qc.invalidateQueries({ queryKey: ["wallet"] });
+      qc.invalidateQueries({ queryKey: ["giftcards"] });
+      qc.invalidateQueries({ queryKey: ["customer-club"] });
+      qc.invalidateQueries({ queryKey: ["payment-methods"] });
       qc.invalidateQueries({ queryKey: ["auth", "me"] });
     },
   });

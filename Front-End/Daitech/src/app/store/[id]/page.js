@@ -24,6 +24,7 @@ import ProductDetailsTabsSection from "@/../components/productDetail/ProductDeta
 import RelatedProductsSlider from "@/../components/productDetail/RelatedProductsSlider";
 import ShareProductModal from "@/../components/productDetail/ShareProductModal";
 import DissatisfactionModal from "@/../components/productDetail/DissatisfactionModal";
+import ProductGalleryLightbox from "@/../components/productDetail/ProductGalleryLightbox";
 import HomepageSeoText from "@/../components/common/HomepageSeoText";
 
 const PERSIAN_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
@@ -65,6 +66,7 @@ export default function ProductDetailPage() {
   const [bundlePreviewIdx, setBundlePreviewIdx] = useState(-1);
   const [selectedAttrs, setSelectedAttrs] = useState({});
   const [shareOpen, setShareOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [dissatisfiedOpen, setDissatisfiedOpen] = useState(false);
   const [brandLogoFailed, setBrandLogoFailed] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(DEFAULT_DISCOUNT_SECONDS);
@@ -510,6 +512,33 @@ export default function ProductDetailPage() {
             </nav>
 
             <div className="flex items-center gap-2.5">
+              {/* Compare Button — Opens /compare with current product */}
+              <Link
+                href={`/compare?ids=${product.id}`}
+                onClick={() => {
+                  try {
+                    const prev = JSON.parse(localStorage.getItem("daitech_compare_ids") || "[]");
+                    const merged = [
+                      Number(product.id),
+                      ...(Array.isArray(prev) ? prev.map(Number) : []),
+                    ]
+                      .filter((v, idx, arr) => Number.isInteger(v) && v > 0 && arr.indexOf(v) === idx)
+                      .slice(0, 4);
+                    localStorage.setItem("daitech_compare_ids", JSON.stringify(merged));
+                  } catch {
+                    // ignore
+                  }
+                }}
+                title="مقایسه محصول"
+                aria-label="مقایسه محصول"
+                className="bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-[10px] h-[44px] px-3 flex items-center justify-center gap-1.5 text-[12px] font-[500] text-[#292A33] hover:text-[#F57313] cursor-pointer transition-colors"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+                </svg>
+                <span className="hidden sm:inline">مقایسه</span>
+              </Link>
+
               {/* Share Button FIRST (Right) — Opens Figma 930:6905 Share Modal */}
               <button
                 type="button"
@@ -691,13 +720,24 @@ export default function ProductDetailPage() {
                     <img src="/images/icon/clock.svg" alt="" className="w-[15px] h-[15px]" />
                   </div>
                 )}
-                <div className="flex-1 flex items-center justify-center w-full pt-8 pb-2">
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label="بزرگنمایی تصویر محصول"
+                  className="group flex-1 flex items-center justify-center w-full pt-8 pb-2 relative cursor-zoom-in"
+                >
                   <img
                     src={activeImage}
                     alt={product.title}
-                    className="max-h-[210px] max-w-full w-auto object-contain mx-auto rounded-[12px] transition-all duration-200"
+                    className="max-h-[210px] max-w-full w-auto object-contain mx-auto rounded-[12px] transition-all duration-200 group-hover:scale-[1.03]"
                   />
-                </div>
+                  <span className="absolute bottom-2 left-2 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity w-[32px] h-[32px] rounded-[9px] bg-white/95 border border-[#E6E7EF] text-[#6F7285] group-hover:text-[#F57313] flex items-center justify-center shadow-sm">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="M21 21l-4.35-4.35M11 8v6M8 11h6" />
+                    </svg>
+                  </span>
+                </button>
 
                 {/* 4-Thumbnail Gallery Strip — Matches Figma 553:924 */}
                 <div className="grid grid-cols-4 gap-2 w-full pt-2">
@@ -835,7 +875,7 @@ export default function ProductDetailPage() {
                       </span>
                     </div>
 
-                    <span className="w-[1px] h-[12px] bg-[#E6E7EF] shrink-0" />
+                    <span className="hidden sm:inline-block w-[1px] h-[12px] bg-[#E6E7EF] shrink-0" />
 
                     <button
                       type="button"
@@ -1225,9 +1265,67 @@ export default function ProductDetailPage() {
 
       {/* Related Products 5-Card Slider (for standard single products) + Bottom SEO Text */}
       {!isBundle && <RelatedProductsSlider products={relatedProducts} />}
-      <div className="mt-12">
+      <div className="mt-12 pb-[88px] lg:pb-0">
         <HomepageSeoText />
       </div>
+
+      {/* Mobile Sticky Buy Bar — Figma 1040:12100 (408x76, safe-area aware) */}
+      <div
+        dir="rtl"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-[#E6E7EF] shadow-[0_-6px_24px_rgba(41,42,51,0.08)] px-[16px] pt-[10px]"
+        style={{ paddingBottom: "max(10px, env(safe-area-inset-bottom))" }}
+      >
+        <div className="max-w-[440px] mx-auto flex items-center justify-between gap-[12px]">
+          <button
+            type="button"
+            disabled={buyDisabled || addToCart.isPending}
+            onClick={handleAddToCart}
+            className="flex-1 h-[48px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] active:scale-[0.99] disabled:bg-[#D7D9E4] disabled:text-[#6F7285] text-white text-[13px] font-[600] flex items-center justify-center gap-[8px] transition-all cursor-pointer"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M3 4H5.2L7.4 14.5C7.6 15.4 8.4 16 9.3 16H17.5C18.4 16 19.2 15.4 19.4 14.5L21 7.5H6.5"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="9.5" cy="19.5" r="1.25" fill="currentColor" />
+              <circle cx="17" cy="19.5" r="1.25" fill="currentColor" />
+            </svg>
+            <span>
+              {activeOutOfStock
+                ? "ناموجود"
+                : addToCart.isPending
+                ? "در حال افزودن..."
+                : "افزودن به سبد خرید"}
+            </span>
+          </button>
+
+          <div className="flex flex-col items-end shrink-0">
+            {hasDiscount && (
+              <span className="text-[11px] text-[#9FA2B4] line-through leading-[16px] faNum">
+                {formatPrice(originalPrice)}
+              </span>
+            )}
+            <div className="flex items-center gap-[4px]">
+              <span className="text-[16px] font-[700] text-[#F57313] leading-[24px] faNum">
+                {formatPrice(effectivePrice)}
+              </span>
+              <span className="text-[11px] font-[400] text-[#6F7285]">تومان</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ProductGalleryLightbox
+        isOpen={lightboxOpen}
+        onClose={() => setLightboxOpen(false)}
+        images={images}
+        activeIndex={selectedImageIdx}
+        onSelectIndex={setSelectedImageIdx}
+        productTitle={product.title}
+      />
 
       <ShareProductModal
         open={shareOpen}

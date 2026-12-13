@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useValidateGiftCard } from "@/hooks/useCheckout";
+import { useGiftCards, useRedeemGiftCard } from "@/hooks/useProfileData";
 import { formatPrice } from "@/lib/formatPrice";
 import { DEMO_GIFT_CARDS } from "../../../components/profile/profileDemoData";
 
@@ -64,9 +64,10 @@ const GiftCards = ({
   initialView = "",
   onCreditWallet,
 }) => {
-  const validateGiftCard = useValidateGiftCard();
+  const { data: liveGiftData } = useGiftCards(!demoMode);
+  const redeemGiftCard = useRedeemGiftCard();
 
-  const [cards, setCards] = useState(() =>
+  const [demoCards, setDemoCards] = useState(() =>
     demoMode && demoState === "filled" ? DEMO_GIFT_CARDS : []
   );
   const [code, setCode] = useState("");
@@ -76,11 +77,14 @@ const GiftCards = ({
   );
 
   const visibleCards = useMemo(() => {
-    if (demoMode && demoState === "empty" && cards === DEMO_GIFT_CARDS) {
+    if (!demoMode) {
+      return Array.isArray(liveGiftData?.cards) ? liveGiftData.cards : [];
+    }
+    if (demoState === "empty" && demoCards === DEMO_GIFT_CARDS) {
       return [];
     }
-    return cards;
-  }, [demoMode, demoState, cards]);
+    return demoCards;
+  }, [demoMode, demoState, demoCards, liveGiftData]);
 
   const handleClaim = async (e) => {
     e.preventDefault();
@@ -100,34 +104,19 @@ const GiftCards = ({
         status: "valid",
         expiryDate: "۱۲ بهمن ۱۴۰۶",
       };
-      setCards((prev) => [newCard, ...prev]);
+      setDemoCards((prev) => [newCard, ...prev]);
       setClaimedAmount(amount);
       setCode("");
-      onCreditWallet?.(amount, "کارت هدیه");
+      onCreditWallet?.(amount, "کارت هدیه", false);
       return;
     }
 
     try {
-      const res = await validateGiftCard.mutateAsync({
-        code: trimmed,
-        subtotal: 0,
-      });
-      if (!res?.valid) {
-        setError(res?.message || "کد کارت هدیه معتبر نیست.");
-        return;
-      }
-      const amount = Number(res.amount || res.discountAmount || 400000);
-      const newCard = {
-        id: `gc-${Date.now()}`,
-        code: trimmed.toUpperCase(),
-        amount,
-        status: "valid",
-        expiryDate: "۱۲ بهمن ۱۴۰۶",
-      };
-      setCards((prev) => [newCard, ...prev]);
+      const res = await redeemGiftCard.mutateAsync({ code: trimmed });
+      const amount = Number(res?.amount || 0);
       setClaimedAmount(amount);
       setCode("");
-      onCreditWallet?.(amount, "کارت هدیه");
+      onCreditWallet?.(amount, "کارت هدیه", true);
     } catch (err) {
       setError(
         err?.response?.data?.message || "کد کارت هدیه نامعتبر یا منقضی شده است."
@@ -192,10 +181,10 @@ const GiftCards = ({
               />
               <button
                 type="submit"
-                disabled={validateGiftCard.isPending}
+                disabled={redeemGiftCard.isPending}
                 className="h-[44px] px-[16px] rounded-[10px] bg-white border border-[#E6E7EF] hover:border-[#F57313] text-[#F57313] text-[13px] font-[400] transition-colors shrink-0 cursor-pointer"
               >
-                {validateGiftCard.isPending ? "..." : "بررسی"}
+                {redeemGiftCard.isPending ? "..." : "بررسی"}
               </button>
             </div>
             {error && (
@@ -237,10 +226,10 @@ const GiftCards = ({
                 />
                 <button
                   type="submit"
-                  disabled={validateGiftCard.isPending}
+                  disabled={redeemGiftCard.isPending}
                   className="h-[44px] px-[16px] rounded-[10px] bg-white border border-[#E6E7EF] hover:border-[#F57313] text-[#F57313] text-[13px] font-[400] transition-colors shrink-0 cursor-pointer"
                 >
-                  {validateGiftCard.isPending ? "..." : "بررسی"}
+                  {redeemGiftCard.isPending ? "..." : "بررسی"}
                 </button>
               </div>
               {error && (

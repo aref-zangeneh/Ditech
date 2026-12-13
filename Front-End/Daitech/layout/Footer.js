@@ -65,7 +65,7 @@ const DEFAULT_FOOTER = {
     title: "دای‌تک",
     links: [
       { title: "درباره ما", href: "/aboutUs" },
-      { title: "تماس با ما", href: "/page/ContactUs" },
+      { title: "تماس با ما", href: "/contact" },
       { title: "قوانین و مقررات", href: "/rules" },
       { title: "سوالات متداول", href: "/page/Faq" },
       { title: "بلاگ دای‌تک", href: "/blog" },
@@ -75,7 +75,7 @@ const DEFAULT_FOOTER = {
     title: "دسترسی سریع",
     links: [
       { title: "رهگیری سفارش", href: "/profile?tab=orders" },
-      { title: "خرید سازمانی", href: "/page/CorporateSales" },
+      { title: "خرید سازمانی", href: "/corporate-sales" },
       { title: "قوانین و مقررات", href: "/rules" },
       { title: "تنظیمات دستگاه", href: "/page/DeviceSetup" },
       { title: "فروش و ارسال کالا", href: "/page/ShippingInfo" },

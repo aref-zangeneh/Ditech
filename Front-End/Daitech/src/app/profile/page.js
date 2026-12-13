@@ -17,6 +17,11 @@ import {
 } from "../../../components/profile/profileDemoData";
 import { useCurrentUser, useLogout } from "@/hooks/useAuth";
 import { useCheckoutExtras } from "@/hooks/useCheckout";
+import {
+  useWallet,
+  useChargeWallet,
+  useCustomerClub,
+} from "@/hooks/useProfileData";
 
 const VALID_TABS = new Set([
   "info",
@@ -50,6 +55,11 @@ function ProfileContent() {
       (!apiUser && (viewParam === "add" || viewParam === "success"))
   );
   const demoState = demoParam === "empty" ? "empty" : "filled";
+  const isLiveUser = Boolean(apiUser) && !demoParam;
+
+  const { data: liveWallet } = useWallet(isLiveUser);
+  const chargeWallet = useChargeWallet();
+  const { data: liveClub } = useCustomerClub(isLiveUser);
 
   const [demoUser, setDemoUser] = useState(DEMO_USER);
   const [addedWalletDelta, setAddedWalletDelta] = useState(0);
@@ -76,15 +86,18 @@ function ProfileContent() {
 
   const loyaltyPoints = useMemo(() => {
     if (isDemoPreview && !apiUser) return demoUser.loyaltyPoints;
+    if (typeof liveClub?.points === "number") return liveClub.points;
     const fromExtras = Number(checkoutExtras?.loyalty?.points);
     if (Number.isFinite(fromExtras) && fromExtras > 0) return fromExtras;
-    return Number(apiUser?.loyaltyPoints || 0);
-  }, [isDemoPreview, apiUser, demoUser.loyaltyPoints, checkoutExtras]);
+    return Number(apiUser?.loyaltyPoints ?? apiUser?.pointsBalance ?? 0);
+  }, [isDemoPreview, apiUser, demoUser.loyaltyPoints, liveClub, checkoutExtras]);
 
-  const clubProgress = useMemo(
-    () => resolveClubProgress(loyaltyPoints),
-    [loyaltyPoints]
-  );
+  const clubProgress = useMemo(() => {
+    if (isLiveUser && liveClub?.currentTier) {
+      return liveClub;
+    }
+    return resolveClubProgress(loyaltyPoints);
+  }, [isLiveUser, liveClub, loyaltyPoints]);
 
   const navigateProfile = (nextTab, extra = {}) => {
     const params = new URLSearchParams();
@@ -96,21 +109,29 @@ function ProfileContent() {
     router.replace(`/profile?${params.toString()}`, { scroll: false });
   };
 
-  const handleWalletCharge = (amount, sourceLabel = "پرداخت آنلاین") => {
-    setAddedWalletDelta((prev) => prev + amount);
+  const handleWalletCharge = async (amount, sourceLabel = "پرداخت آنلاین", alreadyPersisted = false) => {
+    if (isLiveUser && !alreadyPersisted) {
+      try {
+        await chargeWallet.mutateAsync({ amount, description: sourceLabel });
+      } catch {
+        return;
+      }
+    } else if (!isLiveUser) {
+      setAddedWalletDelta((prev) => prev + amount);
+      setAddedTransactions((prev) => [
+        {
+          id: `charge-${Date.now()}`,
+          type: "credit",
+          label: "افزایش اعتبار",
+          amount,
+          dateTime: "هم‌اکنون / امروز",
+          description: sourceLabel,
+          orderId: null,
+        },
+        ...prev,
+      ]);
+    }
     setLastChargedAmount(amount);
-    setAddedTransactions((prev) => [
-      {
-        id: `charge-${Date.now()}`,
-        type: "credit",
-        label: "افزایش اعتبار",
-        amount,
-        dateTime: "هم‌اکنون / امروز",
-        description: sourceLabel,
-        orderId: null,
-      },
-      ...prev,
-    ]);
     if (activeTab === "wallet") {
       navigateProfile("wallet", { view: "success" });
     }
@@ -131,17 +152,20 @@ function ProfileContent() {
     );
   }
 
-  const baseWalletBalance = isDemoPreview
-    ? demoState === "empty"
-      ? 0
-      : DEMO_USER.walletBalance
-    : Number(apiUser?.walletBalance || 0);
-  const sidebarWalletBalance = baseWalletBalance + addedWalletDelta;
+  const sidebarWalletBalance = isLiveUser
+    ? Number(liveWallet?.balance ?? apiUser?.walletBalance ?? 0)
+    : (demoState === "empty" ? 0 : DEMO_USER.walletBalance) + addedWalletDelta;
 
-  const displayedTransactions = [
-    ...addedTransactions,
-    ...(isDemoPreview && demoState === "filled" ? DEMO_WALLET_TRANSACTIONS : []),
-  ];
+  const displayedTransactions = isLiveUser
+    ? Array.isArray(liveWallet?.transactions)
+      ? liveWallet.transactions
+      : []
+    : [
+        ...addedTransactions,
+        ...(isDemoPreview && demoState === "filled"
+          ? DEMO_WALLET_TRANSACTIONS
+          : []),
+      ];
 
   return (
     <div className="w-full max-w-[1340px] mx-auto px-4 py-6 sm:py-8 yekanImp" dir="rtl">
@@ -218,11 +242,11 @@ function ProfileContent() {
           {activeTab === "gift" && (
             <GiftCards
               key={`gift-${demoState}-${viewParam}`}
-              demoMode={isDemoPreview}
+              demoMode={!isLiveUser}
               demoState={demoState}
               initialView={viewParam}
-              onCreditWallet={(amount, label) =>
-                handleWalletCharge(amount, label)
+              onCreditWallet={(amount, label, alreadyPersisted = false) =>
+                handleWalletCharge(amount, label, alreadyPersisted)
               }
             />
           )}
@@ -267,7 +291,9 @@ function ProfileContent() {
             />
           )}
 
-          {activeTab === "club" && <CustomerClub points={loyaltyPoints} />}
+          {activeTab === "club" && (
+            <CustomerClub points={loyaltyPoints} clubData={isLiveUser ? liveClub : null} />
+          )}
         </main>
       </div>
     </div>
