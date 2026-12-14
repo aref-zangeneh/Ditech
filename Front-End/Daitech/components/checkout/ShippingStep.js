@@ -29,8 +29,8 @@ const CartShippingStep = () => {
     const mockData = [
         {
             id: 1,
-            receiver: "امیرحسین صفری",
-            postalCode: "۶۷۱۷۶۹۷۲۵۷",
+            receiver: "علی رضایی",
+            postalCode: "۱۴۱۵۵۱۲۳۴۵",
             address: "تهران، خیابان ولیعصر، کوچه مثال، پلاک ۱۲",
         },
         {
@@ -100,7 +100,7 @@ const CartShippingStep = () => {
                                 گیرنده
                             </p>
                             <p className="text-gray-600 text-sm ">
-                                امیرحسین صفری
+                                علی رضایی
                             </p>
                         </div>
                         <div className={'mt-2'}>
@@ -116,7 +116,7 @@ const CartShippingStep = () => {
                                 کدپستی
                             </p>
                             <p className="text-gray-600 text-sm ">
-                                ۶۷۱۷۶۹۷۲۵۷
+                                ۱۴۱۵۵۱۲۳۴۵
                             </p>
                         </div>
                     </div>

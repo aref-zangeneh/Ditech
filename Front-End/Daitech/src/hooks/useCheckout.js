@@ -25,6 +25,32 @@ export function useCreateAddress() {
   });
 }
 
+export function useUpdateAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }) => {
+      const res = await axiosInstance.put(`/addresses/${id}`, payload);
+      return res.data?.address;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["addresses"] });
+    },
+  });
+}
+
+export function useSetDefaultAddress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id) => {
+      const res = await axiosInstance.patch(`/addresses/${id}/default`);
+      return res.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["addresses"] });
+    },
+  });
+}
+
 export function useDeleteAddress() {
   const qc = useQueryClient();
   return useMutation({
@@ -55,6 +81,20 @@ export function usePaymentMethods() {
     queryFn: async () => {
       const res = await axiosInstance.get("/checkout/payment-methods");
       return res.data?.paymentMethods || [];
+    },
+    staleTime: 1000 * 30,
+  });
+}
+
+export function useBnplEligibility(amount, enabled = true) {
+  return useQuery({
+    queryKey: ["bnpl-eligibility", Number(amount || 0)],
+    enabled: Boolean(enabled) && Number(amount || 0) > 0,
+    queryFn: async () => {
+      const res = await axiosInstance.post("/checkout/bnpl/eligibility", {
+        amount: Number(amount || 0),
+      });
+      return res.data?.gateways || [];
     },
     staleTime: 1000 * 30,
   });
@@ -108,6 +148,10 @@ export function usePlaceOrder() {
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["product"] });
       qc.invalidateQueries({ queryKey: ["checkout-extras"] });
+      qc.invalidateQueries({ queryKey: ["wallet"] });
+      qc.invalidateQueries({ queryKey: ["giftcards"] });
+      qc.invalidateQueries({ queryKey: ["customer-club"] });
+      qc.invalidateQueries({ queryKey: ["payment-methods"] });
       qc.invalidateQueries({ queryKey: ["auth", "me"] });
     },
   });

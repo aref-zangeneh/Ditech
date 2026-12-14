@@ -14,6 +14,10 @@ function invalidateUserScopedQueries(qc) {
   qc.invalidateQueries({ queryKey: ["checkout-extras"] });
   qc.invalidateQueries({ queryKey: ["addresses"] });
   qc.invalidateQueries({ queryKey: ["orders"] });
+  qc.invalidateQueries({ queryKey: ["wallet"] });
+  qc.invalidateQueries({ queryKey: ["giftcards"] });
+  qc.invalidateQueries({ queryKey: ["customer-club"] });
+  qc.invalidateQueries({ queryKey: ["payment-methods"] });
   qc.invalidateQueries({ queryKey: ["product-satisfaction"] });
   qc.invalidateQueries({ queryKey: ["product-reviews"] });
 }

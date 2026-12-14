@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import NeshanMap from "../map/NeshanMap";
 
 export const EMPTY_ADDRESS_FORM = {
   buyerType: "individual", // "individual" (حقیقی) | "legal" (حقوقی)
@@ -19,6 +20,8 @@ export const EMPTY_ADDRESS_FORM = {
   plaque: "",
   unit: "",
   zipPostalCode: "",
+  latitude: null,
+  longitude: null,
 };
 
 export function validateAddressForm(form) {
@@ -72,12 +75,34 @@ export default function AddressForm({
   onSubmit,
   isPending = false,
   error = "",
-  title = "ثبت آدرس و اطلاعات خریدار",
+  title = "ثبت اطلاعات گیرنده و نشانی تحویل",
   submitLabel = "ثبت آدرس",
   compact = false,
+  mode = "shipping", // "shipping" (Ship To / گیرنده) | "billing" (Bill To)
 }) {
   const form = { ...EMPTY_ADDRESS_FORM, ...value };
-  const isLegal = form.buyerType === "legal";
+  const [mapOpen, setMapOpen] = useState(false);
+  const [lastPickedAddr, setLastPickedAddr] = useState("");
+  const isShippingMode = mode === "shipping";
+  const isLegal = !isShippingMode && form.buyerType === "legal";
+
+  const hasCoords = Boolean(form.latitude && form.longitude);
+
+  const handleNeshanLocationChange = (loc) => {
+    if (!loc?.lat || !loc?.lng) return;
+    if (loc.formattedAddress) setLastPickedAddr(loc.formattedAddress);
+    onChange({
+      ...form,
+      latitude: loc.lat,
+      longitude: loc.lng,
+      province: loc.province || form.province,
+      city: loc.city || form.city,
+      address1:
+        !form.address1?.trim() && loc.formattedAddress
+          ? loc.formattedAddress
+          : form.address1,
+    });
+  };
 
   const setField = (field) => (e) => {
     onChange({ ...form, [field]: e.target.value });
@@ -96,42 +121,44 @@ export default function AddressForm({
         compact ? "p-4 space-y-3.5" : "p-5 space-y-4"
       } yekanImp`}
     >
-      {/* Header + Figma 775:5724 / 1062:8843 Buyer Type Switcher */}
+      {/* Header — Ship-To (Recipient) is decoupled from Buyer Bill-To legal/individual identity */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E6E7EF]">
         <p className="text-[13px] font-[600] text-[#292A33]">{title}</p>
 
-        <div
-          className="inline-flex items-center gap-1.5 bg-[#F1F1FB] p-1 rounded-[12px]"
-          role="radiogroup"
-          aria-label="نوع خریدار"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!isLegal}
-            onClick={() => onChange({ ...form, buyerType: "individual" })}
-            className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
-              !isLegal
-                ? "bg-[#F57313] text-white shadow-xs"
-                : "text-[#6F7285] hover:text-[#292A33]"
-            }`}
+        {!isShippingMode && (
+          <div
+            className="inline-flex items-center gap-1.5 bg-[#F1F1FB] p-1 rounded-[12px]"
+            role="radiogroup"
+            aria-label="نوع خریدار"
           >
-            خریدار حقیقی
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={isLegal}
-            onClick={() => onChange({ ...form, buyerType: "legal" })}
-            className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
-              isLegal
-                ? "bg-[#F57313] text-white shadow-xs"
-                : "text-[#6F7285] hover:text-[#292A33]"
-            }`}
-          >
-            خریدار حقوقی
-          </button>
-        </div>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!isLegal}
+              onClick={() => onChange({ ...form, buyerType: "individual" })}
+              className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
+                !isLegal
+                  ? "bg-[#F57313] text-white shadow-xs"
+                  : "text-[#6F7285] hover:text-[#292A33]"
+              }`}
+            >
+              خریدار حقیقی
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isLegal}
+              onClick={() => onChange({ ...form, buyerType: "legal" })}
+              className={`px-3.5 py-1.5 rounded-[9px] text-[12px] font-[500] transition-all cursor-pointer ${
+                isLegal
+                  ? "bg-[#F57313] text-white shadow-xs"
+                  : "text-[#6F7285] hover:text-[#292A33]"
+              }`}
+            >
+              خریدار حقوقی
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -140,33 +167,43 @@ export default function AddressForm({
         </div>
       )}
 
-      {/* Buyer Identity Fields */}
+      {/* Recipient / Buyer Identity Fields */}
       <div className="space-y-3">
         <p className="text-[12px] font-[600] text-[#6F7285]">
-          {isLegal ? "اطلاعات خریدار حقوقی (سازمان / شرکت)" : "اطلاعات خریدار حقیقی"}
+          {isShippingMode
+            ? "مشخصات گیرنده"
+            : isLegal
+            ? "اطلاعات خریدار حقوقی (سازمان / شرکت)"
+            : "اطلاعات خریدار حقیقی"}
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelClass}>
-              {isLegal ? "نام نماینده / تحویل‌گیرنده *" : "نام *"}
+              {isShippingMode
+                ? "نام تحویل‌گیرنده *"
+                : isLegal
+                ? "نام نماینده / تحویل‌گیرنده *"
+                : "نام *"}
             </label>
             <input
               type="text"
               value={form.firstName}
               onChange={setField("firstName")}
-              placeholder="مثال: امیرحسین"
+              placeholder="مثال: علی"
               className={inputClass}
             />
           </div>
 
           <div>
-            <label className={labelClass}>نام خانوادگی</label>
+            <label className={labelClass}>
+              {isShippingMode ? "نام خانوادگی تحویل‌گیرنده" : "نام خانوادگی"}
+            </label>
             <input
               type="text"
               value={form.lastName}
               onChange={setField("lastName")}
-              placeholder="مثال: صفری"
+              placeholder="مثال: رضایی"
               className={inputClass}
             />
           </div>
@@ -255,9 +292,67 @@ export default function AddressForm({
         </div>
       </div>
 
-      {/* Address Location Details */}
+      {/* Address Location Details + Interactive Neshan Map Picker */}
       <div className="space-y-3 pt-2 border-t border-[#E6E7EF]">
-        <p className="text-[12px] font-[600] text-[#6F7285]">جزئیات نشانی</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[12px] font-[600] text-[#6F7285]">جزئیات نشانی و موقعیت روی نقشه نشان</p>
+          <button
+            type="button"
+            onClick={() => setMapOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF3EB] hover:bg-[#ffe5d2] text-[#F57313] text-[11px] font-[500] transition-colors cursor-pointer"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M12 21C12 21 18.5 15.6 18.5 10.2C18.5 6.61 15.59 3.7 12 3.7C8.41 3.7 5.5 6.61 5.5 10.2C5.5 15.6 12 21 12 21Z"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+              <circle cx="12" cy="10.2" r="2.2" fill="currentColor" />
+            </svg>
+            <span>
+              {mapOpen
+                ? "بستن نقشه نشان"
+                : hasCoords
+                ? "ویرایش موقعیت روی نقشه نشان"
+                : "انتخاب موقعیت روی نقشه نشان"}
+            </span>
+          </button>
+        </div>
+
+        {mapOpen && (
+          <div className="space-y-2">
+            <div className="w-full h-[290px] rounded-[14px] overflow-hidden">
+              <NeshanMap
+                mode="picker"
+                position={
+                  hasCoords
+                    ? { lat: Number(form.latitude), lng: Number(form.longitude) }
+                    : undefined
+                }
+                showSearch
+                showMyLocation
+                showAddressBar
+                onLocationChange={handleNeshanLocationChange}
+                className="w-full h-full min-h-[290px]"
+              />
+            </div>
+            {lastPickedAddr && (
+              <div className="flex items-center justify-between gap-2 bg-white border border-[#E6E7EF] rounded-[10px] px-3 py-2 text-[11px]">
+                <span className="text-[#6F7285] truncate">
+                  نشانی پیشنهادی نشان: <strong className="text-[#292A33] font-[500]">{lastPickedAddr}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...form, address1: lastPickedAddr })}
+                  className="text-[#F57313] font-[500] shrink-0 hover:underline cursor-pointer"
+                >
+                  اعمال در نشانی
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>

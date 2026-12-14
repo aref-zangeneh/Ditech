@@ -74,10 +74,13 @@ export default function CartStepIndicator({
   onStepChange,
   canJumpToDone = true,
 }) {
-  const stepIndex = Math.max(
-    0,
-    STEPS.findIndex((s) => s.key === currentStep)
-  );
+  const isAllDone = currentStep === "done" || currentStep === "success" || currentStep === "failed";
+  const stepIndex = isAllDone
+    ? STEPS.length
+    : Math.max(
+        0,
+        STEPS.findIndex((s) => s.key === currentStep)
+      );
 
   return (
     <nav aria-label="مراحل خرید" className="w-full yekanImp">
