@@ -3,193 +3,435 @@
 @using Domain
 @using SharedKernel.Enums
 
-@inject IWebHelper webHelper
 @{
-    Layout = "_Clean";
-    var erros = ViewData.ModelState.Where(n => n.Value.Errors.Count > 0).ToList();
-    //title
-    Html.AddTitleParts(T("PageTitle.Login").Text);
-    //page class
-    Html.AppendPageCssClassParts("html-login-page");
-
-    Html.AppendCssFileParts("~/Themes/DefaultClean/Content/css/login.css");
-
-    //register URL with return URL (if specified)
-    var registerUrl = Url.RouteUrl("Register", new { returnUrl = this.Context.Request.Query["returnUrl"] }, webHelper.GetCurrentRequestProtocol());
+    Layout = null;
+    var errors = ViewData.ModelState.Values
+        .SelectMany(v => v.Errors)
+        .Select(e => e.ErrorMessage)
+        .Where(m => !string.IsNullOrWhiteSpace(m))
+        .Distinct()
+        .ToList();
+    var returnUrl = Context.Request.Query["ReturnUrl"].FirstOrDefault()
+        ?? Context.Request.Query["returnUrl"].FirstOrDefault()
+        ?? "/Admin";
 }
-<div class="page login-page">
-    @*<div class="page-title">
-        <h1>@T("Account.Login.Welcome")</h1>
-        </div>*@
-    @await Html.PartialAsync("_ExternalAuthentication.Errors")
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ورود به پنل مدیریت | دای‌تک</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <style>
+        @@font-face {
+            font-family: "DaiTechYekan";
+            src: url("/css/admin/fonts/FaNum/Yekan%20Bakh%20FaNum%2004%20Regular.woff") format("woff"),
+                 url("/css/admin/fonts/FaNum/Yekan%20Bakh%20FaNum%2004%20Regular.ttf") format("truetype");
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        @@font-face {
+            font-family: "DaiTechYekan";
+            src: url("/css/admin/fonts/FaNum/Yekan%20Bakh%20FaNum%2005%20Medium.woff") format("woff"),
+                 url("/css/admin/fonts/FaNum/Yekan%20Bakh%20FaNum%2005%20Medium.ttf") format("truetype");
+            font-weight: 500;
+            font-style: normal;
+            font-display: swap;
+        }
+        @@font-face {
+            font-family: "DaiTechYekan";
+            src: url("/css/admin/fonts/FaNum/Yekan%20Bakh%20FaNum%2006%20Bold.woff") format("woff"),
+                 url("/css/admin/fonts/FaNum/Yekan%20Bakh%20FaNum%2006%20Bold.ttf") format("truetype");
+            font-weight: 700;
+            font-style: normal;
+            font-display: swap;
+        }
 
-    <form asp-route="Login" asp-route-returnurl="@Context.Request.Query["ReturnUrl"]" method="post" autocomplete="off">
-        <div class="login-background">
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
 
-            <div class="login-box">
-                <div class="logo-mobilesize" style="text-align:center; padding: 12px 0;">
-                    <img src="~/images/daitech-naav.png" alt="دای‌تک" style="max-height: 44px; width: auto;" />
+        html, body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            background-color: #ffffff;
+            color: #292A33;
+            font-family: "DaiTechYekan", "Vazirmatn", Tahoma, sans-serif;
+            direction: rtl;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .auth-shell {
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 36px 16px 28px;
+        }
+
+        .auth-main {
+            width: 100%;
+            max-width: 400px;
+            margin: auto 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            padding: 16px 0;
+        }
+
+        .auth-logo-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+        }
+
+        .auth-logo {
+            width: 162px;
+            height: auto;
+            display: block;
+            object-fit: contain;
+        }
+
+        .auth-card {
+            width: 100%;
+            background: #ffffff;
+            border: 1px solid #E6E7EF;
+            border-radius: 20px;
+            padding: 28px;
+            box-shadow: 0 2px 14px rgba(41, 42, 51, 0.03);
+        }
+
+        .auth-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .auth-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #292A33;
+            line-height: 1.4;
+        }
+
+        .auth-badge {
+            display: inline-flex;
+            align-items: center;
+            height: 26px;
+            padding: 0 10px;
+            border-radius: 999px;
+            background: #FFF3EB;
+            color: #F57313;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .auth-error {
+            margin-bottom: 18px;
+            border-radius: 10px;
+            background: #FEF2F2;
+            border: 1px solid #FECACA;
+            padding: 10px 14px;
+            font-size: 12.5px;
+            line-height: 1.7;
+            color: #DC2626;
+            text-align: right;
+        }
+
+        .auth-error p + p {
+            margin-top: 4px;
+        }
+
+        .auth-form {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .field-label {
+            font-size: 13px;
+            font-weight: 500;
+            color: #292A33;
+            text-align: right;
+        }
+
+        .input-wrap {
+            position: relative;
+            width: 100%;
+        }
+
+        .auth-input {
+            width: 100%;
+            height: 48px;
+            border-radius: 10px;
+            background: #F1F1FB;
+            border: 1px solid transparent;
+            padding: 0 14px;
+            font-family: inherit;
+            font-size: 14px;
+            color: #292A33;
+            direction: ltr;
+            text-align: left;
+            outline: none;
+            transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .auth-input.has-toggle {
+            padding-left: 44px;
+        }
+
+        .auth-input::placeholder {
+            color: #9CA0B5;
+            font-family: inherit;
+        }
+
+        .auth-input:focus {
+            background: #ffffff;
+            border-color: #F57313;
+            box-shadow: 0 0 0 3px rgba(245, 115, 19, 0.12);
+        }
+
+        .toggle-pass-btn {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 32px;
+            height: 32px;
+            border: none;
+            background: transparent;
+            color: #6F7285;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .toggle-pass-btn:hover {
+            color: #F57313;
+            background: rgba(245, 115, 19, 0.08);
+        }
+
+        .remember-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: -2px;
+        }
+
+        .remember-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12.5px;
+            color: #6F7285;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .remember-label input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: #F57313;
+            cursor: pointer;
+        }
+
+        .auth-submit {
+            width: 100%;
+            height: 48px;
+            border: none;
+            border-radius: 10px;
+            background: #F57313;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.18s ease, transform 0.1s ease;
+        }
+
+        .auth-submit:hover {
+            background: #E0650A;
+        }
+
+        .auth-submit:active {
+            transform: scale(0.995);
+        }
+
+        .auth-notice {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding-top: 4px;
+        }
+
+        .auth-notice-icon {
+            margin-top: 2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+            border: 1px solid #F57313;
+            color: #F57313;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .auth-notice-text {
+            font-size: 11.5px;
+            line-height: 20px;
+            color: #6F7285;
+            text-align: right;
+        }
+
+        .auth-footer {
+            width: 100%;
+            max-width: 400px;
+            padding-top: 24px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            font-size: 11.5px;
+            color: #8E91A4;
+            line-height: 1.8;
+        }
+
+        .field-validation-error {
+            font-size: 11.5px;
+            color: #DC2626;
+            text-align: right;
+        }
+
+        @@media (max-width: 440px) {
+            .auth-card {
+                padding: 22px 18px;
+                border-radius: 16px;
+            }
+            .auth-logo {
+                width: 144px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-shell">
+        <main class="auth-main">
+            <a href="/Admin" class="auth-logo-link" aria-label="دای‌تک">
+                <img src="/images/daitech_logo.png" alt="DAITECH" class="auth-logo" />
+            </a>
+
+            <div class="auth-card">
+                <div class="auth-card-head">
+                    <h1 class="auth-title">ورود به پنل مدیریت</h1>
+                    <span class="auth-badge">پنل ادمین</span>
                 </div>
-                <div class="login-side">
-                    @{
-                        foreach (var error in erros)
+
+                @if (errors.Count > 0)
+                {
+                    <div class="auth-error" role="alert">
+                        @foreach (var err in errors)
                         {
-                            <span class="login-error">@error.Value.Errors.FirstOrDefault().ErrorMessage</span>
+                            <p>@err</p>
                         }
+                    </div>
+                }
+
+                <form asp-route="Login" asp-route-returnurl="@returnUrl" method="post" autocomplete="on" class="auth-form">
+                    @if (Model.UsernamesEnabled)
+                    {
+                        <div class="field-group">
+                            <label asp-for="Username" class="field-label">نام کاربری</label>
+                            <div class="input-wrap">
+                                <input asp-for="Username" class="auth-input" autofocus="autofocus" autocomplete="username" placeholder="نام کاربری یا ایمیل" />
+                            </div>
+                            <span asp-validation-for="Username"></span>
+                        </div>
                     }
-                    <div class="title">
-                        <strong>@T("login.to.site")</strong>
-                        <div>
-                            <span>@T("have.account")</span>
-                            <button type="button" class="button-1 register-button" onclick="location.href='@registerUrl'">@T("Account.Register")</button>
+                    else
+                    {
+                        <div class="field-group">
+                            <label asp-for="Email" class="field-label">ایمیل</label>
+                            <div class="input-wrap">
+                                <input asp-for="Email" type="email" class="auth-input" autofocus="autofocus" autocomplete="email" placeholder="admin@daitech.ir" />
+                            </div>
+                            <span asp-validation-for="Email"></span>
                         </div>
+                    }
+
+                    <div class="field-group">
+                        <label asp-for="Password" class="field-label">رمز عبور</label>
+                        <div class="input-wrap">
+                            <input asp-for="Password" type="password" class="auth-input has-toggle" autocomplete="current-password" placeholder="••••••••" />
+                            <button type="button" id="toggle-password" class="toggle-pass-btn" aria-label="نمایش یا مخفی کردن رمز عبور" title="نمایش رمز عبور" onclick="var i=document.getElementById('Password'),o=document.getElementById('eye-open'),c=document.getElementById('eye-closed');if(i){var p=i.type==='password';i.type=p?'text':'password';if(o&&c){o.style.display=p?'none':'block';c.style.display=p?'block':'none';}}">
+                                <svg id="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                <svg id="eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+                                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94" />
+                                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" />
+                                    <line x1="1" y1="1" x2="23" y2="23" />
+                                </svg>
+                            </button>
+                        </div>
+                        <span asp-validation-for="Password"></span>
                     </div>
-                    <div class="information">
-                        @if (Model.UsernamesEnabled)
-                        {
-                            <div class="inputs">
-                                <label class="phone-number" for="phoneNummber" asp-for="Username" asp-postfix=":"></label>
-                                <input asp-for="Username" class="username" autofocus="autofocus" placeholder="@T("enter.phone.number")" />
-                                <span asp-validation-for="Username"></span>
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="inputs">
-                                <label asp-for="Email" asp-postfix=":"></label>
-                                <input asp-for="Email" autocomplete="off" class="email" autofocus="autofocus" style="font-size:20px;" />
-                            </div>
-                        }
-                        <div class="inputs">
-                            <label asp-for="Password" asp-postfix=":"></label>
-                            <input asp-for="Password" class="password" style="font-size:20px;" placeholder="@T("enter.password")" />
-                        </div>
-                        <div class="password-box">
-                            <div class="remmember-password">
-                                <input asp-for="RememberMe" />
-                                <label asp-for="RememberMe">
-                                    <span class="radio">
-                                        <i class="ion-checkmark"></i>
-                                    </span>
-                                    @T("Account.Login.SavePassword")
-                                </label>
-                            </div>
-                            <span class="forgot-password">
-                                <a asp-route="PasswordRecovery">@T("Account.Login.ForgotPassword")</a>
-                            </span>
-                        </div>
+
+                    <div class="remember-row">
+                        <label asp-for="RememberMe" class="remember-label">
+                            <input asp-for="RememberMe" type="checkbox" />
+                            <span>مرا به خاطر بسپار</span>
+                        </label>
                     </div>
+
                     @if (Model.DisplayCaptcha)
                     {
                         <sitegeek-captcha />
                     }
-                    <div class="buttons">
-                        <button type="submit" class="submit button-1 login-button">@T("account.login.sitegeek")</button>
-                    </div>
-                </div>
-                <div class="login-side-bottom1">
-                </div>
-                @*<div class="sitegeek">
-                <img src="../../../Themes/DefaultClean/Content/images/login-logo.svg" />
-                <img src="../../../Themes/DefaultClean/Content/images/login-logo-bird.svg" />
-            </div>*@
-            </div>
-            <div class="login-bag-logo"></div>
-        </div>
-    </form>
 
+                    <button type="submit" class="auth-submit login-button">ورود به پنل مدیریت</button>
 
-    <!--<div class="page-body">
-        <div class="customer-blocks">
-    @if (Model.RegistrationType == UserRegistrationType.Disabled)
-    {
-                        <div class="new-wrapper">
-                            <div class="title">
-                    @T("Account.Register")
-                            </div>
-                            <div class="text">
-                    @T("Account.Register.Result.Disabled")
-                            </div>
-                        </div>
-    }
-    else if (Model.CheckoutAsGuest)
-    {
-                        <div class="new-wrapper checkout-as-guest-or-register-block">
-                            <div class="title">
-                                <strong>@T("Account.Login.CheckoutAsGuestOrRegister")</strong>
-                            </div>
-                            <div class="text">
-                    @await Component.InvokeAsync("TopicBlock", new { systemName = "CheckoutAsGuestOrRegister" })
-                            </div>
-                            <div class="buttons">
-                                <button type="button" class="button-1 checkout-as-guest-button" onclick="location.href='@Url.RouteUrl("Checkout")'">@T("Account.Login.CheckoutAsGuest")</button>
-                                <button type="button" class="button-1 register-button" onclick="location.href='@registerUrl'">@T("Account.Register")</button>
-                            </div>
-                        </div>
-    }
-    else
-    {
-                        <div class="new-wrapper register-block">
-                            <div class="title">
-                                <strong>@T("Account.Login.NewCustomer")</strong>
-                            </div>
-                            <div class="text">
-                    @T("Account.Login.NewCustomerText")
-                            </div>
-                            <div class="buttons">
-                                <button type="button" class="button-1 register-button" onclick="location.href='@registerUrl'">@T("Account.Register")</button>
-                            </div>
-                        </div>
-    }
-            <div class="returning-wrapper fieldset">
-                <form asp-route="Login" asp-route-returnurl="@Context.Request.Query["ReturnUrl"]" method="post" autocomplete="off">
-                    <div asp-validation-summary="ModelOnly" class="message-error">@T("Account.Login.Unsuccessful")</div>
-                    <div class="title">
-                        <strong>@T("Account.Login.ReturningCustomer")</strong>
-                    </div>
-                    <div class="form-fields">
-    @if (Model.UsernamesEnabled)
-    {
-                                    <div class="inputs">
-                                        <label asp-for="Username" asp-postfix=":"></label>
-                                        <input asp-for="Username" class="username" autofocus="autofocus" />
-                                        <span asp-validation-for="Username"></span>
-                                    </div>
-    }
-    else
-    {
-                                    <div class="inputs">
-                                        <label asp-for="Email" asp-postfix=":"></label>
-                                        <input asp-for="Email" class="email" autofocus="autofocus" style="font-size:20px;" />
-                                        <span asp-validation-for="Email"></span>
-                                    </div>
-    }
-                        <div class="inputs">
-                            <label asp-for="Password" asp-postfix=":"></label>
-                            <input asp-for="Password" class="password" style="font-size:20px;" />
-                            <span asp-validation-for="Password"></span>
-                        </div>
-                        <div class="inputs reversed">
-                            <input asp-for="RememberMe" />
-                            <label asp-for="RememberMe"></label>
-                            <span class="forgot-password">
-                                <a asp-route="PasswordRecovery">@T("Account.Login.ForgotPassword")</a>
-                            </span>
-                        </div>
-    @if (Model.DisplayCaptcha)
-    {
-                                        <sitegeek-captcha />
-    }
-                    </div>
-                    <div class="buttons">
-                        <button type="submit" class="button-1 login-button">@T("Account.Login.LoginButton")</button>
+                    <div class="auth-notice">
+                        <span class="auth-notice-icon">!</span>
+                        <p class="auth-notice-text">
+                            دسترسی به این بخش صرفاً مخصوص مدیران و کارمندان مجاز فروشگاه تخصصی دای‌تک می‌باشد.
+                        </p>
                     </div>
                 </form>
             </div>
-        </div>-->
-    @*<div class="external-authentication">
-        @await Component.InvokeAsync("ExternalMethods", "ExternalAuthentication")
-        </div>*@
-    @*@await Component.InvokeAsync("TopicBlock", new { systemName = "LoginRegistrationInfo" })*@
-    <!--</div>-->
-</div>
+        </main>
+
+        <footer class="auth-footer">
+            <p>تمامی حقوق مادی و معنوی متعلق به مجموعه‌ی دای‌تک می‌باشد</p>
+            <p>دای‌تک ۱۴۰۳ - ۱۴۰۵</p>
+        </footer>
+    </div>
+
+</body>
+</html>

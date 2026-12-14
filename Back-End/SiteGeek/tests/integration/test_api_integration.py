@@ -2829,7 +2829,7 @@ class Test08AddressesCheckoutOrdersAndSandboxPayment(unittest.TestCase):
             login_html = resp.read().decode("utf-8", errors="ignore")
             self.assertNotIn("nopcommerce", login_html.lower())
             self.assertNotIn("ناپ‌کامرس", login_html)
-            self.assertIn("daitech-naav.png", login_html)
+            self.assertIn("daitech_logo.png", login_html)
 
     def test_29_admin_multi_gateway_ipg_and_bnpl_crud_with_custom_logos(self):
         """Verify Admin can define multiple Online IPGs & BNPL Installment gateways + upload custom logos."""
@@ -4002,6 +4002,20 @@ class Test36PreLaunchE2ERegressions(unittest.TestCase):
                 pass
             with opener.open(f"{ADMIN_NIMA}/Admin", timeout=20) as dash:
                 return opener, dash.geturl(), dash.status
+
+        # 0. Redesigned Admin Login page matches DaiTech Storefront theme with zero legacy 404 assets
+        login_page_req = urllib.request.Request(
+            f"{ADMIN_NIMA}/login?ReturnUrl=%2FAdmin",
+            headers={"User-Agent": "Mozilla/5.0 Chrome/120.0.0.0"},
+        )
+        with urllib.request.urlopen(login_page_req, timeout=15) as lr:
+            login_page_html = lr.read().decode("utf-8", "ignore")
+            self.assertEqual(lr.status, 200)
+        self.assertIn("daitech_logo.png", login_page_html)
+        self.assertIn("ورود به پنل مدیریت", login_page_html)
+        self.assertIn("toggle-password", login_page_html)
+        self.assertNotIn("user3.jpg", login_page_html)
+        self.assertNotIn("online_shope.png", login_page_html)
 
         # 1. SuperAdmin session checks: Log, Discounts, Plugin nav, Order 111 Edit + Admin PDF Invoice
         admin_email = os.environ.get("ADMIN_EMAIL", "admin@daitech.ir")
