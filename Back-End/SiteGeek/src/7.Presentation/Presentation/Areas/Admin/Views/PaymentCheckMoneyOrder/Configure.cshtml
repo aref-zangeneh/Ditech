@@ -1,0 +1,72 @@
+@model Presentation.Areas.Admin.Models.Payments.ConfigurationModel
+@{
+    Layout = "_ConfigurePlugin";
+}
+
+<form asp-controller="PaymentCheckMoneyOrder" asp-action="Configure" method="post">
+    @Html.AntiForgeryToken()
+    <div class="card card-default">
+        <div class="card-body">
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="DescriptionText" />
+                </div>
+                <div class="col-md-9">
+                    <textarea asp-for="DescriptionText" class="form-control" rows="4"></textarea>
+                    <span asp-validation-for="DescriptionText"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="AdditionalFee" />
+                </div>
+                <div class="col-md-9">
+                    <input asp-for="AdditionalFee" type="number" step="1000" class="form-control" dir="ltr" />
+                    <span asp-validation-for="AdditionalFee"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="AdditionalFeePercentage" />
+                </div>
+                <div class="col-md-9 pt-2">
+                    <input asp-for="AdditionalFeePercentage" type="checkbox" />
+                    <span asp-validation-for="AdditionalFeePercentage"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="ShippableProductRequired" />
+                </div>
+                <div class="col-md-9 pt-2">
+                    <input asp-for="ShippableProductRequired" type="checkbox" />
+                    <span asp-validation-for="ShippableProductRequired"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="FromTotalCost" />
+                </div>
+                <div class="col-md-9">
+                    <input asp-for="FromTotalCost" class="form-control" dir="ltr" />
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <sitegeek-label asp-for="ToTotalCost" />
+                </div>
+                <div class="col-md-9">
+                    <input asp-for="ToTotalCost" class="form-control" dir="ltr" />
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-9 offset-md-3">
+                    <button type="submit" name="save" class="btn btn-primary" style="background:#F57313;border-color:#F57313;">
+                        <i class="far fa-save ml-1"></i>
+                        @T("Admin.Common.Save")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>

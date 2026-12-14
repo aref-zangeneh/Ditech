@@ -250,3 +250,49 @@ html[dir="rtl"] select.form-control {
   padding-top: 6px;
   padding-bottom: 6px;
 }
+
+/* Fix DataTables horizontal clipping on dense Admin tables */
+.dataTables_wrapper table.dataTable {
+  width: 100% !important;
+  table-layout: auto;
+}
+
+.dataTables_wrapper table.dataTable th,
+.dataTables_wrapper table.dataTable td {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.dataTables_wrapper table.dataTable td .btn {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+/* Keep Bootstrap delete/confirm modals cleanly ABOVE the sticky top navbar & sidebar logo */
+.content-wrapper {
+  z-index: auto !important;
+}
+
+.modal-backdrop {
+  z-index: 2040 !important;
+}
+
+.modal {
+  z-index: 2050 !important;
+}
+
+.modal.show {
+  opacity: 1 !important;
+}
+
+.modal-content {
+  background-color: #ffffff !important;
+  opacity: 1 !important;
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.22);
+}
+
+.modal-dialog {
+  margin-top: 72px;
+}
+  padding-bottom: 6px;
+}

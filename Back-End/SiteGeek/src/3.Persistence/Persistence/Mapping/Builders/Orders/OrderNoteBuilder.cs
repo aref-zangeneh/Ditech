@@ -21,7 +21,8 @@ public partial class OrderNoteBuilder : EntityBuilder<OrderNote>
             .WithColumn(nameof(OrderNote.Note)).AsString(int.MaxValue).NotNullable()
             .WithColumn(nameof(OrderNote.OrderId)).AsInt32().ForeignKey<Order>()
             .WithColumn(nameof(OrderNote.DownloadId)).AsInt32().NotNullable()
-            .WithColumn(nameof(OrderNote.DisplayToCustomer)).AsBoolean().NotNullable();
+            .WithColumn(nameof(OrderNote.DisplayToCustomer)).AsBoolean().NotNullable()
+            .WithColumn(nameof(OrderNote.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

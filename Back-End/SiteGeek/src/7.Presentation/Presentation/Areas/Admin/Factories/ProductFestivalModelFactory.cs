@@ -382,13 +382,13 @@ namespace Presentation.Areas.Admin.Factories
                 //Add product ids and combination ids based on item name of each festival item
                 foreach (var item in festivalItems)
                 {
-                    if (item.ItemName == "Product")
-                    {
-                        productIds.Add(item.ItemId);
-                    }
-                    else if (item.ItemName == "Combination")
+                    if (string.Equals(item.ItemName, "Combination", StringComparison.OrdinalIgnoreCase))
                     {
                         combinationIds.Add(item.ItemId);
+                    }
+                    else
+                    {
+                        productIds.Add(item.ItemId);
                     }
                 }
 
@@ -502,23 +502,29 @@ namespace Presentation.Areas.Admin.Factories
                     {
                         var festivalItemModel = festivalItem.ToModel<FestivalItemModel>();
 
-                        if (festivalItem.ItemName == "Product")
+                        if (!string.Equals(festivalItem.ItemName, "Combination", StringComparison.OrdinalIgnoreCase))
                         {
-                            festivalItemModel.ItemName = string.Format(await _localizationService.GetResourceAsync("Admin.FestivalItem.Types.Product"));
+                            festivalItemModel.ItemName = await _localizationService.GetResourceAsync("Admin.FestivalItem.Types.Product");
 
                             var product = await _productService.GetProductByIdAsync(festivalItem.ItemId);
-                            festivalItemModel.SKU = product.Sku;
-                            festivalItemModel.Gtin = product.Gtin;
-                            festivalItemModel.Name = await GenerateFestivalItemName(festivalItem, product, null);
+                            festivalItemModel.SKU = product?.Sku ?? string.Empty;
+                            festivalItemModel.Gtin = product?.Gtin ?? string.Empty;
+                            festivalItemModel.Name = product != null
+                                ? await GenerateFestivalItemName(festivalItem, product, null)
+                                : festivalItem.ItemName ?? $"#{festivalItem.ItemId}";
                         }
                         else
                         {
-                            festivalItemModel.ItemName = string.Format(await _localizationService.GetResourceAsync("Admin.FestivalItem.Types.Combination"));
+                            festivalItemModel.ItemName = await _localizationService.GetResourceAsync("Admin.FestivalItem.Types.Combination");
                             var combinationSku = await _productService.GetCombinationByIdAsync(festivalItem.ItemId);
-                            festivalItemModel.SKU = combinationSku.Sku;
-                            festivalItemModel.Gtin = combinationSku.Gtin;
-                            var combinationSkuProduct = await _productService.GetProductByIdAsync(combinationSku.ProductId);
-                            festivalItemModel.Name = await GenerateFestivalItemName(festivalItem, combinationSkuProduct, combinationSku);
+                            festivalItemModel.SKU = combinationSku?.Sku ?? string.Empty;
+                            festivalItemModel.Gtin = combinationSku?.Gtin ?? string.Empty;
+                            var combinationSkuProduct = combinationSku != null
+                                ? await _productService.GetProductByIdAsync(combinationSku.ProductId)
+                                : null;
+                            festivalItemModel.Name = combinationSkuProduct != null
+                                ? await GenerateFestivalItemName(festivalItem, combinationSkuProduct, combinationSku)
+                                : $"#{festivalItem.ItemId}";
                         }
 
                         return festivalItemModel;
@@ -538,10 +544,12 @@ namespace Presentation.Areas.Admin.Factories
         {
             var colorsList = await _productAttributeService.GetPredefinedProductAttributeValuesAsync(1);
             string _name = string.Empty;
-            if (festivalItem.ItemName == "Product")
+            if (!string.Equals(festivalItem.ItemName, "Combination", StringComparison.OrdinalIgnoreCase))
             {
                 var color = colorsList.FirstOrDefault(c => c.ColorCode == product.Color)?.Name;
-                var guarantyName = (product.GuarantyId.HasValue) ? (await _guarantyService.GetGuarantyByIdAsync(product.GuarantyId.Value)).Name : string.Empty;
+                var guarantyName = product.GuarantyId.HasValue
+                    ? (await _guarantyService.GetGuarantyByIdAsync(product.GuarantyId.Value))?.Name ?? string.Empty
+                    : string.Empty;
                 _name = product.Name;
 
                 if (!string.IsNullOrEmpty(color))

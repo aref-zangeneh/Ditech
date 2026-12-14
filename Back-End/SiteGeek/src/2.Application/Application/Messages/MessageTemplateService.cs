@@ -138,7 +138,7 @@ public partial class MessageTemplateService : IMessageTemplateService
             query = await _storeMappingService.ApplyStoreMapping(query, storeId);
 
             return query.OrderBy(t => t.Name);
-        }, cache => cache.PrepareKeyForDefaultCache(SiteGeekMessageDefaults.MessageTemplatesAllCacheKey, storeId));
+        }, cache => cache.PrepareKeyForDefaultCache(SiteGeekMessageDefaults.MessageTemplatesAllCacheKey, storeId, "all"));
     }
 
     /// <summary>

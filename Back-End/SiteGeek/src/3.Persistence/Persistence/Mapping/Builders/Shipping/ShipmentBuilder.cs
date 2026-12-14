@@ -27,7 +27,8 @@ public partial class ShipmentBuilder : EntityBuilder<Shipment>
             .WithColumn(nameof(Shipment.ShippedDateUtc)).AsDateTime().Nullable()
             .WithColumn(nameof(Shipment.DeliveryDateUtc)).AsDateTime().Nullable()
             .WithColumn(nameof(Shipment.AdminComment)).AsString(int.MaxValue).Nullable()
-            .WithColumn(nameof(Shipment.TipaxPostTrackingNumber)).AsString(400).Nullable();
+            .WithColumn(nameof(Shipment.TipaxPostTrackingNumber)).AsString(400).Nullable()
+            .WithColumn(nameof(Shipment.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

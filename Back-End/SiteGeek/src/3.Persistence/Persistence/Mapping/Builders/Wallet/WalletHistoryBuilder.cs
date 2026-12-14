@@ -26,7 +26,8 @@ public partial class WalletHistoryBuilder : EntityBuilder<WalletHistory>
             .WithColumn(nameof(WalletHistory.OrderItemId)).AsInt32().Nullable()
             .WithColumn(nameof(WalletHistory.PaymentTransactionId)).AsInt32().Nullable()
             .WithColumn(nameof(WalletHistory.Description)).AsString(1000).NotNullable()
-            .WithColumn(nameof(WalletHistory.AdminComment)).AsString(2000).Nullable(); ;
+            .WithColumn(nameof(WalletHistory.AdminComment)).AsString(2000).Nullable()
+            .WithColumn(nameof(WalletHistory.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

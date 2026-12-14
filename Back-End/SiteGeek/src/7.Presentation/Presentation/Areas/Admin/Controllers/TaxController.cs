@@ -25,7 +25,6 @@ namespace Presentation.Areas.Admin.Controllers
         private readonly IGenericAttributeService _genericAttributeService;
         private readonly IWorkContext _workContext;
         private readonly ITaxModelFactory _taxModelFactory;
-        private readonly ITaxProvider _taxProvider;
         private readonly TaxSettings _taxSettings;
 
         #endregion
@@ -38,7 +37,6 @@ namespace Presentation.Areas.Admin.Controllers
             IGenericAttributeService genericAttributeService,
             IWorkContext workContext,
             ITaxModelFactory taxModelFactory,
-            ITaxProvider taxProvider,
             TaxSettings taxSettings)
         {
             _permissionService = permissionService;
@@ -47,7 +45,6 @@ namespace Presentation.Areas.Admin.Controllers
             _genericAttributeService = genericAttributeService;
             _workContext = workContext;
             _taxModelFactory = taxModelFactory;
-            _taxProvider = taxProvider;
             _taxSettings = taxSettings;
         }
 

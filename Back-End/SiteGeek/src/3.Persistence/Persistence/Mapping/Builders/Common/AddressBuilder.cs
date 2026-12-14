@@ -20,7 +20,8 @@ public partial class AddressBuilder : EntityBuilder<Address>
     public override void MapEntity(CreateTableExpressionBuilder table)
     {
         table
-            .WithColumn(nameof(Address.CityId)).AsInt32().Nullable().ForeignKey<City>(onDelete: Rule.None);
+            .WithColumn(nameof(Address.CityId)).AsInt32().Nullable().ForeignKey<City>(onDelete: Rule.None)
+            .WithColumn(nameof(Address.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

@@ -3,7 +3,6 @@ using Application.Directory.Interfaces;
 using Application.Localization.Interfaces;
 using Application.Shipping;
 using Application.StorePickupPoints;
-using AutoMapper;
 using Domain.Entities.Shipping;
 using Framework.Factories;
 using Framework.Models.Extensions;
@@ -11,6 +10,7 @@ using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Directory;
 using Presentation.Areas.Admin.Models.Shipping;
 using SharedKernel.Extensions.Data;
+using SharedKernel.Settings.Shipping;
 
 namespace Presentation.Areas.Admin.Factories
 {
@@ -30,10 +30,9 @@ namespace Presentation.Areas.Admin.Factories
         private readonly IStorePickupPointService _storePickupPointService;
         private readonly IPickupPointProvider _pickupPointProvider;
         private readonly IShippingRateComputationMethod _shippingRateComputationMethod;
-        private readonly IShippingByWeightByTotalService _shippingByWeightByTotalService;
         private readonly IShippingService _shippingService;
         private readonly ICityService _cityService;
-        private readonly IMapper _mapper;
+        private readonly ShippingSettings _shippingSettings;
 
         #endregion
 
@@ -50,7 +49,7 @@ namespace Presentation.Areas.Admin.Factories
             IShippingService shippingService,
             IStorePickupPointService storePickupPointService,
             ICityService cityService,
-            IMapper mapper)
+            ShippingSettings shippingSettings)
         {
             _addressModelFactory = addressModelFactory;
             _addressService = addressService;
@@ -63,7 +62,7 @@ namespace Presentation.Areas.Admin.Factories
             _shippingRateComputationMethod = shippingRateComputationMethod;
             _shippingService = shippingService;
             _cityService = cityService;
-            _mapper = mapper;
+            _shippingSettings = shippingSettings;
         }
 
         #endregion
@@ -138,22 +137,25 @@ namespace Presentation.Areas.Admin.Factories
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 
-            var shippingProviders = (await _shippingByWeightByTotalService.GetAllAsync()).ToPagedList(searchModel);
+            var activeNames = _shippingSettings?.ActiveShippingRateComputationMethodSystemNames ?? new List<string>();
+            var systemName = _shippingRateComputationMethod?.SystemName ?? "Shipping.FixedByWeightByTotal";
+            var isActive = activeNames.Count == 0 || activeNames.Contains(systemName, StringComparer.OrdinalIgnoreCase);
 
-            var model = await new ShippingProviderListModel().PrepareToGridAsync(searchModel, shippingProviders, () =>
+            var providers = new List<ShippingProviderModel>
             {
-                return shippingProviders.SelectAwait(async provider =>
+                new ShippingProviderModel
                 {
-                    var shippingProviderModel = _mapper.Map<ShippingProviderModel>(provider);
-                    // Set additional properties if needed
-                    shippingProviderModel.IsActive = true; // or use a real check
-                    shippingProviderModel.ConfigurationUrl = null; // or use reflection/interface
-                    shippingProviderModel.LogoUrl = null; // or set if available
-                    return shippingProviderModel;
-                });
-            });
+                    FriendlyName = "محاسبه هزینه ارسال (نرخ ثابت یا بر اساس وزن و مبلغ سفارش)",
+                    SystemName = systemName,
+                    DisplayOrder = 1,
+                    IsActive = isActive,
+                    ConfigurationUrl = "/Admin/Shipping/ConfigureFixedByWeightByTotal",
+                    LogoUrl = "/images/daitech-naav.png"
+                }
+            }.ToPagedList(searchModel);
 
-            return model;
+            var model = new ShippingProviderListModel().PrepareToGrid(searchModel, providers, () => providers);
+            return await Task.FromResult(model);
         }
 
         /// <summary>
@@ -188,28 +190,25 @@ namespace Presentation.Areas.Admin.Factories
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 
-            //get pickup point providers
-            var pickupPointProviders = (await _storePickupPointService.GetAllStorePickupPointsAsync()).ToPagedList(searchModel);
+            var activeNames = _shippingSettings?.ActivePickupPointProviderSystemNames ?? new List<string>();
+            const string pickupSystemName = "Pickup.PickupInStore";
+            var isActive = activeNames.Count == 0 || activeNames.Contains(pickupSystemName, StringComparer.OrdinalIgnoreCase);
 
-            //prepare grid model
-            var model = await new PickupPointProviderListModel().PrepareToGridAsync(searchModel, pickupPointProviders, () =>
+            var providers = new List<PickupPointProviderModel>
             {
-                return pickupPointProviders.SelectAwait(async provider =>
+                new PickupPointProviderModel
                 {
-                    //fill in model values from the entity
-                    var pickupPointProviderModel = _mapper.Map<PickupPointProviderModel>(provider);
+                    FriendlyName = "تحویل حضوری در فروشگاه دای‌تک",
+                    SystemName = pickupSystemName,
+                    DisplayOrder = 1,
+                    IsActive = isActive,
+                    ConfigurationUrl = "/Admin/StorePickupPoint/Configure",
+                    LogoUrl = "/images/daitech-naav.png"
+                }
+            }.ToPagedList(searchModel);
 
-                    //fill in additional values (not existing in the entity)
-                    pickupPointProviderModel.IsActive = true;
-                    pickupPointProviderModel.ConfigurationUrl = "";
-
-                    pickupPointProviderModel.LogoUrl = "await _pickupPluginManager.GetPluginLogoUrlAsync(provider)";
-
-                    return pickupPointProviderModel;
-                });
-            });
-
-            return model;
+            var model = new PickupPointProviderListModel().PrepareToGrid(searchModel, providers, () => providers);
+            return await Task.FromResult(model);
         }
 
         /// <summary>

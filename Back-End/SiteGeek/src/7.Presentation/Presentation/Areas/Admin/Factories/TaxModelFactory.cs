@@ -2,6 +2,8 @@
 using Framework.Models.Extensions;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Tax;
+using SharedKernel.Extensions.Data;
+using SharedKernel.Settings.Tax;
 
 namespace Presentation.Areas.Admin.Factories
 {
@@ -13,7 +15,7 @@ namespace Presentation.Areas.Admin.Factories
         #region Fields
 
         private readonly ITaxCategoryService _taxCategoryService;
-        private readonly ITaxProvider _taxProvider;
+        private readonly TaxSettings _taxSettings;
 
         #endregion
 
@@ -21,10 +23,10 @@ namespace Presentation.Areas.Admin.Factories
 
         public TaxModelFactory(
             ITaxCategoryService taxCategoryService,
-            ITaxProvider taxProvider)
+            TaxSettings taxSettings)
         {
             _taxCategoryService = taxCategoryService;
-            _taxProvider = taxProvider;
+            _taxSettings = taxSettings;
         }
 
         #endregion
@@ -60,31 +62,26 @@ namespace Presentation.Areas.Admin.Factories
         /// </returns>
         public virtual async Task<TaxProviderListModel> PrepareTaxProviderListModelAsync(TaxProviderSearchModel searchModel)
         {
-            //if (searchModel == null)
-            //    throw new ArgumentNullException(nameof(searchModel));
+            if (searchModel == null)
+                throw new ArgumentNullException(nameof(searchModel));
 
-            ////get tax providers
-            //var taxProviders = (await _taxPluginManager.LoadAllPluginsAsync()).ToPagedList(searchModel);
+            const string builtInSystemName = "Tax.FixedOrByCountryStateZip";
+            var isPrimary = string.IsNullOrWhiteSpace(_taxSettings?.ActiveTaxProviderSystemName) ||
+                            string.Equals(_taxSettings.ActiveTaxProviderSystemName, builtInSystemName, StringComparison.OrdinalIgnoreCase);
 
-            ////prepare grid model
-            //var model = new TaxProviderListModel().PrepareToGrid(searchModel, taxProviders, () =>
-            //{
-            //    return taxProviders.Select(provider =>
-            //    {
-            //        //fill in model values from the entity
-            //        var taxProviderModel = provider.ToPluginModel<TaxProviderModel>();
+            var providers = new List<TaxProviderModel>
+            {
+                new TaxProviderModel
+                {
+                    FriendlyName = "مالیات بر ارزش افزوده (نرخ ثابت و بر اساس دسته‌بندی مالیاتی)",
+                    SystemName = builtInSystemName,
+                    IsPrimaryTaxProvider = isPrimary,
+                    ConfigurationUrl = "/Admin/Tax/Categories"
+                }
+            }.ToPagedList(searchModel);
 
-            //        //fill in additional values (not existing in the entity)
-            //        taxProviderModel.ConfigurationUrl = provider.GetConfigurationPageUrl();
-            //        taxProviderModel.IsPrimaryTaxProvider = _taxPluginManager.IsPluginActive(provider);
-
-            //        return taxProviderModel;
-            //    });
-            //});
-
-            //return model;
-
-            return new TaxProviderListModel();
+            var model = new TaxProviderListModel().PrepareToGrid(searchModel, providers, () => providers);
+            return await Task.FromResult(model);
         }
 
         /// <summary>

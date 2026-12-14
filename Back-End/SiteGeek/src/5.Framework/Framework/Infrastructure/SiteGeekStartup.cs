@@ -277,6 +277,8 @@ public partial class SiteGeekStartup : ISiteGeekStartup
 
         //plugin managers
         services.AddScoped<IMultiFactorAuthenticationService, MultiFactorAuthenticationService>();
+        services.AddScoped<GoogleAuthenticatorService>();
+        services.AddScoped<IGoogleAuthenticatorService, GoogleAuthenticatorService>();
         services.AddScoped<IWidgetService, WidgetService>();
         //services.AddScoped<IExchangeRatePluginManager, ExchangeRatePluginManager>();
         //services.AddScoped<IDiscountPluginManager, DiscountPluginManager>();

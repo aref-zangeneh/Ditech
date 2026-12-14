@@ -1,0 +1,223 @@
+@model Presentation.Areas.Admin.Models.Shipping.FixedByWeightByTotalAdminViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "پیکربندی محاسبه هزینه ارسال (نرخ ثابت / بر اساس وزن و مبلغ)";
+    SiteGeekHtml.SetActiveMenuItemSystemName("Shipping providers");
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        پیکربندی محاسبه هزینه ارسال (نرخ ثابت / بر اساس وزن و مبلغ)
+        <small>
+            <i class="fas fa-arrow-circle-right"></i>
+            <a asp-action="Providers" asp-controller="Shipping">بازگشت به فهرست ارائه‌دهندگان ارسال</a>
+        </small>
+    </h1>
+    <div class="float-right">
+        <a asp-action="Methods" asp-controller="Shipping" class="btn btn-outline-primary">
+            <i class="fas fa-truck ml-1"></i>
+            مدیریت روش‌های ارسال
+        </a>
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        <!-- Mode Toggle Card -->
+        <div class="card card-default">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-sliders-h ml-2 text-warning"></i>حالت محاسبه هزینه ارسال</h3>
+            </div>
+            <div class="card-body">
+                <form asp-action="ConfigureFixedByWeightByTotal" asp-controller="Shipping" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="form-group row">
+                        <div class="col-md-4">
+                            <label class="col-form-label" for="shippingByWeightByTotalEnabled">فعال‌سازی محاسبه بر اساس وزن و مبلغ سفارش</label>
+                        </div>
+                        <div class="col-md-8 pt-2">
+                            <input type="checkbox" id="shippingByWeightByTotalEnabled" name="shippingByWeightByTotalEnabled" value="true" @(Model.ShippingByWeightByTotalEnabled ? "checked" : "") />
+                            <input type="hidden" name="shippingByWeightByTotalEnabled" value="false" />
+                            <small class="text-muted mr-2">در صورت غیرفعال بودن، از نرخ ثابت تعریف‌شده برای هر روش ارسال استفاده می‌شود.</small>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-4">
+                            <label class="col-form-label" for="limitMethodsToCreated">محدود کردن روش‌های ارسال به قوانین تعریف‌شده</label>
+                        </div>
+                        <div class="col-md-8 pt-2">
+                            <input type="checkbox" id="limitMethodsToCreated" name="limitMethodsToCreated" value="true" @(Model.LimitMethodsToCreated ? "checked" : "") />
+                            <input type="hidden" name="limitMethodsToCreated" value="false" />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="background:#F57313;border-color:#F57313;">
+                        <i class="far fa-save ml-1"></i>
+                        ذخیره تنظیمات حالت محاسبه
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Fixed Rates Table -->
+        <div class="card card-default">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-tag ml-2 text-warning"></i>نرخ ثابت روش‌های ارسال</h3>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover table-bordered mb-0">
+                    <thead>
+                        <tr>
+                            <th>روش ارسال</th>
+                            <th style="width:220px;">نرخ ارسال (تومان)</th>
+                            <th style="width:180px;">مدت زمان ارسال (روز)</th>
+                            <th style="width:140px;">عملیات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.FixedRates.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="4" class="text-center text-muted py-3">هنوز روش ارسالی تعریف نشده است.</td>
+                            </tr>
+                        }
+                        @foreach (var item in Model.FixedRates)
+                        {
+                            <tr>
+                                <td class="align-middle font-weight-bold">@item.ShippingMethodName</td>
+                                <td colspan="3" class="p-2">
+                                    <form asp-action="SaveFixedRate" asp-controller="Shipping" method="post" class="form-inline" style="gap:10px;display:flex;align-items:center;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="shippingMethodId" value="@item.ShippingMethodId" />
+                                        <input type="number" step="1000" min="0" name="rate" value="@item.Rate" class="form-control form-control-sm" style="width:190px;" dir="ltr" />
+                                        <input type="number" min="0" name="transitDays" value="@item.TransitDays" class="form-control form-control-sm" style="width:150px;" dir="ltr" placeholder="مثلاً ۲" />
+                                        <button type="submit" class="btn btn-sm btn-primary">
+                                            <i class="far fa-save ml-1"></i>
+                                            ذخیره نرخ
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Weight / Total Rules Table -->
+        <div class="card card-default">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-balance-scale ml-2 text-warning"></i>قوانین محاسبه بر اساس وزن، مبلغ و استان</h3>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive mb-4">
+                    <table class="table table-hover table-bordered">
+                        <thead>
+                            <tr>
+                                <th>روش ارسال</th>
+                                <th>استان</th>
+                                <th>انبار</th>
+                                <th>کد پستی</th>
+                                <th>وزن (از / تا)</th>
+                                <th>مبلغ سفارش (از / تا)</th>
+                                <th>هزینه ثابت</th>
+                                <th>نرخ هر واحد وزن</th>
+                                <th>درصد از جمع</th>
+                                <th>مدت ارسال</th>
+                                <th>حذف</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.WeightRates.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="11" class="text-center text-muted py-3">هنوز قانونی برای محاسبه بر اساس وزن/مبلغ ثبت نشده است.</td>
+                                </tr>
+                            }
+                            @foreach (var r in Model.WeightRates)
+                            {
+                                <tr>
+                                    <td>@r.ShippingMethodName</td>
+                                    <td>@r.StateProvinceName</td>
+                                    <td>@r.WarehouseName</td>
+                                    <td dir="ltr">@r.Zip</td>
+                                    <td dir="ltr">@r.WeightFrom - @r.WeightTo</td>
+                                    <td dir="ltr">@r.OrderSubtotalFrom.ToString("N0") - @r.OrderSubtotalTo.ToString("N0")</td>
+                                    <td dir="ltr">@r.AdditionalFixedCost.ToString("N0")</td>
+                                    <td dir="ltr">@r.RatePerWeightUnit.ToString("N0")</td>
+                                    <td dir="ltr">@r.PercentageRateOfSubtotal%</td>
+                                    <td>@(r.TransitDays.HasValue ? $"{r.TransitDays} روز" : "—")</td>
+                                    <td>
+                                        <form asp-action="DeleteWeightRate" asp-controller="Shipping" method="post" onsubmit="return confirm('آیا از حذف این قانون مطمئن هستید؟');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@r.Id" />
+                                            <button type="submit" class="btn btn-sm btn-danger"><i class="far fa-trash-alt"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <h5 class="mb-3 font-weight-bold">افزودن قانون جدید نرخ ارسال</h5>
+                <form asp-action="AddWeightRate" asp-controller="Shipping" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="row">
+                        <div class="col-md-3 form-group">
+                            <label>روش ارسال</label>
+                            <select name="shippingMethodId" class="form-control" asp-items="Model.AvailableShippingMethods"></select>
+                        </div>
+                        <div class="col-md-3 form-group">
+                            <label>استان</label>
+                            <select name="stateProvinceId" class="form-control" asp-items="Model.AvailableStateProvinces"></select>
+                        </div>
+                        <div class="col-md-3 form-group">
+                            <label>انبار</label>
+                            <select name="warehouseId" class="form-control" asp-items="Model.AvailableWarehouses"></select>
+                        </div>
+                        <div class="col-md-3 form-group">
+                            <label>کد پستی (اختیاری)</label>
+                            <input type="text" name="zip" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>وزن از</label>
+                            <input type="number" step="0.01" name="weightFrom" value="0" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>وزن تا</label>
+                            <input type="number" step="0.01" name="weightTo" value="1000" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>مبلغ سفارش از</label>
+                            <input type="number" step="1000" name="orderSubtotalFrom" value="0" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>مبلغ سفارش تا</label>
+                            <input type="number" step="1000" name="orderSubtotalTo" value="1000000000" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>هزینه ثابت (تومان)</label>
+                            <input type="number" step="1000" name="additionalFixedCost" value="0" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>نرخ هر واحد وزن</label>
+                            <input type="number" step="100" name="ratePerWeightUnit" value="0" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>درصد از مبلغ سفارش</label>
+                            <input type="number" step="0.1" name="percentageRateOfSubtotal" value="0" class="form-control" dir="ltr" />
+                        </div>
+                        <div class="col-md-2 form-group">
+                            <label>مدت ارسال (روز)</label>
+                            <input type="number" min="0" name="transitDays" class="form-control" dir="ltr" />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-plus ml-1"></i>
+                        افزودن قانون ارسال
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>

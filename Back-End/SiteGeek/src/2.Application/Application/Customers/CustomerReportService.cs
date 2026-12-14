@@ -92,10 +92,14 @@ public partial class CustomerReportService : ICustomerReportService
 
         var adminRoleSetting = await _settingService.GetSettingAsync("adminsetting.setcustomerroles.customerreportbynumberoforders");
         var adminRoleIdsArrayToSanitize = new List<int>();
-        if (!string.IsNullOrEmpty(adminRoleSetting.Value))
+        if (!string.IsNullOrWhiteSpace(adminRoleSetting?.Value))
         {
-            var adminRoleSettingValue = adminRoleSetting.Value;
-            adminRoleIdsArrayToSanitize = adminRoleSettingValue.Split(",").Select(int.Parse).ToList();
+            adminRoleIdsArrayToSanitize = adminRoleSetting.Value
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => int.TryParse(s.Trim(), out var id) ? (int?)id : null)
+                .Where(id => id.HasValue)
+                .Select(id => id.Value)
+                .ToList();
         }
         int? shippingStatusId = null;
         if (ss.HasValue)

@@ -253,7 +253,7 @@ namespace Presentation.Areas.Admin.Controllers
 
             // ADD SETTING HERE TO CHECK THE DATE MONTHS LIMIT
             var dateLimitSetting = await _settingService.GetSettingAsync("excelbestcustomersbynumberoforders.datemonthlimit");
-            var limitMonths = int.Parse(dateLimitSetting.Value);
+            var limitMonths = int.TryParse(dateLimitSetting?.Value, out var parsedMonths) && parsedMonths > 0 ? parsedMonths : 12;
             if (startDateValue == null && endDateValue == null)
             {
                 startDateValue = DateTime.UtcNow.AddMonths(-limitMonths);
@@ -448,7 +448,7 @@ namespace Presentation.Areas.Admin.Controllers
             //prepare model
             var model = await _reportModelFactory.PrepareStateProvinceSalesSearchModelAsync(new StateProvinceReportSearchModel());
 
-            return View(model);
+            return View("CountrySales", model);
         }
 
         [HttpPost]

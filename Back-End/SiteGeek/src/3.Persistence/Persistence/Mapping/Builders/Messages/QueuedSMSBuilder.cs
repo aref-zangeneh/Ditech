@@ -25,7 +25,8 @@ public partial class QueuedSMSBuilder : EntityBuilder<QueuedSMS>
             .WithColumn(nameof(QueuedSMS.SentOnUtc)).AsDateTime().Nullable()
             .WithColumn(nameof(QueuedSMS.SMSAccountId)).AsInt32().NotNullable()
             .WithColumn(nameof(QueuedSMS.ReferenceId)).AsInt64().NotNullable()
-            .WithColumn(nameof(QueuedSMS.StatusId)).AsInt32().Nullable();
+            .WithColumn(nameof(QueuedSMS.StatusId)).AsInt32().Nullable()
+            .WithColumn(nameof(QueuedSMS.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

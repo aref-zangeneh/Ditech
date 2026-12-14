@@ -4064,7 +4064,7 @@ class Test36PreLaunchE2ERegressions(unittest.TestCase):
         st_prod = st_opener.open(f"{ADMIN_NIMA}/Admin/Product/Edit/10", timeout=20)
         st_prod_html = st_prod.read().decode("utf-8", "ignore")
         self.assertEqual(st_prod.status, 200)
-        self.assertIn("daitech-rtl.css?v=daitech3", st_prod_html)
+        self.assertIn("daitech-rtl.css?v=daitech4", st_prod_html)
         self.assertIn("max-width:110px", st_prod_html)
 
         # 3. Unified Admin picture upload preview box (Brand Edit + Guaranty Edit) & zero google-maps.gif 404
@@ -4148,6 +4148,198 @@ class Test36PreLaunchE2ERegressions(unittest.TestCase):
             "سطح باشگاه مشتریان",
         ):
             self.assertIn(expected_fa, cust_298, f"Missing expected Persian label '{expected_fa}' on /Admin/Customer/Edit/298")
+
+    def test_62_admin_all_repaired_routes_datatables_and_cache_invalidation(self):
+        """Regression suite for Admin Panel full route repair, 15 CreatedOnUtc DataTables, Iran provinces, and immediate CRUD cache invalidation."""
+        import html as html_lib
+        import http.cookiejar
+        import urllib.parse
+
+        cj = http.cookiejar.CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+        ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        def req(url, data=None, headers=None):
+            h = {"User-Agent": ua}
+            if headers:
+                h.update(headers)
+            r = urllib.request.Request(url, data=data, headers=h)
+            with opener.open(r, timeout=20) as resp:
+                return resp.status, resp.geturl(), resp.read().decode("utf-8", "ignore")
+
+        st, _, login_html = req(f"{ADMIN_NIMA}/login?ReturnUrl=%2FAdmin")
+        self.assertEqual(st, 200)
+        tok = re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', login_html).group(1)
+        st, furl, dash_html = req(
+            f"{ADMIN_NIMA}/login?ReturnUrl=%2FAdmin",
+            data=urllib.parse.urlencode({
+                "Email": "admin@daitech.ir",
+                "Password": "Daitech@Admin2026!",
+                "RememberMe": "false",
+                "__RequestVerificationToken": tok,
+            }).encode("utf-8"),
+        )
+        self.assertEqual(st, 200)
+        self.assertIn("/Admin", furl)
+
+        # 1. Verify ALL repaired GET routes return 200 OK, zero AccessDenied, zero broken doc-reference links
+        repaired_get_routes = [
+            "/Admin/Shipping/Providers",
+            "/Admin/Shipping/ConfigureFixedByWeightByTotal",
+            "/Admin/Shipping/Methods",
+            "/Admin/Shipping/PickupPointProviders",
+            "/Admin/StorePickupPoint/Configure",
+            "/Admin/Shipping/Restrictions",
+            "/Admin/Tax/Providers",
+            "/Admin/Tax/Categories",
+            "/Admin/Category/Create",
+            "/Admin/Category/Edit/1",
+            "/Admin/Authentication/ExternalMethods",
+            "/Admin/Authentication/MultiFactorMethods",
+            "/Admin/ExternalAuthentication/Methods",
+            "/Admin/OneTimePassword/Configure",
+            "/Admin/GoogleAuthenticator/Configure",
+            "/Admin/PaymentCheckMoneyOrder/Configure",
+            "/Admin/PaymentManual/Configure",
+            "/Admin/Report/StateProvinceSales",
+            "/Admin/Report/BestCustomersByOrderTotal",
+            "/Admin/Report/BestCustomersByNumberOfOrders",
+            "/Admin/SMSTemplate/Create",
+            "/Admin/Festival/Edit/1",
+            "/Admin/GiftCard/List",
+            "/Admin/GiftCard/Create",
+            "/Admin/QueuedSMS/List",
+            "/Admin/CustomerClub/List",
+            "/Admin/MessageTemplate/List",
+            "/Admin/ProductReview/List",
+            "/Admin/Campaign/List",
+            "/Admin/ShoppingCart/CurrentCarts",
+            "/Admin/Customer/GdprLog",
+            "/Admin/UrlRedirect/List",
+            "/Admin/StateProvince/List",
+            "/Admin/SMS/List",
+        ]
+        csrf = tok
+        for route in repaired_get_routes:
+            st, final_url, body = req(f"{ADMIN_NIMA}{route}")
+            self.assertEqual(st, 200, f"GET {route} returned {st}")
+            self.assertNotIn("AccessDenied", final_url, f"SuperAdmin got AccessDenied on {route}")
+            self.assertNotIn('OnAdmin/', body, f"Malformed relative doc-reference link leaked on {route}")
+            self.assertNotIn('href="\\"{0}', body, f"Unformatted {{0}} link leaked on {route}")
+            cm = re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', body)
+            if cm:
+                csrf = cm.group(1)
+
+        # Spot-check fixed labels & Iran provinces on Shipping/Restrictions, StateProvince/List, SMS/List
+        _, _, restr_html = req(f"{ADMIN_NIMA}/Admin/Shipping/Restrictions")
+        restr_html = html_lib.unescape(restr_html)
+        self.assertNotIn("No countries defined", restr_html)
+        self.assertIn("تهران", restr_html)
+        self.assertIn("آذربایجان شرقی", restr_html)
+
+        def decode_js_fa(raw_html):
+            txt = html_lib.unescape(raw_html)
+            return re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), txt)
+
+        _, _, sms_html = req(f"{ADMIN_NIMA}/Admin/SMS/List")
+        sms_html = decode_js_fa(sms_html)
+        self.assertIn("نام اپراتور پیامک", sms_html)
+        self.assertIn("شماره خط ارسال‌کننده", sms_html)
+        self.assertNotIn("حساب جدید OperatorName", sms_html)
+
+        _, _, sp_html = req(f"{ADMIN_NIMA}/Admin/StateProvince/List")
+        sp_html = decode_js_fa(sp_html)
+        self.assertIn("استان‌ها و شهرها", sp_html)
+        self.assertIn("تعداد شهرها", sp_html)
+
+        # 2. Verify ALL repaired DataTables AJAX POST endpoints return 200 valid JSON
+        def dt_post(path, extra=None):
+            payload = {
+                "__RequestVerificationToken": csrf,
+                "draw": "1",
+                "start": "0",
+                "length": "50",
+                "Page": "1",
+                "PageSize": "50",
+            }
+            if extra:
+                payload.update(extra)
+            st_p, _, raw = req(
+                f"{ADMIN_NIMA}{path}",
+                data=urllib.parse.urlencode(payload).encode("utf-8"),
+                headers={
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                    "RequestVerificationToken": csrf,
+                },
+            )
+            self.assertEqual(st_p, 200, f"POST {path} returned {st_p}")
+            data = json.loads(raw)
+            self.assertFalse(data.get("error"), f"POST {path} returned DataTables error: {data.get('error')}")
+            return data
+
+        ajax_checks = [
+            ("/Admin/Shipping/Providers", None),
+            ("/Admin/Shipping/PickupPointProviders", None),
+            ("/Admin/Tax/Providers", None),
+            ("/Admin/Tax/Categories", None),
+            ("/Admin/Authentication/ExternalMethods", None),
+            ("/Admin/Authentication/MultiFactorMethods", None),
+            ("/Admin/GiftCard/GiftCardList", None),
+            ("/Admin/QueuedSMS/QueuedSMSList", None),
+            ("/Admin/CustomerClub/CustomerClubList", None),
+            ("/Admin/MessageTemplate/List", None),
+            ("/Admin/ProductReview/List", None),
+            ("/Admin/Campaign/List", None),
+            ("/Admin/ShoppingCart/CurrentCarts", {"ShoppingCartTypeId": "1"}),
+            ("/Admin/Customer/GdprLogList", None),
+            ("/Admin/Festival/FestivalItemsList", {"FestivalId": "1"}),
+            ("/Admin/Report/StateProvinceSalesList", None),
+            ("/Admin/Report/ReportBestCustomersByOrderTotalList", {"OrderBy": "1"}),
+            ("/Admin/Report/ReportBestCustomersByNumberOfOrdersList", {"OrderBy": "2"}),
+            ("/Admin/StateProvince/StateProvinceList", None),
+            ("/Admin/UrlRedirect/List", None),
+        ]
+        results = {}
+        for path, extra in ajax_checks:
+            results[path] = dt_post(path, extra)
+
+        # Verify built-in providers & seeded Iran provinces + Festival items
+        self.assertGreaterEqual(len(results["/Admin/Shipping/Providers"]["Data"]), 1)
+        self.assertEqual(results["/Admin/Shipping/Providers"]["Data"][0]["ConfigurationUrl"], "/Admin/Shipping/ConfigureFixedByWeightByTotal")
+        self.assertEqual(results["/Admin/Tax/Providers"]["Data"][0]["ConfigurationUrl"], "/Admin/Tax/Categories")
+        self.assertGreaterEqual(results["/Admin/StateProvince/StateProvinceList"]["recordsTotal"], 31)
+        self.assertGreaterEqual(results["/Admin/Festival/FestivalItemsList"]["recordsTotal"], 5)
+
+        # 3. Verify immediate CRUD cache invalidation on TaxCategory (Add -> immediately visible -> Delete -> immediately gone)
+        temp_name = "مالیات تست رگرسیون کش"
+        st_add, _, add_raw = req(
+            f"{ADMIN_NIMA}/Admin/Tax/CategoryAdd",
+            data=urllib.parse.urlencode({
+                "__RequestVerificationToken": csrf,
+                "Name": temp_name,
+                "DisplayOrder": "999",
+            }).encode("utf-8"),
+            headers={"X-Requested-With": "XMLHttpRequest", "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
+        )
+        self.assertEqual(st_add, 200)
+        after_add = dt_post("/Admin/Tax/Categories")
+        matched = [row for row in after_add["Data"] if row.get("Name") == temp_name]
+        self.assertEqual(len(matched), 1, "EntityRepository must invalidate TaxCategory cache immediately after insert")
+        temp_id = matched[0]["Id"]
+
+        st_del, _, _ = req(
+            f"{ADMIN_NIMA}/Admin/Tax/CategoryDelete",
+            data=urllib.parse.urlencode({
+                "__RequestVerificationToken": csrf,
+                "id": str(temp_id),
+            }).encode("utf-8"),
+            headers={"X-Requested-With": "XMLHttpRequest", "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"},
+        )
+        self.assertEqual(st_del, 200)
+        after_del = dt_post("/Admin/Tax/Categories")
+        still_there = [row for row in after_del["Data"] if row.get("Id") == temp_id]
+        self.assertEqual(still_there, [], "EntityRepository must invalidate TaxCategory cache immediately after delete")
 
 
 if __name__ == "__main__":

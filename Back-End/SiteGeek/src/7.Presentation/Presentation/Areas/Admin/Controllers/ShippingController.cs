@@ -13,6 +13,7 @@ using Domain.Entities.Shipping;
 using Framework.Mvc;
 using Framework.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Primitives;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
@@ -44,6 +45,8 @@ namespace Presentation.Areas.Admin.Controllers
         private readonly IGenericAttributeService _genericAttributeService;
         private readonly IWorkContext _workContext;
         private readonly ShippingSettings _shippingSettings;
+        private readonly IShippingByWeightByTotalService _shippingByWeightByTotalService;
+        private readonly FixedByWeightByTotalSettings _fixedByWeightByTotalSettings;
 
         #endregion
 
@@ -64,7 +67,9 @@ namespace Presentation.Areas.Admin.Controllers
             IShippingService shippingService,
             IGenericAttributeService genericAttributeService,
             IWorkContext workContext,
-            ShippingSettings shippingSettings)
+            ShippingSettings shippingSettings,
+            IShippingByWeightByTotalService shippingByWeightByTotalService,
+            FixedByWeightByTotalSettings fixedByWeightByTotalSettings)
         {
             _addressService = addressService;
             _stateProvinceService = stateProvinceService;
@@ -82,6 +87,8 @@ namespace Presentation.Areas.Admin.Controllers
             _genericAttributeService = genericAttributeService;
             _workContext = workContext;
             _shippingSettings = shippingSettings;
+            _shippingByWeightByTotalService = shippingByWeightByTotalService;
+            _fixedByWeightByTotalSettings = fixedByWeightByTotalSettings;
         }
 
         #endregion
@@ -162,20 +169,157 @@ namespace Presentation.Areas.Admin.Controllers
 
             if (!model.IsActive)
             {
-                //mark as disabled
-                _shippingSettings.ActiveShippingRateComputationMethodSystemNames.Remove(model.SystemName);
+                _shippingSettings.ActiveShippingRateComputationMethodSystemNames.RemoveAll(
+                    x => string.Equals(x, model.SystemName, StringComparison.OrdinalIgnoreCase));
                 await _settingService.SaveSettingAsync(_shippingSettings);
             }
-
-            if (model.IsActive)
+            else if (!_shippingSettings.ActiveShippingRateComputationMethodSystemNames.Contains(model.SystemName, StringComparer.OrdinalIgnoreCase))
             {
-                //mark as active
                 _shippingSettings.ActiveShippingRateComputationMethodSystemNames.Add(model.SystemName);
                 await _settingService.SaveSettingAsync(_shippingSettings);
             }
 
-
             return new NullJsonResult();
+        }
+
+        public virtual async Task<IActionResult> ConfigureFixedByWeightByTotal()
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageShippingSettings))
+                return AccessDeniedView();
+
+            var methods = await _shippingService.GetAllShippingMethodsAsync();
+            var states = await _stateProvinceService.GetAllStateProvinceAsync(showHidden: true);
+            var warehouses = await _shippingService.GetAllWarehousesAsync();
+            var records = await _shippingByWeightByTotalService.GetAllAsync();
+
+            var methodDict = methods.ToDictionary(m => m.Id, m => m.Name);
+            var stateDict = states.ToDictionary(s => s.Id, s => s.Name);
+            var whDict = warehouses.ToDictionary(w => w.Id, w => w.Name);
+
+            var vm = new FixedByWeightByTotalAdminViewModel
+            {
+                ShippingByWeightByTotalEnabled = _fixedByWeightByTotalSettings.ShippingByWeightByTotalEnabled,
+                LimitMethodsToCreated = _fixedByWeightByTotalSettings.LimitMethodsToCreated,
+                AvailableShippingMethods = methods.Select(m => new SelectListItem { Text = m.Name, Value = m.Id.ToString() }).ToList(),
+                AvailableStateProvinces = new List<SelectListItem> { new SelectListItem { Text = "همه استان‌ها", Value = "0" } }
+                    .Concat(states.Select(s => new SelectListItem { Text = s.Name, Value = s.Id.ToString() })).ToList(),
+                AvailableWarehouses = new List<SelectListItem> { new SelectListItem { Text = "همه انبارها", Value = "0" } }
+                    .Concat(warehouses.Select(w => new SelectListItem { Text = w.Name, Value = w.Id.ToString() })).ToList()
+            };
+
+            foreach (var m in methods)
+            {
+                vm.FixedRates.Add(new FixedShippingMethodRateRow
+                {
+                    ShippingMethodId = m.Id,
+                    ShippingMethodName = m.Name,
+                    Rate = await _settingService.GetSettingByKeyAsync<decimal>(string.Format(FixedByWeightByTotalDefaults.FixedRateSettingsKey, m.Id)),
+                    TransitDays = await _settingService.GetSettingByKeyAsync<int?>(string.Format(FixedByWeightByTotalDefaults.TransitDaysSettingsKey, m.Id))
+                });
+            }
+
+            foreach (var rec in records)
+            {
+                vm.WeightRates.Add(new WeightByTotalRateRow
+                {
+                    Id = rec.Id,
+                    ShippingMethodName = methodDict.TryGetValue(rec.ShippingMethodId, out var mn) ? mn : $"#{rec.ShippingMethodId}",
+                    StateProvinceName = rec.StateProvinceId > 0 && stateDict.TryGetValue(rec.StateProvinceId, out var sn) ? sn : "همه استان‌ها",
+                    WarehouseName = rec.WarehouseId > 0 && whDict.TryGetValue(rec.WarehouseId, out var wn) ? wn : "همه انبارها",
+                    Zip = string.IsNullOrWhiteSpace(rec.Zip) ? "—" : rec.Zip,
+                    WeightFrom = rec.WeightFrom,
+                    WeightTo = rec.WeightTo,
+                    OrderSubtotalFrom = rec.OrderSubtotalFrom,
+                    OrderSubtotalTo = rec.OrderSubtotalTo,
+                    AdditionalFixedCost = rec.AdditionalFixedCost,
+                    PercentageRateOfSubtotal = rec.PercentageRateOfSubtotal,
+                    RatePerWeightUnit = rec.RatePerWeightUnit,
+                    TransitDays = rec.TransitDays
+                });
+            }
+
+            return View(vm);
+        }
+
+        [HttpPost]
+        public virtual async Task<IActionResult> ConfigureFixedByWeightByTotal(bool shippingByWeightByTotalEnabled, bool limitMethodsToCreated)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageShippingSettings))
+                return AccessDeniedView();
+
+            _fixedByWeightByTotalSettings.ShippingByWeightByTotalEnabled = shippingByWeightByTotalEnabled;
+            _fixedByWeightByTotalSettings.LimitMethodsToCreated = limitMethodsToCreated;
+            await _settingService.SaveSettingAsync(_fixedByWeightByTotalSettings);
+
+            _notificationService.SuccessNotification("تنظیمات روش محاسبه هزینه ارسال با موفقیت ذخیره شد.");
+            return RedirectToAction(nameof(ConfigureFixedByWeightByTotal));
+        }
+
+        [HttpPost]
+        public virtual async Task<IActionResult> SaveFixedRate(int shippingMethodId, decimal rate, int? transitDays)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageShippingSettings))
+                return AccessDeniedView();
+
+            await _settingService.SetSettingAsync(string.Format(FixedByWeightByTotalDefaults.FixedRateSettingsKey, shippingMethodId), rate);
+            await _settingService.SetSettingAsync(string.Format(FixedByWeightByTotalDefaults.TransitDaysSettingsKey, shippingMethodId), transitDays);
+
+            _notificationService.SuccessNotification("نرخ ثابت ارسال با موفقیت به‌روزرسانی شد.");
+            return RedirectToAction(nameof(ConfigureFixedByWeightByTotal));
+        }
+
+        [HttpPost]
+        public virtual async Task<IActionResult> AddWeightRate(
+            int shippingMethodId,
+            int stateProvinceId,
+            int warehouseId,
+            string zip,
+            decimal weightFrom,
+            decimal weightTo,
+            decimal orderSubtotalFrom,
+            decimal orderSubtotalTo,
+            decimal additionalFixedCost,
+            decimal ratePerWeightUnit,
+            decimal percentageRateOfSubtotal,
+            int? transitDays)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageShippingSettings))
+                return AccessDeniedView();
+
+            await _shippingByWeightByTotalService.InsertShippingByWeightRecordAsync(new ShippingByWeightByTotalRecord
+            {
+                StoreId = 0,
+                ShippingMethodId = shippingMethodId,
+                StateProvinceId = stateProvinceId,
+                WarehouseId = warehouseId,
+                Zip = (zip ?? string.Empty).Trim(),
+                WeightFrom = weightFrom,
+                WeightTo = weightTo,
+                OrderSubtotalFrom = orderSubtotalFrom,
+                OrderSubtotalTo = orderSubtotalTo,
+                AdditionalFixedCost = additionalFixedCost,
+                RatePerWeightUnit = ratePerWeightUnit,
+                PercentageRateOfSubtotal = percentageRateOfSubtotal,
+                TransitDays = transitDays
+            });
+
+            _notificationService.SuccessNotification("قانون نرخ ارسال جدید با موفقیت اضافه شد.");
+            return RedirectToAction(nameof(ConfigureFixedByWeightByTotal));
+        }
+
+        [HttpPost]
+        public virtual async Task<IActionResult> DeleteWeightRate(int id)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageShippingSettings))
+                return AccessDeniedView();
+
+            var rec = await _shippingByWeightByTotalService.GetByIdAsync(id);
+            if (rec != null)
+            {
+                await _shippingByWeightByTotalService.DeleteShippingByWeightRecordAsync(rec);
+                _notificationService.SuccessNotification("قانون نرخ ارسال حذف شد.");
+            }
+            return RedirectToAction(nameof(ConfigureFixedByWeightByTotal));
         }
 
         #endregion
@@ -213,14 +357,12 @@ namespace Presentation.Areas.Admin.Controllers
 
             if (!model.IsActive)
             {
-                //mark as disabled
-                _shippingSettings.ActivePickupPointProviderSystemNames.Remove(model.SystemName);
+                _shippingSettings.ActivePickupPointProviderSystemNames.RemoveAll(
+                    x => string.Equals(x, model.SystemName, StringComparison.OrdinalIgnoreCase));
                 await _settingService.SaveSettingAsync(_shippingSettings);
             }
-
-            if (model.IsActive)
+            else if (!_shippingSettings.ActivePickupPointProviderSystemNames.Contains(model.SystemName, StringComparer.OrdinalIgnoreCase))
             {
-                //mark as active
                 _shippingSettings.ActivePickupPointProviderSystemNames.Add(model.SystemName);
                 await _settingService.SaveSettingAsync(_shippingSettings);
             }

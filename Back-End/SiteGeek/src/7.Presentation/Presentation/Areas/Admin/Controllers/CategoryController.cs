@@ -335,12 +335,12 @@ namespace Presentation.Areas.Admin.Controllers
 
         public virtual async Task ShowInHomepageSetting(CategoryModel model, Category category)
         {
-            var newhomepageheaderlist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomerCategoryShortcut.HomepageHeaderTop");
-            var newhomepagetoplist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomerCategoryShortcut.HomepageSectionTop");
-            var newhomepagemidlist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomerCategoryShortcut.HomepageSectionMid");
-            var newhomepagebuttomlist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomerCategoryShortcut.HomepageSectionBottom");
-            var newHomepageTopCategorieslist = await _settingService.GetSettingByKeyAsync<List<int>>("CommonSettings.HomepageTopCategories");
-            var newHomepageBottomCategorieslist = await _settingService.GetSettingByKeyAsync<List<int>>("CommonSettings.HomepageBottomCategories");
+            var newhomepageheaderlist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomCategoryShortcut.HomepageHeaderTop") ?? new List<int>();
+            var newhomepagetoplist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomCategoryShortcut.HomepageSectionTop") ?? new List<int>();
+            var newhomepagemidlist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomCategoryShortcut.HomepageSectionMid") ?? new List<int>();
+            var newhomepagebuttomlist = await _settingService.GetSettingByKeyAsync<List<int>>("CustomCategoryShortcut.HomepageSectionBottom") ?? new List<int>();
+            var newHomepageTopCategorieslist = await _settingService.GetSettingByKeyAsync<List<int>>("CommonSettings.HomepageTopCategories") ?? new List<int>();
+            var newHomepageBottomCategorieslist = await _settingService.GetSettingByKeyAsync<List<int>>("CommonSettings.HomepageBottomCategories") ?? new List<int>();
 
             if (model.ShowInHomepageHeaderSection && !newhomepageheaderlist.Contains(model.Id))
                 newhomepageheaderlist.Add(model.Id);
@@ -372,10 +372,10 @@ namespace Presentation.Areas.Admin.Controllers
             if (!model.ShowAsProductCategoryBottom && newHomepageBottomCategorieslist.Contains(model.Id))
                 newHomepageBottomCategorieslist.Remove(model.Id);
 
-            await _settingService.SetSettingAsync("CustomeCategoryShortcut.HomepageHeaderTop", newhomepageheaderlist);
-            await _settingService.SetSettingAsync("CustomeCategoryShortcut.HomepageSectionTop", newhomepagetoplist);
-            await _settingService.SetSettingAsync("CustomeCategoryShortcut.HomepageSectionMid", newhomepagemidlist);
-            await _settingService.SetSettingAsync("CustomeCategoryShortcut.HomepageSectionBottom", newhomepagebuttomlist);
+            await _settingService.SetSettingAsync("CustomCategoryShortcut.HomepageHeaderTop", newhomepageheaderlist);
+            await _settingService.SetSettingAsync("CustomCategoryShortcut.HomepageSectionTop", newhomepagetoplist);
+            await _settingService.SetSettingAsync("CustomCategoryShortcut.HomepageSectionMid", newhomepagemidlist);
+            await _settingService.SetSettingAsync("CustomCategoryShortcut.HomepageSectionBottom", newhomepagebuttomlist);
             await _settingService.SetSettingAsync("CommonSettings.HomepageTopCategories", newHomepageTopCategorieslist);
             await _settingService.SetSettingAsync("CommonSettings.HomepageBottomCategories", newHomepageBottomCategorieslist);
         }

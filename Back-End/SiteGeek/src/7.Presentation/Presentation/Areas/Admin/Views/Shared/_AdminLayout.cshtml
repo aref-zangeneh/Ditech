@@ -257,6 +257,14 @@
 
                     //enable tooltips
                     $('[data-toggle="tooltip"]').tooltip({ placement: 'bottom' });
+
+                    // Move all Bootstrap 4 modals to <body> on load so they never trap behind .modal-backdrop or sticky navbar
+                    $('.modal').appendTo('body');
+                    $(document).on('shown.bs.modal', '.modal', function () {
+                        if (this.parentNode !== document.body) {
+                            $(this).appendTo('body');
+                        }
+                    });
                 });
     </script>
 

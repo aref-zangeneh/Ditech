@@ -1639,7 +1639,7 @@ public partial class MessageTokenProvider : IMessageTokenProvider
     public virtual IEnumerable<string> GetTokenGroups(SMSTemplate smsTemplate)
     {
         //groups depend on which tokens are added at the appropriate methods in IWorkflowMessageService
-        return smsTemplate.Name switch
+        return smsTemplate?.Name switch
         {
             MessageTemplateSystemNames.CustomerRegisteredNotification or
             MessageTemplateSystemNames.CustomerWelcomeMessage or

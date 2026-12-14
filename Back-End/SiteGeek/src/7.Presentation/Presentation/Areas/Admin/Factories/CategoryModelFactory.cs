@@ -268,15 +268,19 @@ namespace Presentation.Areas.Admin.Factories
                 model.CustomerClubPoint = 0;
             }
 
-            var test = await _settingService.GetSettingByKeyAsync<string>("CustomeCategoryShortcut.HomepageSectionBottom");
+            static bool ContainsCategoryId(string csv, int id) =>
+                id > 0 &&
+                !string.IsNullOrWhiteSpace(csv) &&
+                csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                   .Contains(id.ToString(), StringComparer.OrdinalIgnoreCase);
 
             //prepare homepage shortcuts
-            model.ShowInHomepageButtomSection = (await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageSectionBottom")).Contains(model.Id.ToString());
-            model.ShowInHomepageMidSection = (await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageSectionMid")).Contains(model.Id.ToString());
-            model.ShowInHomepageTopSection = (await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageSectionTop")).Contains(model.Id.ToString());
-            model.ShowInHomepageHeaderSection = (await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageHeaderTop")).Contains(model.Id.ToString());
-            model.ShowAsProductCategoryBottom = (await _settingService.GetSettingByKeyAsync<string>("CommonSettings.HomepageBottomCategories")).Contains(model.Id.ToString());
-            model.ShowAsProductCategoryTop = (await _settingService.GetSettingByKeyAsync<string>("CommonSettings.HomepageTopCategories")).Contains(model.Id.ToString());
+            model.ShowInHomepageButtomSection = ContainsCategoryId(await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageSectionBottom"), model.Id);
+            model.ShowInHomepageMidSection = ContainsCategoryId(await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageSectionMid"), model.Id);
+            model.ShowInHomepageTopSection = ContainsCategoryId(await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageSectionTop"), model.Id);
+            model.ShowInHomepageHeaderSection = ContainsCategoryId(await _settingService.GetSettingByKeyAsync<string>("CustomCategoryShortcut.HomepageHeaderTop"), model.Id);
+            model.ShowAsProductCategoryBottom = ContainsCategoryId(await _settingService.GetSettingByKeyAsync<string>("CommonSettings.HomepageBottomCategories"), model.Id);
+            model.ShowAsProductCategoryTop = ContainsCategoryId(await _settingService.GetSettingByKeyAsync<string>("CommonSettings.HomepageTopCategories"), model.Id);
 
             //model.PrimaryStoreCurrencyCode = (await _currencyService.GetCurrencyByIdAsync(_currencySettings.PrimaryStoreCurrencyId)).CurrencyCode;
             model.CategoryNote = category != null ? await _genericAttributeService.GetAttributeAsync<string>(category, SiteGeekCategoryDefaults.CategoryNotes) : "";

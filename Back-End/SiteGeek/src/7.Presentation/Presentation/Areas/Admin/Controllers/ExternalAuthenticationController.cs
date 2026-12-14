@@ -49,11 +49,7 @@ namespace Presentation.Areas.Admin.Controllers
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageExternalAuthenticationMethods))
                 return AccessDeniedView();
 
-            //prepare model
-            var model = _externalAuthenticationMethodModelFactory
-                .PrepareExternalAuthenticationMethodSearchModel(new ExternalAuthenticationMethodSearchModel());
-
-            return View(model);
+            return RedirectToAction("ExternalMethods", "Authentication");
         }
 
         [HttpPost]
@@ -86,9 +82,13 @@ namespace Presentation.Areas.Admin.Controllers
 
             if (model.IsActive)
             {
-                //mark as active
-                _externalAuthenticationSettings.ActiveAuthenticationMethodSystemNames.Add(model.SystemName);
-                await _settingService.SaveSettingAsync(_externalAuthenticationSettings);
+                //mark as active (avoid duplicates)
+                if (!_externalAuthenticationSettings.ActiveAuthenticationMethodSystemNames
+                    .Contains(model.SystemName, StringComparer.OrdinalIgnoreCase))
+                {
+                    _externalAuthenticationSettings.ActiveAuthenticationMethodSystemNames.Add(model.SystemName);
+                    await _settingService.SaveSettingAsync(_externalAuthenticationSettings);
+                }
             }
 
             return new NullJsonResult();

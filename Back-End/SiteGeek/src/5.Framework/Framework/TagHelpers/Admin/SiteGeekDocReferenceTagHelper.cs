@@ -48,8 +48,15 @@ public partial class SiteGeekDocReferenceTagHelper : TagHelper
         //clear the output
         output.SuppressOutput();
 
-        if (_adminAreaSettings.ShowDocumentationReferenceLinks)
+        if (_adminAreaSettings.ShowDocumentationReferenceLinks && !string.IsNullOrWhiteSpace(StringResource))
         {
+            // Strip broken relative / escaped / nopCommerce placeholder anchors (e.g. href=\"TaxProvidersOnAdmin/\" or href=\"{0}\")
+            var sanitized = System.Text.RegularExpressions.Regex.Replace(
+                StringResource,
+                @"<a\b[^>]*href\s*=\s*\\?[""'](?!https?://|/Admin/)[^""']*\\?[""'][^>]*>(.*?)</a>",
+                "$1",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+
             //add wrapper
             if (AddWrapper)
             {
@@ -58,7 +65,7 @@ public partial class SiteGeekDocReferenceTagHelper : TagHelper
                 output.Attributes.SetAttribute("class", "documentation-reference");
             }
 
-            var hintHtml = $"<span>{StringResource}</span>";
+            var hintHtml = $"<span>{sanitized}</span>";
             output.Content.AppendHtml(hintHtml);
         }
 
