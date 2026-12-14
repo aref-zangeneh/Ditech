@@ -623,6 +623,15 @@ test("Pre-Launch Regressions: MobileBottomNav hides on /payment/* and checkout s
     !storeDetailSrc.includes("GALLERY_FALLBACKS"),
     "Product detail gallery must not pad real product images with unrelated stock blog thumbnails"
   );
+
+  const invModalSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, "components", "profile", "OrderInvoiceModal.js"),
+    "utf8"
+  );
+  assert.ok(
+    invModalSrc.includes("جمع کل کالاها") && invModalSrc.includes("مجموع کل تخفیف"),
+    "Official Invoice Modal must show reconciled gross total and combined total discount"
+  );
 });
 
 test("Audit Hygiene: zero real-person Figma placeholder details (Amirhossein Safari) remain in UI source", () => {

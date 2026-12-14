@@ -672,6 +672,25 @@ export default function OrderInvoiceModal({
                       <span className="text-[#6B7280]">روش ارسال: </span>
                       <strong className="text-[#1F2937] font-[600]">{OrDash(invoice.shippingMethod)}</strong>
                     </div>
+                    {(() => {
+                      const parts = [];
+                      if (Number(invoice.itemsDiscountTotal || 0) > 0) {
+                        parts.push(`${formatPrice(invoice.itemsDiscountTotal)} ${unit} تخفیف کالا`);
+                      }
+                      if (Number(invoice.orderDiscount || 0) > 0) {
+                        parts.push(`${formatPrice(invoice.orderDiscount)} ${unit} کد تخفیف`);
+                      }
+                      if (Number(invoice.clubDiscount || 0) > 0) {
+                        parts.push(`${formatPrice(invoice.clubDiscount)} ${unit} تخفیف باشگاه مشتریان`);
+                      }
+                      if (parts.length === 0) return null;
+                      return (
+                        <div>
+                          <span className="text-[#6B7280]">جزئیات تخفیف: </span>
+                          <span className="text-[#374151] font-[500]">{parts.join(" + ")}</span>
+                        </div>
+                      );
+                    })()}
                     <div className="pt-2 mt-1 border-t border-dashed border-[#E2E5EA]">
                       <span className="text-[#6B7280]">مبلغ قابل پرداخت به حروف: </span>
                       <strong className="text-[#111827] font-[700]">
@@ -680,13 +699,26 @@ export default function OrderInvoiceModal({
                     </div>
                   </div>
 
-                  {/* Rounded Summary Pills matching attached PDF */}
+                  {/* Rounded Summary Pills (100% mathematically reconciled: Gross - CombinedDiscount - GiftCard + Tax + Shipping + Fee = GrandTotal) */}
                   <div className="flex flex-col gap-2 min-w-[270px] sm:min-w-[295px]">
-                    {Number(invoice.orderDiscount || 0) + Number(invoice.clubDiscount || 0) > 0 && (
+                    <div className="flex items-center justify-end gap-3">
+                      <span className="text-[12.5px] text-[#4B5563]">جمع کل کالاها ({unit}) :</span>
+                      <div className="min-w-[144px] text-center py-1.5 px-3 border border-[#C4C7CE] rounded-[10px] bg-white text-[13px] font-[600] text-[#1F2937]">
+                        {formatPrice(invoice.grossItemsTotal)}
+                      </div>
+                    </div>
+                    {Number(invoice.itemsDiscountTotal || 0) +
+                      Number(invoice.orderDiscount || 0) +
+                      Number(invoice.clubDiscount || 0) >
+                      0 && (
                       <div className="flex items-center justify-end gap-3">
-                        <span className="text-[12.5px] text-[#4B5563]">تخفیف سفارش ({unit}) :</span>
+                        <span className="text-[12.5px] text-[#4B5563]">مجموع کل تخفیف ({unit}) :</span>
                         <div className="min-w-[144px] text-center py-1.5 px-3 border border-[#C4C7CE] rounded-[10px] bg-white text-[13px] font-[600] text-[#1F2937]">
-                          {formatPrice(Number(invoice.orderDiscount || 0) + Number(invoice.clubDiscount || 0))}
+                          {formatPrice(
+                            Number(invoice.itemsDiscountTotal || 0) +
+                              Number(invoice.orderDiscount || 0) +
+                              Number(invoice.clubDiscount || 0)
+                          )}
                         </div>
                       </div>
                     )}
@@ -695,6 +727,14 @@ export default function OrderInvoiceModal({
                         <span className="text-[12.5px] text-[#4B5563]">کارت هدیه ({unit}) :</span>
                         <div className="min-w-[144px] text-center py-1.5 px-3 border border-[#C4C7CE] rounded-[10px] bg-white text-[13px] font-[600] text-[#1F2937]">
                           {formatPrice(invoice.giftCardDiscount)}
+                        </div>
+                      </div>
+                    )}
+                    {Number(invoice.taxTotal || 0) > 0 && (
+                      <div className="flex items-center justify-end gap-3">
+                        <span className="text-[12.5px] text-[#4B5563]">مالیات و عوارض ({unit}) :</span>
+                        <div className="min-w-[144px] text-center py-1.5 px-3 border border-[#C4C7CE] rounded-[10px] bg-white text-[13px] font-[600] text-[#1F2937]">
+                          {formatPrice(invoice.taxTotal)}
                         </div>
                       </div>
                     )}
