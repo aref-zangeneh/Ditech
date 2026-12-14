@@ -30,6 +30,8 @@ RUN --mount=type=cache,id=daitech-nuget,target=/root/.nuget/packages \
 
 # Copy runtime assets (App_Data, Themes, Areas sitemap/views) not always copied by dotnet publish
 COPY src/7.Presentation/Presentation/App_Data /app/publish/App_Data
+COPY src/7.Presentation/Presentation/wwwroot/css/admin/fonts/FaNum /app/publish/App_Data/InvoiceAssets/fonts
+COPY src/7.Presentation/Presentation/wwwroot/images/daitech-naav.png /app/publish/App_Data/InvoiceAssets/daitech-naav.png
 COPY src/7.Presentation/Presentation/Themes /app/publish/Themes
 COPY src/7.Presentation/Presentation/Areas /app/publish/Areas
 

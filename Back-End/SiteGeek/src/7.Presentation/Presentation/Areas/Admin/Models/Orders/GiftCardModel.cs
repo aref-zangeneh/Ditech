@@ -72,6 +72,7 @@ namespace Presentation.Areas.Admin.Models.Orders
 
         public string PrimaryStoreCurrencyCode { get; set; }
 
+        [SiteGeekResourceDisplayName("Admin.GiftCards.Fields.Name")]
         public string Name { get; set; }
 
         public GiftCardUsageHistorySearchModel GiftCardUsageHistorySearchModel { get; set; }

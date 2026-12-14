@@ -1166,9 +1166,9 @@ namespace Presentation.Areas.Admin.Factories
                 if (!excludeProperties)
                 {
                     model.SelectedCategoryIds = (await _categoryService.GetProductCategoriesByProductIdAsync(product.Id, true))
-                        .Select(productCategory => productCategory.CategoryId).ToList();
+                        .Select(productCategory => productCategory.CategoryId).Distinct().ToList();
                     model.SelectedManufacturerIds = (await _manufacturerService.GetProductManufacturersByProductIdAsync(product.Id, true))
-                        .Select(productManufacturer => productManufacturer.ManufacturerId).ToList();
+                        .Select(productManufacturer => productManufacturer.ManufacturerId).Distinct().ToList();
                 }
 
                 //prepare copy product model
@@ -2035,7 +2035,7 @@ namespace Presentation.Areas.Admin.Factories
                     var picture = (await _pictureService.GetPictureByIdAsync(productPicture.PictureId))
                         ?? throw new Exception("Picture cannot be loaded");
 
-                    productPictureModel.PictureUrl = (await _pictureService.GetPictureUrlAsync(picture)).Url;
+                    productPictureModel.PictureUrl = (await _pictureService.GetPictureUrlAsync(picture, 150)).Url;
 
                     productPictureModel.OverrideAltAttribute = picture.AltAttribute;
                     productPictureModel.OverrideTitleAttribute = picture.TitleAttribute;
@@ -2086,7 +2086,8 @@ namespace Presentation.Areas.Admin.Factories
                     productSpecificationAttributeModel.AttributeTypeName = await _localizationService.GetLocalizedEnumAsync(attribute.AttributeType);
                     productSpecificationAttributeModel.AttributeId = specAttribute.Id;
                     productSpecificationAttributeModel.AttributeName = await GetSpecificationAttributeNameAsync(specAttribute);
-                    productSpecificationAttributeModel.DisplayOrder = specAttribute.DisplayOrder;
+                    productSpecificationAttributeModel.DisplayOrder = attribute.DisplayOrder;
+                    productSpecificationAttributeModel.Highlight = attribute.Highlight;
                     switch (attribute.AttributeType)
                     {
                         case SpecificationAttributeType.Option:
@@ -2792,7 +2793,7 @@ namespace Presentation.Areas.Admin.Factories
                 Id = productPicture.Id,
                 ProductId = productPicture.ProductId,
                 PictureId = productPicture.PictureId,
-                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId),
+                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId, 100),
                 DisplayOrder = productPicture.DisplayOrder
             }).ToListAsync();
 
@@ -3001,7 +3002,7 @@ namespace Presentation.Areas.Admin.Factories
                 Id = productPicture.Id,
                 ProductId = productPicture.ProductId,
                 PictureId = productPicture.PictureId,
-                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId),
+                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId, 100),
                 DisplayOrder = productPicture.DisplayOrder
             }).ToListAsync();
 

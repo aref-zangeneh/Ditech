@@ -3,15 +3,15 @@
 @model PaymentMethodConfig
 
 @{
-    ViewBag.PageTitle = $"ویرایش روش پرداخت - {Model.Title}";
+    ViewBag.PageTitle = $"ویرایش درگاه پرداخت - {Model.Title}";
     Html.SetActiveMenuItemSystemName("Payment methods");
 }
 
-<form asp-action="EditMethod" method="post">
+<form asp-action="EditMethod" method="post" enctype="multipart/form-data">
     @Html.AntiForgeryToken()
     <div class="content-header clearfix">
         <h1 class="float-left">
-            ویرایش روش پرداخت: @Model.Title
+            ویرایش درگاه / روش پرداخت: @Model.Title
             <small>
                 <i class="fas fa-arrow-circle-left"></i>
                 <a asp-action="Methods">بازگشت به لیست روش‌های پرداخت</a>

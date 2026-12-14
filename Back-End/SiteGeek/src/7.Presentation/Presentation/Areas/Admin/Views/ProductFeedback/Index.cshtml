@@ -1,0 +1,119 @@
+@using Presentation.Areas.Admin.Controllers
+@model List<ProductFeedbackItemViewModel>
+
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "گزارش‌های نارضایتی محصول";
+    SiteGeekHtml.SetActiveMenuItemSystemName("ProductFeedback");
+
+    var totalCount = (int)(ViewBag.TotalCount ?? 0);
+    var pendingCount = (int)(ViewBag.PendingCount ?? 0);
+    var selectedStatus = (string)(ViewBag.SelectedStatus ?? "all");
+    var searchQuery = (string)(ViewBag.SearchQuery ?? "");
+}
+
+<div class="content-header clearfix" dir="rtl" style="text-align: right;">
+    <h1 class="float-right">
+        گزارش‌های نارضایتی محصول
+        @if (pendingCount > 0)
+        {
+            <span class="badge badge-warning mr-2" style="font-size: 13px;">@pendingCount گزارش جدید</span>
+        }
+    </h1>
+</div>
+
+<section class="content" dir="rtl" style="text-align: right;">
+    <div class="container-fluid">
+        <div class="card card-default">
+            <div class="card-body">
+                <form method="get" asp-action="Index" class="form-row align-items-end">
+                    <div class="col-md-5 mb-2">
+                        <label>جستجو در نام محصول، نویسنده یا متن گزارش</label>
+                        <input type="text" name="q" value="@searchQuery" dir="rtl" class="form-control" placeholder="نام کالا یا متن دلیل نارضایتی..." />
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label>وضعیت</label>
+                        <select name="status" class="form-control">
+                            <option value="all" selected="@(selectedStatus == "all")">همه گزارش‌ها (@totalCount)</option>
+                            <option value="pending" selected="@(selectedStatus == "pending")">در انتظار بررسی (@pendingCount)</option>
+                            <option value="reviewed" selected="@(selectedStatus == "reviewed")">بررسی‌شده</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 mb-2">
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="fas fa-search"></i> فیلتر
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card card-default">
+            <div class="card-body table-responsive p-0">
+                @if (Model == null || Model.Count == 0)
+                {
+                    <div class="p-4 text-center text-muted">
+                        هنوز گزارشی ثبت نشده است.
+                    </div>
+                }
+                else
+                {
+                    <table class="table table-hover table-bordered mb-0">
+                        <thead>
+                            <tr>
+                                <th style="width: 70px;">شناسه</th>
+                                <th>محصول</th>
+                                <th style="width: 160px;">کاربر</th>
+                                <th>دلیل نارضایتی</th>
+                                <th style="width: 120px;">وضعیت</th>
+                                <th style="width: 150px;">تاریخ ثبت (UTC)</th>
+                                <th style="width: 210px;">عملیات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model)
+                            {
+                                <tr>
+                                    <td>#@item.Id</td>
+                                    <td>
+                                        <a href="@Url.Action("Edit", "Product", new { id = item.ProductId })" target="_blank">
+                                            @(string.IsNullOrWhiteSpace(item.ProductTitle) ? $"محصول #{item.ProductId}" : item.ProductTitle)
+                                        </a>
+                                    </td>
+                                    <td>@item.Author</td>
+                                    <td style="white-space: pre-wrap;">@item.Reason</td>
+                                    <td>
+                                        @if (item.Reviewed)
+                                        {
+                                            <span class="badge badge-success">بررسی‌شده</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-warning">جدید</span>
+                                        }
+                                    </td>
+                                    <td dir="ltr">@item.CreatedOnUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td>
+                                        <form method="post" asp-action="MarkReviewed" style="display: inline-block;">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <input type="hidden" name="reviewed" value="@(!item.Reviewed)" />
+                                            <button type="submit" class="btn btn-sm @(item.Reviewed ? "btn-outline-secondary" : "btn-success")">
+                                                @(item.Reviewed ? "علامت جدید" : "تایید بررسی")
+                                            </button>
+                                        </form>
+                                        <form method="post" asp-action="Delete" style="display: inline-block;" onsubmit="return confirm('آیا از حذف این گزارش مطمئن هستید؟');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-sm btn-danger">حذف</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+</section>

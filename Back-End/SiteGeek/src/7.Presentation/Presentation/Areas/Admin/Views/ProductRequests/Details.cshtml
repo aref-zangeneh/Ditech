@@ -1,0 +1,130 @@
+@model SharedKernel.Settings.ProductRequests.ProductRequestRecord
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "جزئیات درخواست محصول";
+    SiteGeekHtml.SetActiveMenuItemSystemName("ProductRequests");
+}
+
+<style>
+    .daitech-pr-rtl { direction: rtl; text-align: right; }
+    .daitech-pr-rtl .form-control, .daitech-pr-rtl select, .daitech-pr-rtl textarea { text-align: right; }
+</style>
+
+<div class="content-header clearfix daitech-pr-rtl">
+    <h1 class="float-right" style="margin:0;">
+        جزئیات درخواست محصول <code dir="ltr">@Model.TrackingCode</code>
+    </h1>
+    <div class="float-left">
+        <a asp-action="Index" class="btn btn-default btn-sm">
+            <i class="fas fa-arrow-right ml-1"></i> بازگشت به لیست درخواست‌ها
+        </a>
+    </div>
+</div>
+
+<section class="content daitech-pr-rtl">
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card card-default" style="border-top:3px solid #F57313;">
+                    <div class="card-header">
+                        <h3 class="card-title float-right" style="margin:0;">مشخصات محصول درخواستی و اطلاعات تماس</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-md-12 mb-3">
+                                <div class="text-muted small">نام محصول</div>
+                                <div class="font-weight-bold" style="font-size:15px;">@Model.ProductName</div>
+                            </div>
+                            <div class="col-md-12 mb-3">
+                                <div class="text-muted small">لینک محصول (در سایت تولید کننده یا سایر فروشگاه‌ها)</div>
+                                @if (!string.IsNullOrWhiteSpace(Model.ProductUrl))
+                                {
+                                    <div dir="ltr" class="text-right">
+                                        <a href="@Model.ProductUrl" target="_blank" rel="noopener noreferrer" style="color:#F57313; word-break:break-all;">
+                                            @Model.ProductUrl <i class="fas fa-external-link-alt ml-1 small"></i>
+                                        </a>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="text-muted">ثبت نشده</div>
+                                }
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <div class="text-muted small">شماره تماس</div>
+                                <div class="font-weight-bold" dir="ltr">@Model.Phone</div>
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <div class="text-muted small">ایمیل</div>
+                                <div class="font-weight-bold" dir="ltr">@(string.IsNullOrWhiteSpace(Model.Email) ? "ثبت نشده" : Model.Email)</div>
+                            </div>
+                        </div>
+
+                        <hr />
+
+                        <div class="mb-3">
+                            <div class="text-muted small mb-2">توضیحات</div>
+                            <div class="p-3 rounded" style="background:#F4F5FA; white-space:pre-line; line-height:2;">
+                                @(string.IsNullOrWhiteSpace(Model.Description) ? "توضیح اضافه‌ای ثبت نشده است." : Model.Description)
+                            </div>
+                        </div>
+
+                        <div class="text-muted small">
+                            تاریخ ثبت (UTC): <code dir="ltr">@Model.CreatedOnUtc.ToString("yyyy-MM-dd HH:mm:ss")</code>
+                            @if (!string.IsNullOrWhiteSpace(Model.IpAddress))
+                            {
+                                <span class="mr-3">آی‌پی فرستنده: <code dir="ltr">@Model.IpAddress</code></span>
+                            }
+                            @if (Model.CustomerId.HasValue)
+                            {
+                                <span class="mr-3">شناسه کاربر: <code>#@Model.CustomerId</code></span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card card-default">
+                    <div class="card-header">
+                        <h3 class="card-title float-right" style="margin:0;">مدیریت وضعیت تأمین و یادداشت داخلی</h3>
+                    </div>
+                    <div class="card-body">
+                        <form asp-action="UpdateStatus" method="post">
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <input type="hidden" name="isRead" value="true" />
+
+                            <div class="form-group">
+                                <label class="font-weight-bold">وضعیت پیگیری</label>
+                                <select name="status" class="form-control">
+                                    <option value="new" selected="@(Model.Status == "new" ? "selected" : null)">جدید</option>
+                                    <option value="sourcing" selected="@(Model.Status == "sourcing" ? "selected" : null)">در حال پیگیری تأمین</option>
+                                    <option value="available" selected="@(Model.Status == "available" ? "selected" : null)">موجود شد / اطلاع‌رسانی شد</option>
+                                    <option value="unavailable" selected="@(Model.Status == "unavailable" ? "selected" : null)">عدم امکان تأمین</option>
+                                    <option value="archived" selected="@(Model.Status == "archived" ? "selected" : null)">بایگانی شده</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="font-weight-bold">یادداشت / نتیجه بررسی تأمین</label>
+                                <textarea name="adminNote" rows="4" class="form-control" placeholder="قیمت استعلام‌شده، زمان تأمین یا نتیجه تماس با مشتری...">@Model.AdminNote</textarea>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary btn-block" style="background:#F57313; border-color:#F57313;">
+                                <i class="fas fa-save ml-1"></i> ذخیره تغییرات
+                            </button>
+                        </form>
+
+                        <hr />
+
+                        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('آیا از حذف کامل این درخواست محصول مطمئن هستید؟');">
+                            <button type="submit" class="btn btn-outline-danger btn-block btn-sm">
+                                <i class="fas fa-trash ml-1"></i> حذف این درخواست
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

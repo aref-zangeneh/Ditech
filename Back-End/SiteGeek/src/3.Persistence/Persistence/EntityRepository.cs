@@ -419,6 +419,21 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
     }
 
     /// <summary>
+    /// Invalidates all static cache entries associated with <typeparamref name="TEntity"/>.
+    /// Ensures CRUD mutations immediately reflect in Admin & API queries even when no dedicated
+    /// CacheEventConsumer exists for the entity type (e.g. ShippingMethod, TaxCategory, StateProvince).
+    /// </summary>
+    protected virtual async Task ClearEntityCacheAsync()
+    {
+        if (_staticCacheManager == null)
+            return;
+
+        await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<TEntity>.Prefix);
+        await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<TEntity>.AllPrefix);
+        await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<TEntity>.ByIdsPrefix);
+    }
+
+    /// <summary>
     /// Insert the entity entry
     /// </summary>
     /// <param name="entity">Entity entry</param>
@@ -429,6 +444,8 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
         ArgumentNullException.ThrowIfNull(entity);
 
         await _dataProvider.InsertEntityAsync(entity);
+
+        await ClearEntityCacheAsync();
 
         //event notification
         if (publishEvent)
@@ -464,6 +481,8 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
         using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
         await _dataProvider.BulkInsertEntitiesAsync(entities);
         transaction.Complete();
+
+        await ClearEntityCacheAsync();
 
         if (!publishEvent)
             return;
@@ -520,6 +539,8 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
 
         await _dataProvider.UpdateEntityAsync(entity);
 
+        await ClearEntityCacheAsync();
+
         //event notification
         if (publishEvent)
             await _eventPublisher.EntityUpdatedAsync(entity);
@@ -555,6 +576,8 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
             return;
 
         await _dataProvider.UpdateEntitiesAsync(entities);
+
+        await ClearEntityCacheAsync();
 
         //event notification
         if (!publishEvent)
@@ -607,6 +630,8 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
                 await _dataProvider.DeleteEntityAsync(entity);
                 break;
         }
+
+        await ClearEntityCacheAsync();
 
         //event notification
         if (publishEvent)
@@ -666,6 +691,8 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
 
         transaction.Complete();
 
+        await ClearEntityCacheAsync();
+
         //event notification
         if (!publishEvent)
             return;
@@ -723,6 +750,8 @@ public partial class EntityRepository<TEntity> : IRepository<TEntity> where TEnt
         using var transaction = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
         var countDeletedRecords = await _dataProvider.BulkDeleteEntitiesAsync(predicate);
         transaction.Complete();
+
+        await ClearEntityCacheAsync();
 
         return countDeletedRecords;
     }

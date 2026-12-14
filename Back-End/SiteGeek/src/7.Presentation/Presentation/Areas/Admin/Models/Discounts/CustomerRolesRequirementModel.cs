@@ -1,3 +1,4 @@
+using Framework.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace Presentation.Areas.Admin.Models.Discounts
@@ -9,6 +10,7 @@ namespace Presentation.Areas.Admin.Models.Discounts
             AvailableCustomerRoles = new List<SelectListItem>();
         }
 
+        [SiteGeekResourceDisplayName("Plugins.DiscountRules.CustomerRoles.Fields.CustomerRole")]
         public int CustomerRoleId { get; set; }
         public int DiscountId { get; set; }
         public int RequirementId { get; set; }

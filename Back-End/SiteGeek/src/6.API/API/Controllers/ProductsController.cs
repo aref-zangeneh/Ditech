@@ -1,11 +1,15 @@
 using Domain.Entities.Catalog;
 using Domain.Entities.Catalog.Enums;
 using Domain.Entities.Common;
+using Domain.Entities.Configuration;
+using Domain.Entities.Discounts;
+using Domain.Entities.Discounts.Enums;
 using Domain.Entities.Festival;
 using Domain.Entities.Guaranties;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using SharedKernel.Settings.Storefront;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -38,6 +42,9 @@ public class ProductsController : ControllerBase
     private readonly IRepository<CrossSellProduct> _crossSellRepository;
     private readonly IRepository<GenericAttribute> _genericAttributeRepository;
     private readonly IRepository<ProductReview> _reviewRepository;
+    private readonly IRepository<Setting> _settingRepository;
+    private readonly IRepository<Discount> _discountRepository;
+    private readonly IRepository<DiscountProductMapping> _discountProductMappingRepository;
 
     public ProductsController(
         IRepository<Product> productRepository,
@@ -61,7 +68,10 @@ public class ProductsController : ControllerBase
         IRepository<FestivalItem> festivalItemRepository,
         IRepository<CrossSellProduct> crossSellRepository,
         IRepository<GenericAttribute> genericAttributeRepository,
-        IRepository<ProductReview> reviewRepository)
+        IRepository<ProductReview> reviewRepository,
+        IRepository<Setting> settingRepository,
+        IRepository<Discount> discountRepository,
+        IRepository<DiscountProductMapping> discountProductMappingRepository)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -85,6 +95,86 @@ public class ProductsController : ControllerBase
         _crossSellRepository = crossSellRepository;
         _genericAttributeRepository = genericAttributeRepository;
         _reviewRepository = reviewRepository;
+        _settingRepository = settingRepository;
+        _discountRepository = discountRepository;
+        _discountProductMappingRepository = discountProductMappingRepository;
+    }
+
+    private async Task<Dictionary<int, string>> LoadGuarantyLabelMapAsync()
+    {
+        var all = (await _guarantyRepository.GetAllAsync(q => q.Where(g => !g.IsDeleted))).ToList();
+        var byId = all.ToDictionary(g => g.Id);
+        var map = new Dictionary<int, string>();
+        foreach (var g in all)
+        {
+            if (string.IsNullOrWhiteSpace(g.Name)) continue;
+            var name = g.Name.Trim();
+            if (g.ParentId.HasValue && byId.TryGetValue(g.ParentId.Value, out var parent) && !string.IsNullOrWhiteSpace(parent.Name))
+            {
+                var pName = parent.Name.Trim();
+                map[g.Id] = name.Contains(pName, StringComparison.OrdinalIgnoreCase)
+                    ? (name.Contains("گارانتی") ? name : $"گارانتی {name}")
+                    : (name.Contains("گارانتی") ? $"{name} ({pName})" : $"گارانتی {name} ({pName})");
+            }
+            else
+            {
+                map[g.Id] = name.Contains("گارانتی") ? name : $"گارانتی {name}";
+            }
+        }
+        return map;
+    }
+
+    private async Task<Dictionary<int, decimal>> LoadActiveProductDiscountMapAsync(IEnumerable<Product> products)
+    {
+        var prodList = products.ToList();
+        var result = new Dictionary<int, decimal>();
+        if (prodList.Count == 0) return result;
+
+        var now = DateTime.UtcNow;
+        var activeDiscounts = (await _discountRepository.GetAllAsync(
+            q => q.Where(d => d.IsActive && !d.RequiresCouponCode && d.DiscountTypeId == (int)DiscountType.AssignedToSkus)))
+            .Where(d => (!d.StartDateUtc.HasValue || d.StartDateUtc.Value <= now)
+                     && (!d.EndDateUtc.HasValue || d.EndDateUtc.Value >= now))
+            .ToDictionary(d => d.Id);
+
+        if (activeDiscounts.Count == 0) return result;
+
+        var prodIds = prodList.Select(p => p.Id).ToHashSet();
+        var mappings = (await _discountProductMappingRepository.GetAllAsync(
+            q => q.Where(m => prodIds.Contains(m.EntityId))))
+            .Where(m => activeDiscounts.ContainsKey(m.DiscountId))
+            .GroupBy(m => m.EntityId)
+            .ToDictionary(g => g.Key, g => g.Select(x => activeDiscounts[x.DiscountId]).ToList());
+
+        foreach (var p in prodList)
+        {
+            if (p.Price <= 0 || !mappings.TryGetValue(p.Id, out var dList) || dList.Count == 0)
+                continue;
+
+            decimal best = 0m;
+            foreach (var d in dList)
+            {
+                decimal amt = d.UsePercentage
+                    ? Math.Round(p.Price * d.DiscountPercentage / 100m, 0, MidpointRounding.AwayFromZero)
+                    : d.DiscountAmount;
+                if (d.UsePercentage && d.MaximumDiscountAmount.HasValue && d.MaximumDiscountAmount.Value > 0 && amt > d.MaximumDiscountAmount.Value)
+                    amt = d.MaximumDiscountAmount.Value;
+                if (amt > best) best = amt;
+            }
+
+            if (best > 0m)
+                result[p.Id] = Math.Min(p.Price, best);
+        }
+
+        return result;
+    }
+
+    private async Task<SearchAndOffersConfig> LoadSearchAndOffersConfigAsync()
+    {
+        var setting = (await _settingRepository.GetAllAsync(
+            q => q.Where(s => s.Name.ToLower() == SearchAndOffersConfig.SettingKey && s.StoreId == 0),
+            includeDeleted: false)).FirstOrDefault();
+        return SearchAndOffersConfig.DeserializeOrDefault(setting?.Value);
     }
 
     [HttpGet]
@@ -178,8 +268,12 @@ public class ProductsController : ControllerBase
             }
         }
 
+        var guarantyLabels = await LoadGuarantyLabelMapAsync();
+        var productDiscounts = await LoadActiveProductDiscountMapAsync(workingProducts);
         var productById = workingProducts.ToDictionary(p => p.Id);
-        var allDtos = workingProducts.Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages)).ToList();
+        var allDtos = workingProducts
+            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, guarantyLabels, productDiscounts))
+            .ToList();
         IEnumerable<ProductDto> filtered = allDtos;
 
         Dictionary<int, int> searchScores = null;
@@ -500,15 +594,9 @@ public class ProductsController : ControllerBase
                 g => g.Key,
                 g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
 
-        var dto = MapToDto(product, prodCats, prodBrands, prodPictures, prodBrandImages);
-
-        // Load Guaranty title if assigned in Admin
-        if (product.GuarantyId.HasValue && product.GuarantyId.Value > 0)
-        {
-            var guaranty = await _guarantyRepository.GetByIdAsync(product.GuarantyId.Value);
-            if (guaranty != null && !guaranty.IsDeleted && !string.IsNullOrWhiteSpace(guaranty.Name))
-                dto.WarrantyTitle = guaranty.Name;
-        }
+        var guarantyLabels = await LoadGuarantyLabelMapAsync();
+        var productDiscounts = await LoadActiveProductDiscountMapAsync(new[] { product });
+        var dto = MapToDto(product, prodCats, prodBrands, prodPictures, prodBrandImages, guarantyLabels, productDiscounts);
 
         // Load Specification Attributes configured in Admin
         var productSpecs = (await _productSpecRepository.GetAllAsync(
@@ -1092,7 +1180,8 @@ public class ProductsController : ControllerBase
         foreach (var p in allProducts.Where(p => p.OldPrice > p.Price && p.Price > 0).OrderByDescending(p => (p.OldPrice - p.Price) / p.OldPrice))
         {
             if (!includedProductIds.Add(p.Id)) continue;
-            offerEntries.Add((p, p.Price, p.OldPrice, "تخفیف شگفت‌انگیز", null));
+            var fallbackEndUtc = now.Date.AddDays(2);
+            offerEntries.Add((p, p.Price, p.OldPrice, "تخفیف شگفت‌انگیز", fallbackEndUtc));
         }
 
         // Load Specification Attributes for all offer products in one batch
@@ -1212,6 +1301,401 @@ public class ProductsController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("offers/campaign")]
+    [HttpGet("/api/offers/campaign")]
+    public async Task<IActionResult> GetOffersCampaign()
+    {
+        var now = DateTime.UtcNow;
+
+        var activeFestivals = (await _festivalRepository.GetAllAsync(
+            q => q.Where(f => f.Published && !f.Deleted),
+            includeDeleted: false))
+            .Where(f => (f.StartDate == default || f.StartDate <= now) && (f.EndDate == default || f.EndDate > now))
+            .OrderBy(f => f.EndDate == default ? DateTime.MaxValue : f.EndDate)
+            .ToList();
+
+        var primaryFestival = activeFestivals.FirstOrDefault();
+        var adminConfig = await LoadSearchAndOffersConfigAsync();
+
+        var discountedProducts = (await _productRepository.GetAllAsync(
+            q => q.Where(p => p.Published && !p.Deleted && p.OldPrice > p.Price && p.Price > 0),
+            includeDeleted: false)).ToList();
+
+        var maxOffPercent = discountedProducts.Count > 0
+            ? discountedProducts.Max(p => (int)Math.Round((double)((p.OldPrice - p.Price) / p.OldPrice * 100m)))
+            : 0;
+
+        var expiresAtUtc = adminConfig.OffersBannerEndDateUtc.HasValue && adminConfig.OffersBannerEndDateUtc.Value > now
+            ? DateTime.SpecifyKind(adminConfig.OffersBannerEndDateUtc.Value, DateTimeKind.Utc)
+            : (primaryFestival != null && primaryFestival.EndDate > now
+                ? DateTime.SpecifyKind(primaryFestival.EndDate, DateTimeKind.Utc)
+                : now.Date.AddDays(2));
+
+        var resolvedTitle = !string.IsNullOrWhiteSpace(adminConfig.OffersBannerTitle)
+            ? adminConfig.OffersBannerTitle
+            : (!string.IsNullOrWhiteSpace(primaryFestival?.Name)
+                ? primaryFestival.Name.Trim()
+                : "تخفیف‌های شگفت‌انگیز");
+
+        return Ok(new
+        {
+            title = resolvedTitle,
+            subtitle = adminConfig.OffersBannerSubtitle,
+            activeFestivalName = primaryFestival?.Name ?? string.Empty,
+            expiresAtUtc,
+            totalProducts = discountedProducts.Count,
+            maxOffPercent
+        });
+    }
+
+    [HttpGet("compare")]
+    [HttpGet("/api/compare")]
+    public async Task<IActionResult> CompareProducts([FromQuery] string ids = "")
+    {
+        var requestedIds = ParseCsv(ids)
+            .Select(s => int.TryParse(s, out var v) ? v : 0)
+            .Where(v => v > 0)
+            .Distinct()
+            .Take(4)
+            .ToList();
+
+        var allPublished = (await _productRepository.GetAllAsync(
+            q => q.Where(p => p.Published && !p.Deleted),
+            includeDeleted: false)).ToList();
+        var productMap = allPublished.ToDictionary(p => p.Id);
+
+        var selectedEntities = requestedIds
+            .Where(id => productMap.ContainsKey(id))
+            .Select(id => productMap[id])
+            .ToList();
+
+        var categories = (await _categoryRepository.GetAllAsync(
+            q => q.Where(c => c.Published && !c.Deleted),
+            includeDeleted: false)).ToDictionary(c => c.Id, c => c.Name);
+
+        var brandsList = (await _manufacturerRepository.GetAllAsync(q => q, includeDeleted: false)).ToList();
+        var brands = brandsList.ToDictionary(m => m.Id, m => m.Name);
+        var brandImages = brandsList.ToDictionary(m => m.Id, ResolveBrandImage);
+
+        var allProdCats = (await _productCategoryRepository.GetAllAsync(q => q)).ToList();
+        var prodCats = allProdCats
+            .GroupBy(pc => pc.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => categories.TryGetValue(x.CategoryId, out var n) ? n : null)
+                      .Where(n => !string.IsNullOrEmpty(n))
+                      .Distinct()
+                      .ToList());
+
+        var allProdBrands = (await _productManufacturerRepository.GetAllAsync(q => q)).ToList();
+        var prodBrands = allProdBrands
+            .GroupBy(pm => pm.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => brands.TryGetValue(x.ManufacturerId, out var n) ? n : null)
+                      .Where(n => !string.IsNullOrEmpty(n))
+                      .ToList());
+        var prodBrandImages = allProdBrands
+            .GroupBy(pm => pm.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => brandImages.TryGetValue(x.ManufacturerId, out var img) ? img : string.Empty)
+                      .FirstOrDefault(img => !string.IsNullOrEmpty(img)) ?? string.Empty);
+
+        var prodPictures = (await _productPictureRepository.GetAllAsync(q => q))
+            .GroupBy(pp => pp.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
+
+        var selectedIdSet = selectedEntities.Select(p => p.Id).ToHashSet();
+
+        // Load full specification attributes for selected products
+        var specsRaw = selectedIdSet.Count > 0
+            ? (await _productSpecRepository.GetAllAsync(
+                q => q.Where(s => selectedIdSet.Contains(s.ProductId)).OrderBy(s => s.DisplayOrder))).ToList()
+            : new List<ProductSpecificationAttribute>();
+
+        var optIds = specsRaw.Select(s => s.SpecificationAttributeOptionId).Distinct().ToList();
+        var optsMap = optIds.Count > 0
+            ? (await _specOptionRepository.GetAllAsync(q => q.Where(o => optIds.Contains(o.Id)))).ToDictionary(o => o.Id)
+            : new Dictionary<int, SpecificationAttributeOption>();
+
+        var saIds = optsMap.Values.Select(o => o.SpecificationAttributeId).Distinct().ToList();
+        var saMap = saIds.Count > 0
+            ? (await _specAttributeRepository.GetAllAsync(q => q.Where(a => saIds.Contains(a.Id)))).ToDictionary(a => a.Id)
+            : new Dictionary<int, SpecificationAttribute>();
+
+        var specsByProd = specsRaw.GroupBy(s => s.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var comparedDtos = new List<ProductDto>();
+        var specLookupPerProduct = new List<Dictionary<string, string>>();
+        var orderedSpecNames = new List<string>();
+        var seenSpecNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var compareGuaranties = await LoadGuarantyLabelMapAsync();
+        var compareDiscounts = await LoadActiveProductDiscountMapAsync(allPublished);
+        foreach (var p in selectedEntities)
+        {
+            var dto = MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, compareGuaranties, compareDiscounts);
+            var prodSpecMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            if (specsByProd.TryGetValue(p.Id, out var pSpecs))
+            {
+                foreach (var s in pSpecs)
+                {
+                    var val = s.CustomValue ?? string.Empty;
+                    var name = string.Empty;
+                    if (optsMap.TryGetValue(s.SpecificationAttributeOptionId, out var opt))
+                    {
+                        if (string.IsNullOrWhiteSpace(val)) val = opt.Name;
+                        if (saMap.TryGetValue(opt.SpecificationAttributeId, out var sa)) name = sa.Name;
+                    }
+                    if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(val))
+                    {
+                        dto.Specifications.Add(new ProductSpecDto
+                        {
+                            Name = name.Trim(),
+                            Value = val.Trim(),
+                            Highlight = s.Highlight
+                        });
+
+                        if (prodSpecMap.TryGetValue(name.Trim(), out var prevVal))
+                            prodSpecMap[name.Trim()] = $"{prevVal}، {val.Trim()}";
+                        else
+                            prodSpecMap[name.Trim()] = val.Trim();
+
+                        if (seenSpecNames.Add(name.Trim()))
+                            orderedSpecNames.Add(name.Trim());
+                    }
+                }
+            }
+
+            comparedDtos.Add(dto);
+            specLookupPerProduct.Add(prodSpecMap);
+        }
+
+        static bool RowHasDifference(List<string> vals)
+        {
+            var distinct = vals
+                .Select(v => (v ?? string.Empty).Trim())
+                .Where(v => v != "—" && v.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            return distinct > 1;
+        }
+
+        // Group 1: مشخصات عمومی (General attributes always aligned across compared products)
+        var generalRows = new List<object>();
+        if (comparedDtos.Count > 0)
+        {
+            void AddGeneralRow(string label, Func<ProductDto, string> selector)
+            {
+                var vals = comparedDtos.Select(d =>
+                {
+                    var v = selector(d);
+                    return string.IsNullOrWhiteSpace(v) ? "—" : v;
+                }).ToList();
+                generalRows.Add(new { name = label, values = vals, hasDifference = RowHasDifference(vals) });
+            }
+
+            AddGeneralRow("برند سازنده", d => d.Brand);
+            AddGeneralRow("دسته‌بندی", d => d.Category);
+            AddGeneralRow("کد کالا (SKU)", d => d.Sku);
+            AddGeneralRow("گارانتی و خدمات", d => d.WarrantyTitle);
+            AddGeneralRow("وضعیت موجودی", d => d.AvailabilityLabel);
+            AddGeneralRow("نوع محصول", d => d.IsBundle ? "پکیج باندل" : "کالای تکی");
+        }
+
+        // Group 2: مشخصات فنی (All technical specification attributes unified across selected products)
+        var technicalRows = new List<object>();
+        foreach (var specName in orderedSpecNames)
+        {
+            var vals = specLookupPerProduct
+                .Select(map => map.TryGetValue(specName, out var v) && !string.IsNullOrWhiteSpace(v) ? v : "—")
+                .ToList();
+            technicalRows.Add(new { name = specName, values = vals, hasDifference = RowHasDifference(vals) });
+        }
+
+        var specGroups = new List<object>();
+        if (generalRows.Count > 0)
+            specGroups.Add(new { groupName = "مشخصات عمومی", rows = generalRows });
+        if (technicalRows.Count > 0)
+            specGroups.Add(new { groupName = "مشخصات فنی", rows = technicalRows });
+
+        // Related products from same categories (excluding already-compared products)
+        var targetCategories = comparedDtos
+            .SelectMany(d => d.Categories)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var relatedEntities = allPublished
+            .Where(p => !selectedIdSet.Contains(p.Id))
+            .OrderByDescending(p =>
+                prodCats.TryGetValue(p.Id, out var c) && c.Any(cn => targetCategories.Contains(cn)) ? 1 : 0)
+            .ThenByDescending(p => p.StockQuantity > 0 ? 1 : 0)
+            .ThenByDescending(p => p.Id)
+            .Take(8)
+            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, compareGuaranties, compareDiscounts))
+            .ToList();
+
+        return Ok(new
+        {
+            maxSlots = 4,
+            products = comparedDtos,
+            specGroups,
+            relatedProducts = relatedEntities
+        });
+    }
+
+    [HttpGet("search/suggestions")]
+    [HttpGet("/api/search/suggestions")]
+    public async Task<IActionResult> GetSearchSuggestions([FromQuery] string q = "", [FromQuery] int limit = 6)
+    {
+        limit = Math.Clamp(limit, 1, 12);
+        var trimmedQuery = (q ?? string.Empty).Trim();
+        var normQuery = NormalizeSearchText(trimmedQuery);
+
+        var allProducts = (await _productRepository.GetAllAsync(
+            query => query.Where(p => p.Published && !p.Deleted),
+            includeDeleted: false)).ToList();
+
+        var allCategories = (await _categoryRepository.GetAllAsync(
+            query => query.Where(c => c.Published && !c.Deleted).OrderBy(c => c.DisplayOrder).ThenBy(c => c.Id),
+            includeDeleted: false)).ToList();
+        var catNameMap = allCategories.ToDictionary(c => c.Id, c => c.Name);
+
+        var allBrands = (await _manufacturerRepository.GetAllAsync(
+            query => query.Where(m => m.Published && !m.Deleted).OrderBy(m => m.DisplayOrder).ThenBy(m => m.Id),
+            includeDeleted: false)).ToList();
+        var brandNameMap = allBrands.ToDictionary(m => m.Id, m => m.Name);
+        var brandImgMap = allBrands.ToDictionary(m => m.Id, ResolveBrandImage);
+
+        var prodCatsRaw = (await _productCategoryRepository.GetAllAsync(query => query)).ToList();
+        var prodCats = prodCatsRaw
+            .GroupBy(pc => pc.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => catNameMap.TryGetValue(x.CategoryId, out var n) ? n : null)
+                      .Where(n => !string.IsNullOrEmpty(n))
+                      .Distinct()
+                      .ToList());
+
+        var prodBrandsRaw = (await _productManufacturerRepository.GetAllAsync(query => query)).ToList();
+        var prodBrands = prodBrandsRaw
+            .GroupBy(pm => pm.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => brandNameMap.TryGetValue(x.ManufacturerId, out var n) ? n : null)
+                      .Where(n => !string.IsNullOrEmpty(n))
+                      .ToList());
+        var prodBrandImages = prodBrandsRaw
+            .GroupBy(pm => pm.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => brandImgMap.TryGetValue(x.ManufacturerId, out var img) ? img : string.Empty)
+                      .FirstOrDefault(img => !string.IsNullOrEmpty(img)) ?? string.Empty);
+
+        var prodPictures = (await _productPictureRepository.GetAllAsync(query => query))
+            .GroupBy(pp => pp.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").ToList());
+
+        var publishedIds = allProducts.Select(p => p.Id).ToHashSet();
+        var catCounts = prodCatsRaw
+            .Where(pc => publishedIds.Contains(pc.ProductId))
+            .GroupBy(pc => pc.CategoryId)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var brandCounts = prodBrandsRaw
+            .Where(pm => publishedIds.Contains(pm.ProductId))
+            .GroupBy(pm => pm.ManufacturerId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var searchConfig = await LoadSearchAndOffersConfigAsync();
+        var popularSearches = searchConfig.PopularSearches;
+
+        var matchedCategories = allCategories
+            .Where(c => string.IsNullOrEmpty(normQuery) || NormalizeSearchText(c.Name).Contains(normQuery))
+            .OrderByDescending(c => catCounts.TryGetValue(c.Id, out var cnt) ? cnt : 0)
+            .Take(6)
+            .Select(c => new
+            {
+                id = c.Id,
+                name = c.Name,
+                count = catCounts.TryGetValue(c.Id, out var cnt) ? cnt : 0
+            })
+            .ToList();
+
+        var matchedBrands = allBrands
+            .Where(b => string.IsNullOrEmpty(normQuery) || NormalizeSearchText(b.Name).Contains(normQuery))
+            .OrderByDescending(b => brandCounts.TryGetValue(b.Id, out var cnt) ? cnt : 0)
+            .Take(4)
+            .Select(b => new
+            {
+                id = b.Id,
+                name = b.Name,
+                image = ResolveBrandImage(b),
+                count = brandCounts.TryGetValue(b.Id, out var cnt) ? cnt : 0
+            })
+            .ToList();
+
+        var queryTokens = normQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var matchedProductsAll = string.IsNullOrEmpty(normQuery)
+            ? allProducts.OrderByDescending(p => p.StockQuantity > 0 ? 1 : 0).ThenByDescending(p => p.Id).ToList()
+            : allProducts.Where(p =>
+            {
+                var catsStr = prodCats.TryGetValue(p.Id, out var cl) ? string.Join(" ", cl) : string.Empty;
+                var brandsStr = prodBrands.TryGetValue(p.Id, out var bl) ? string.Join(" ", bl) : string.Empty;
+                var haystack = NormalizeSearchText($"{p.Name} {p.Sku} {p.ShortDescription} {catsStr} {brandsStr}");
+                return queryTokens.All(tok => haystack.Contains(tok));
+            })
+            .OrderByDescending(p => NormalizeSearchText(p.Name).Contains(normQuery) ? 1 : 0)
+            .ThenByDescending(p => p.StockQuantity > 0 ? 1 : 0)
+            .ThenByDescending(p => p.Id)
+            .ToList();
+
+        // Also enrich matchedCategories from the categories of matched products when query matched a product/brand
+        if (!string.IsNullOrEmpty(normQuery) && matchedCategories.Count < 4 && matchedProductsAll.Count > 0)
+        {
+            var existingCatNames = matchedCategories.Select(c => c.name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var derivedCats = matchedProductsAll
+                .SelectMany(p => prodCats.TryGetValue(p.Id, out var cl) ? cl : Enumerable.Empty<string>())
+                .Where(cn => !existingCatNames.Contains(cn))
+                .GroupBy(cn => cn)
+                .OrderByDescending(g => g.Count())
+                .Take(4 - matchedCategories.Count)
+                .Select(g =>
+                {
+                    var catEntity = allCategories.FirstOrDefault(c => string.Equals(c.Name, g.Key, StringComparison.OrdinalIgnoreCase));
+                    return new
+                    {
+                        id = catEntity?.Id ?? 0,
+                        name = g.Key,
+                        count = g.Count()
+                    };
+                });
+            matchedCategories.AddRange(derivedCats);
+        }
+
+        var searchGuaranties = await LoadGuarantyLabelMapAsync();
+        var searchDiscounts = await LoadActiveProductDiscountMapAsync(matchedProductsAll.Take(limit));
+        var topProducts = matchedProductsAll
+            .Take(limit)
+            .Select(p => MapToDto(p, prodCats, prodBrands, prodPictures, prodBrandImages, searchGuaranties, searchDiscounts))
+            .ToList();
+
+        return Ok(new
+        {
+            query = trimmedQuery,
+            popularSearches,
+            categories = matchedCategories,
+            brands = matchedBrands,
+            products = topProducts,
+            totalProducts = matchedProductsAll.Count
+        });
+    }
+
     private static string ResolveBrandImage(Manufacturer m)
     {
         if (m.PictureId > 0)
@@ -1261,11 +1745,32 @@ public class ProductsController : ControllerBase
         Dictionary<int, List<string>> prodCats,
         Dictionary<int, List<string>> prodBrands,
         Dictionary<int, List<string>> prodPictures,
-        Dictionary<int, string>? prodBrandImages = null)
+        Dictionary<int, string>? prodBrandImages = null,
+        Dictionary<int, string>? guarantyLabels = null,
+        Dictionary<int, decimal>? activeProductDiscounts = null)
     {
-        var hasDiscount = p.OldPrice > p.Price && p.Price > 0;
+        var mappedDisc = activeProductDiscounts != null && activeProductDiscounts.TryGetValue(p.Id, out var md) ? md : 0m;
+        decimal effectivePrice;
+        decimal originalPrice;
+        if (mappedDisc > 0m && p.Price > 0m)
+        {
+            effectivePrice = Math.Max(0m, p.Price - mappedDisc);
+            originalPrice = p.OldPrice > p.Price ? p.OldPrice : p.Price;
+        }
+        else if (p.OldPrice > p.Price && p.Price > 0m)
+        {
+            effectivePrice = p.Price;
+            originalPrice = p.OldPrice;
+        }
+        else
+        {
+            effectivePrice = p.Price;
+            originalPrice = p.Price;
+        }
+
+        var hasDiscount = originalPrice > effectivePrice && effectivePrice > 0m;
         var offPercent = hasDiscount
-            ? (int?)Math.Round((double)((p.OldPrice - p.Price) / p.OldPrice * 100m))
+            ? (int?)Math.Round((double)((originalPrice - effectivePrice) / originalPrice * 100m))
             : null;
 
         var rating = p.ApprovedTotalReviews > 0
@@ -1282,7 +1787,14 @@ public class ProductsController : ControllerBase
 
         var computedClubPoints = p.CustomerClubPoint > 0
             ? p.CustomerClubPoint
-            : (p.Price > 0 ? Math.Max(5, (int)(p.Price / 1_000_000m)) : 0);
+            : (effectivePrice > 0 ? Math.Max(5, (int)(effectivePrice / 1_000_000m)) : 0);
+
+        var (availabilityStatus, availabilityLabel) = ResolveAvailability(p);
+        var resolvedWarranty = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
+            ? (guarantyLabels != null && guarantyLabels.TryGetValue(p.GuarantyId.Value, out var gLabel) && !string.IsNullOrWhiteSpace(gLabel)
+                ? gLabel
+                : "گارانتی خدمات ۲۴ ماهه دای‌تک")
+            : "تضمین سلامت فیزیکی کالا";
 
         return new ProductDto
         {
@@ -1293,18 +1805,18 @@ public class ProductsController : ControllerBase
             Description = p.FullDescription ?? string.Empty,
             Image = images[0],
             Images = images,
-            Price = hasDiscount ? p.OldPrice : p.Price,
-            Off = hasDiscount ? p.Price : null,
+            Price = originalPrice,
+            Off = hasDiscount ? effectivePrice : null,
             OffPercent = offPercent,
-            EffectivePrice = p.Price,
+            EffectivePrice = effectivePrice,
             Badge = p.ShortDescription ?? string.Empty,
             IsOutOfStock = p.StockQuantity <= 0,
+            AvailabilityStatus = availabilityStatus,
+            AvailabilityLabel = availabilityLabel,
             StockQuantity = p.StockQuantity,
             ManageInventoryMethodId = p.ManageInventoryMethodId,
             HasWarranty = p.GuarantyId.HasValue && p.GuarantyId.Value > 0,
-            WarrantyTitle = p.GuarantyId.HasValue && p.GuarantyId.Value > 0
-                ? "گارانتی خدمات ۲۴ ماهه دای‌تک"
-                : "تضمین سلامت فیزیکی کالا",
+            WarrantyTitle = resolvedWarranty,
             DisableBuyButton = p.DisableBuyButton,
             DisableWishlistButton = p.DisableWishlistButton,
             CallForPrice = p.CallForPrice,
@@ -1383,6 +1895,17 @@ public class ProductsController : ControllerBase
         return ids;
     }
 
+    private static (string Status, string Label) ResolveAvailability(Product p)
+    {
+        if (p.AvailableForPreOrder)
+            return ("coming_soon", "به‌زودی");
+        if (p.StockQuantity <= 0 && (p.CallForPrice || p.BackorderModeId > 0))
+            return ("sourcing", "درحال تامین");
+        if (p.StockQuantity <= 0)
+            return ("out_of_stock", "ناموجود");
+        return ("in_stock", "موجود");
+    }
+
     public sealed class ProductSpecDto
     {
         [JsonProperty("name")]
@@ -1421,6 +1944,10 @@ public class ProductsController : ControllerBase
         public string Badge { get; set; } = string.Empty;
         [JsonProperty("isOutOfStock")]
         public bool IsOutOfStock { get; set; }
+        [JsonProperty("availabilityStatus")]
+        public string AvailabilityStatus { get; set; } = "in_stock";
+        [JsonProperty("availabilityLabel")]
+        public string AvailabilityLabel { get; set; } = "موجود";
         [JsonProperty("stockQuantity")]
         public int StockQuantity { get; set; }
         [JsonProperty("manageInventoryMethodId")]

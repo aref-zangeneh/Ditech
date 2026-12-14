@@ -44,5 +44,6 @@ var app = builder.Build();
 //configure the application HTTP request pipeline
 app.ConfigureRequestPipeline();
 await app.StartEngineAsync();
+await Presentation.Infrastructure.DaitechPersianLocalizationSeeder.SeedAsync(app.Services, app.Environment.ContentRootPath);
 
 await app.RunAsync();

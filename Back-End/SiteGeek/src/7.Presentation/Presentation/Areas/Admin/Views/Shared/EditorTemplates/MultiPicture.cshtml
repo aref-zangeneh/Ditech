@@ -83,8 +83,9 @@
                     request.send(formData);
                 }
             },
-            labelIdle: '@T("Common.FileUploader.DropFiles") / <span class="filepond--label-action">@T("Common.FileUploader.Browse")</span>',
-            labelFileProcessing: '@T("Common.FileUploader.Processing")',
+            labelIdle: 'تصاویر محصول را اینجا رها کنید یا <span class="filepond--label-action">انتخاب فایل</span> بزنید',
+            labelFileProcessing: 'در حال آپلود...',
+            labelFileProcessingComplete: 'آپلود انجام شد',
             labelFileProcessingError: (err) => err.body
         });
     });

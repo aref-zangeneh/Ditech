@@ -120,7 +120,8 @@ public partial class ProductBuilder : EntityBuilder<Product>
             .WithColumn(nameof(Product.Forced)).AsBoolean().NotNullable()
             .WithColumn(nameof(Product.CustomerClubPoint)).AsInt32().NotNullable()
             .WithColumn(nameof(Product.CombinationId)).AsInt32().Nullable()
-            .WithColumn(nameof(Product.Color)).AsString(100).NotNullable();
+            .WithColumn(nameof(Product.Color)).AsString(100).NotNullable()
+            .WithColumn(nameof(Product.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

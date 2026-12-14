@@ -21,7 +21,8 @@ public partial class GdprLogBuilder : EntityBuilder<GdprLog>
             .WithColumn(nameof(GdprLog.ConsentId)).AsInt32().NotNullable()
             .WithColumn(nameof(GdprLog.CustomerInfo)).AsString(int.MaxValue).NotNullable()
             .WithColumn(nameof(GdprLog.RequestTypeId)).AsInt32().NotNullable()
-            .WithColumn(nameof(GdprLog.RequestDetails)).AsString(int.MaxValue).NotNullable();
+            .WithColumn(nameof(GdprLog.RequestDetails)).AsString(int.MaxValue).NotNullable()
+            .WithColumn(nameof(GdprLog.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

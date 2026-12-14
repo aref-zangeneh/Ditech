@@ -4,13 +4,20 @@ using Domain.Entities.Common;
 using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
 using Domain.Entities.Discounts;
+using Domain.Entities.Discounts.Enums;
+using Domain.Entities.Guaranties;
 using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
+using Domain.Entities.Wallet;
+using Domain.Entities.Wallet.Enums;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
+using SharedKernel.Settings.Integrations;
+using SharedKernel.Settings.Orders;
 using SharedKernel.Settings.Payment;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace API.Controllers;
@@ -23,26 +30,42 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<CustomerAddressMapping> _customerAddressRepository;
     private readonly IRepository<ShoppingCartItem> _cartRepository;
     private readonly IRepository<Product> _productRepository;
+    private readonly IRepository<Guaranty> _guarantyRepository;
     private readonly IRepository<ProductPicture> _productPictureRepository;
     private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
     private readonly IRepository<Order> _orderRepository;
     private readonly IRepository<OrderItem> _orderItemRepository;
     private readonly IRepository<Discount> _discountRepository;
+    private readonly IRepository<DiscountProductMapping> _discountProductMappingRepository;
     private readonly IRepository<GiftCard> _giftCardRepository;
     private readonly IRepository<GiftCardUsageHistory> _giftCardUsageRepository;
     private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
+    private readonly IRepository<WalletHistory> _walletHistoryRepository;
     private readonly IRepository<CrossSellProduct> _crossSellRepository;
     private readonly IRepository<Setting> _settingRepository;
+    private readonly IRepository<GenericAttribute> _genericAttributeRepository;
     private readonly IConfiguration _configuration;
 
     private static readonly List<ShippingMethodOption> ShippingMethods = new()
     {
-        new ShippingMethodOption("post", "ارسال با پست پیشتاز", "تحویل ۲ تا ۴ روز کاری در سراسر کشور", 100000m),
-        new ShippingMethodOption("tipax", "ارسال با تیپاکس", "پرداخت هزینه ارسال هنگام تحویل (پس‌کرایه)", 0m),
-        new ShippingMethodOption("express", "اکسپرس ویژه تهران", "تحویل فوری همان‌روز با پیک اختصاصی دای‌تک", 200000m),
-        new ShippingMethodOption("pickup", "تحویل حضوری از فروشگاه دای‌تک", "رایگان — مراجعه حضوری با کد سفارش", 0m),
+        new ShippingMethodOption("post", "ارسال با پست پیشتاز", "تحویل ۲ تا ۴ روز کاری در سراسر کشور", 100000m, false),
+        new ShippingMethodOption("tipax", "ارسال با تیپاکس", "پرداخت هزینه ارسال هنگام تحویل (پس‌کرایه)", 0m, false),
+        new ShippingMethodOption("express", "اکسپرس ویژه تهران", "تحویل فوری همان‌روز با پیک اختصاصی دای‌تک", 200000m, true),
+        new ShippingMethodOption("pickup", "تحویل حضوری از فروشگاه دای‌تک", "رایگان — مراجعه حضوری با کد سفارش", 0m, false),
     };
+
+    private static bool IsTehranDestination(string? province, string? city)
+    {
+        var p = (province ?? string.Empty).Trim();
+        var c = (city ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(p) && string.IsNullOrWhiteSpace(c))
+            return true;
+        return p.Contains("تهران", StringComparison.OrdinalIgnoreCase)
+            || c.Contains("تهران", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("tehran", StringComparison.OrdinalIgnoreCase)
+            || c.Contains("tehran", StringComparison.OrdinalIgnoreCase);
+    }
 
     public CheckoutController(
         IRepository<Customer> customerRepository,
@@ -50,17 +73,21 @@ public class CheckoutController : ControllerBase
         IRepository<CustomerAddressMapping> customerAddressRepository,
         IRepository<ShoppingCartItem> cartRepository,
         IRepository<Product> productRepository,
+        IRepository<Guaranty> guarantyRepository,
         IRepository<ProductPicture> productPictureRepository,
         IRepository<ProductAttributeValue> productAttributeValueRepository,
         IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
         IRepository<Order> orderRepository,
         IRepository<OrderItem> orderItemRepository,
         IRepository<Discount> discountRepository,
+        IRepository<DiscountProductMapping> discountProductMappingRepository,
         IRepository<GiftCard> giftCardRepository,
         IRepository<GiftCardUsageHistory> giftCardUsageRepository,
         IRepository<RewardPointsHistory> rewardPointsRepository,
+        IRepository<WalletHistory> walletHistoryRepository,
         IRepository<CrossSellProduct> crossSellRepository,
         IRepository<Setting> settingRepository,
+        IRepository<GenericAttribute> genericAttributeRepository,
         IConfiguration configuration)
     {
         _customerRepository = customerRepository;
@@ -68,17 +95,21 @@ public class CheckoutController : ControllerBase
         _customerAddressRepository = customerAddressRepository;
         _cartRepository = cartRepository;
         _productRepository = productRepository;
+        _guarantyRepository = guarantyRepository;
         _productPictureRepository = productPictureRepository;
         _productAttributeValueRepository = productAttributeValueRepository;
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
         _orderRepository = orderRepository;
         _orderItemRepository = orderItemRepository;
         _discountRepository = discountRepository;
+        _discountProductMappingRepository = discountProductMappingRepository;
         _giftCardRepository = giftCardRepository;
         _giftCardUsageRepository = giftCardUsageRepository;
         _rewardPointsRepository = rewardPointsRepository;
+        _walletHistoryRepository = walletHistoryRepository;
         _crossSellRepository = crossSellRepository;
         _settingRepository = settingRepository;
+        _genericAttributeRepository = genericAttributeRepository;
         _configuration = configuration;
     }
 
@@ -107,18 +138,111 @@ public class CheckoutController : ControllerBase
                 title = m.Title,
                 description = m.Description,
                 category = m.Category,
+                categoryLabel = PaymentMethodConfig.GetCategoryLabel(m.Category),
                 providerType = m.ProviderType,
+                logoUrl = m.ResolveEffectiveLogoUrl(),
+                logoPictureId = m.LogoPictureId,
                 isSandbox = m.IsSandbox,
                 isDefault = m.IsDefault,
                 displayOrder = m.DisplayOrder,
                 additionalFee = m.AdditionalFee,
+                commissionPercent = m.CommissionPercent,
                 minOrderAmount = m.MinOrderAmount,
                 maxOrderAmount = m.MaxOrderAmount,
+                installmentCount = m.Category == "installment" ? Math.Max(2, m.InstallmentCount) : 1,
+                installmentSubtitle = m.InstallmentSubtitle,
+                bnplPurchaseType = m.BnplPurchaseType,
                 iconKey = m.IconKey
             })
             .ToList();
 
-        return Ok(new { paymentMethods = active });
+        var authCustomerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
+        var walletBalance = 0m;
+        if (authCustomerId.HasValue)
+        {
+            var latestWallet = (await _walletHistoryRepository.GetAllAsync(
+                q => q.Where(w => w.CustomerId == authCustomerId.Value)))
+                .OrderByDescending(w => w.CreatedOnUtc)
+                .ThenByDescending(w => w.Id)
+                .FirstOrDefault();
+            walletBalance = latestWallet?.Balance ?? 0m;
+        }
+
+        return Ok(new { paymentMethods = active, walletBalance });
+    }
+
+    [HttpPost("/api/checkout/bnpl/eligibility")]
+    public async Task<IActionResult> CheckBnplEligibility([FromBody] BnplEligibilityRequest request)
+    {
+        var amount = request?.Amount ?? 0m;
+        if (amount <= 0m)
+            return BadRequest(new { message = "مبلغ سفارش برای استعلام اقساط باید بزرگ‌تر از صفر باشد." });
+
+        var configured = await LoadConfiguredPaymentMethodsAsync();
+        var bnplGateways = configured
+            .Where(m => m.IsActive && string.Equals(m.Category, "installment", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(request?.GatewayId))
+        {
+            bnplGateways = bnplGateways
+                .Where(m => m.Id.Equals(request.GatewayId.Trim(), StringComparison.OrdinalIgnoreCase)
+                         || m.ProviderType.Equals(request.GatewayId.Trim(), StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        var results = bnplGateways.Select(gw =>
+        {
+            var count = Math.Max(2, gw.InstallmentCount);
+            var commission = gw.CommissionPercent > 0m
+                ? Math.Round(amount * gw.CommissionPercent / 100m, 0, MidpointRounding.AwayFromZero)
+                : 0m;
+            var totalWithFee = amount + gw.AdditionalFee + commission;
+            var monthlyAmount = Math.Round(totalWithFee / count, 0, MidpointRounding.AwayFromZero);
+
+            var eligible = true;
+            var reason = string.Empty;
+            if (gw.MinOrderAmount.HasValue && amount < gw.MinOrderAmount.Value)
+            {
+                eligible = false;
+                reason = $"حداقل مبلغ خرید اقساطی با {gw.Title} برابر {gw.MinOrderAmount.Value:N0} تومان است.";
+            }
+            else if (gw.MaxOrderAmount.HasValue && amount > gw.MaxOrderAmount.Value)
+            {
+                eligible = false;
+                reason = $"حداکثر سقف خرید اقساطی با {gw.Title} برابر {gw.MaxOrderAmount.Value:N0} تومان است.";
+            }
+
+            var mode = gw.IsSandbox
+                ? "sandbox"
+                : (gw.HasConfiguredCredentials() ? "live_ready" : "credentials_required");
+
+            return new
+            {
+                id = gw.Id,
+                systemName = gw.SystemName,
+                providerType = gw.ProviderType,
+                title = gw.Title,
+                logoUrl = gw.ResolveEffectiveLogoUrl(),
+                eligible,
+                reason,
+                installmentCount = count,
+                monthlyAmount,
+                totalAmount = totalWithFee,
+                amountRials = totalWithFee * 10m,
+                installmentSubtitle = string.IsNullOrWhiteSpace(gw.InstallmentSubtitle)
+                    ? $"پرداخت در {count} قسط ماهانه (هر قسط {monthlyAmount:N0} تومان)"
+                    : gw.InstallmentSubtitle,
+                bnplPurchaseType = gw.BnplPurchaseType,
+                minOrderAmount = gw.MinOrderAmount,
+                maxOrderAmount = gw.MaxOrderAmount,
+                isSandbox = gw.IsSandbox,
+                mode,
+                baseUrl = gw.BaseUrl
+            };
+        }).ToList();
+
+        return Ok(new { amount, gateways = results });
     }
 
     private async Task<Customer> ResolveCustomerAsync()
@@ -157,7 +281,7 @@ public class CheckoutController : ControllerBase
         return guest;
     }
 
-    #region Addresses
+    #region Addresses (Ship To / Delivery Recipients)
 
     [HttpGet("/api/addresses")]
     public async Task<IActionResult> GetAddresses()
@@ -168,14 +292,29 @@ public class CheckoutController : ControllerBase
 
         var addressIds = mappings.Select(m => m.AddressId).Distinct().ToList();
         if (addressIds.Count == 0)
-            return Ok(new { addresses = Array.Empty<object>() });
+            return Ok(new { addresses = Array.Empty<object>(), defaultAddressId = (int?)null });
 
         var addresses = (await _addressRepository.GetAllAsync(
             q => q.Where(a => addressIds.Contains(a.Id)))).OrderByDescending(a => a.Id).ToList();
 
+        var defaultShipId = customer.ShippingAddressId.HasValue && addressIds.Contains(customer.ShippingAddressId.Value)
+            ? customer.ShippingAddressId.Value
+            : addresses.FirstOrDefault()?.Id;
+
+        var ordered = addresses
+            .OrderByDescending(a => a.Id == defaultShipId)
+            .ThenByDescending(a => a.Id)
+            .ToList();
+
+        var geoMap = await LoadAddressGeoMapAsync(ordered.Select(a => a.Id));
+
         return Ok(new
         {
-            addresses = addresses.Select(MapAddressDto)
+            defaultAddressId = defaultShipId,
+            addresses = ordered.Select(a => MapAddressDto(
+                a,
+                isDefault: a.Id == defaultShipId,
+                geo: geoMap.TryGetValue(a.Id, out var g) ? g : null))
         });
     }
 
@@ -185,65 +324,117 @@ public class CheckoutController : ControllerBase
         if (request == null)
             return BadRequest(new { message = "اطلاعات آدرس ارسال نشده است." });
 
-        var firstName = (request.FirstName ?? string.Empty).Trim();
-        var lastName = (request.LastName ?? string.Empty).Trim();
-        var phone = ToAsciiDigits(request.PhoneNumber ?? string.Empty).Trim();
-        var city = (request.City ?? string.Empty).Trim();
-        var address1 = (request.Address1 ?? string.Empty).Trim();
-        var zip = ToAsciiDigits(request.ZipPostalCode ?? string.Empty).Trim();
-
-        var buyerType = string.Equals(request.BuyerType?.Trim(), "legal", StringComparison.OrdinalIgnoreCase)
-            ? "legal"
-            : "individual";
-        var company = (request.Company ?? string.Empty).Trim();
-        var economicCode = ToAsciiDigits(request.EconomicCode ?? string.Empty).Trim();
-        var companyNationalId = ToAsciiDigits(request.CompanyNationalId ?? string.Empty).Trim();
-        var registrationNumber = ToAsciiDigits(request.RegistrationNumber ?? string.Empty).Trim();
-        var landlinePhone = ToAsciiDigits(request.LandlinePhone ?? string.Empty).Trim();
-
-        if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(address1))
-            return BadRequest(new { message = "نام گیرنده، شماره تماس و نشانی پستی الزامی است." });
-
-        if (buyerType == "legal" && string.IsNullOrWhiteSpace(company))
-            return BadRequest(new { message = "برای خریدار حقوقی، وارد کردن نام شرکت یا سازمان الزامی است." });
-
-        var address2 = BuildAddress2(request.Address2, request.Plaque, request.Unit);
-        var customAttrs = SerializeBuyerMetadata(buyerType, economicCode, companyNationalId, registrationNumber);
+        var validationError = ValidateRecipientAddressInput(request);
+        if (!string.IsNullOrEmpty(validationError))
+            return BadRequest(new { message = validationError });
 
         var customer = await ResolveCustomerAsync();
-        var addr = new Address
-        {
-            FirstName = firstName,
-            LastName = lastName,
-            Email = (request.Email ?? customer.Email ?? string.Empty).Trim(),
-            PhoneNumber = phone,
-            LandlinePhone = landlinePhone,
-            City = string.IsNullOrWhiteSpace(city) ? "تهران" : city,
-            County = (request.Province ?? string.Empty).Trim(),
-            Address1 = address1,
-            Address2 = address2,
-            ZipPostalCode = zip,
-            Company = buyerType == "legal" ? company : string.Empty,
-            NationalCode = ToAsciiDigits(request.NationalCode ?? string.Empty).Trim(),
-            CustomAttributes = customAttrs,
-            CreatedOnUtc = DateTime.UtcNow
-        };
+        var addr = await InsertCustomerAddressAsync(customer, request);
 
-        await _addressRepository.InsertAsync(addr, publishEvent: false);
-        await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
-        {
-            CustomerId = customer.Id,
-            AddressId = addr.Id
-        }, publishEvent: false);
-
-        if (!customer.ShippingAddressId.HasValue)
+        if (!customer.ShippingAddressId.HasValue || request.SetAsDefault == true)
         {
             customer.ShippingAddressId = addr.Id;
-            customer.BillingAddressId = addr.Id;
             await _customerRepository.UpdateAsync(customer, publishEvent: false);
         }
 
-        return Ok(new { address = MapAddressDto(addr) });
+        var geo = NormalizeGeoCoords(request.Latitude, request.Longitude);
+        return Ok(new { address = MapAddressDto(addr, isDefault: customer.ShippingAddressId == addr.Id, geo: geo) });
+    }
+
+    [HttpPut("/api/addresses/{id:int}")]
+    public async Task<IActionResult> UpdateAddress(int id, [FromBody] CreateAddressRequest request)
+    {
+        if (request == null)
+            return BadRequest(new { message = "اطلاعات آدرس ارسال نشده است." });
+
+        var validationError = ValidateRecipientAddressInput(request);
+        if (!string.IsNullOrEmpty(validationError))
+            return BadRequest(new { message = validationError });
+
+        var customer = await ResolveCustomerAsync();
+        var mapping = (await _customerAddressRepository.GetAllAsync(
+            q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == id))).FirstOrDefault();
+
+        if (mapping == null)
+            return NotFound(new { message = "آدرس مورد نظر یافت نشد." });
+
+        var existing = await _addressRepository.GetByIdAsync(id);
+        if (existing == null)
+            return NotFound(new { message = "آدرس مورد نظر یافت نشد." });
+
+        // Immutability protection: if any historical Order references this Address row,
+        // clone-on-write so past orders' shipping/billing records are NEVER mutated!
+        var referencedByOrder = (await _orderRepository.GetAllAsync(
+            q => q.Where(o => o.BillingAddressId == id || o.ShippingAddressId == id || o.PickupAddressId == id),
+            includeDeleted: true)).Any();
+
+        var wasDefault = customer.ShippingAddressId == id;
+        Address resultAddress;
+
+        if (referencedByOrder)
+        {
+            resultAddress = BuildAddressEntity(customer, request);
+            await _addressRepository.InsertAsync(resultAddress, publishEvent: false);
+
+            var prevGeoMap = await LoadAddressGeoMapAsync(new[] { existing.Id });
+            var effectiveGeo = NormalizeGeoCoords(request.Latitude, request.Longitude)
+                ?? (prevGeoMap.TryGetValue(existing.Id, out var oldG) ? oldG : ((double Lat, double Lng)?)null);
+            if (effectiveGeo.HasValue)
+                await SaveAddressGeoAsync(resultAddress.Id, effectiveGeo.Value.Lat, effectiveGeo.Value.Lng);
+
+            await _customerAddressRepository.DeleteAsync(mapping, publishEvent: false);
+            await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
+            {
+                CustomerId = customer.Id,
+                AddressId = resultAddress.Id
+            }, publishEvent: false);
+
+            if (wasDefault || request.SetAsDefault == true)
+            {
+                customer.ShippingAddressId = resultAddress.Id;
+                await _customerRepository.UpdateAsync(customer, publishEvent: false);
+            }
+        }
+        else
+        {
+            ApplyAddressUpdates(existing, customer, request);
+            await _addressRepository.UpdateAsync(existing, publishEvent: false);
+            resultAddress = existing;
+
+            if (request.Latitude.HasValue && request.Longitude.HasValue)
+                await SaveAddressGeoAsync(resultAddress.Id, request.Latitude, request.Longitude);
+
+            if (request.SetAsDefault == true && customer.ShippingAddressId != existing.Id)
+            {
+                customer.ShippingAddressId = existing.Id;
+                await _customerRepository.UpdateAsync(customer, publishEvent: false);
+            }
+        }
+
+        var updatedGeoMap = await LoadAddressGeoMapAsync(new[] { resultAddress.Id });
+        return Ok(new
+        {
+            address = MapAddressDto(
+                resultAddress,
+                isDefault: customer.ShippingAddressId == resultAddress.Id,
+                geo: updatedGeoMap.TryGetValue(resultAddress.Id, out var ug) ? ug : null)
+        });
+    }
+
+    [HttpPatch("/api/addresses/{id:int}/default")]
+    public async Task<IActionResult> SetDefaultAddress(int id)
+    {
+        var customer = await ResolveCustomerAsync();
+        var mapping = (await _customerAddressRepository.GetAllAsync(
+            q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == id))).FirstOrDefault();
+
+        if (mapping == null)
+            return NotFound(new { message = "آدرس مورد نظر یافت نشد." });
+
+        customer.ShippingAddressId = id;
+        await _customerRepository.UpdateAsync(customer, publishEvent: false);
+
+        return Ok(new { ok = true, defaultAddressId = id });
     }
 
     [HttpDelete("/api/addresses/{id:int}")]
@@ -256,13 +447,19 @@ public class CheckoutController : ControllerBase
         if (mapping == null)
             return NotFound(new { message = "آدرس مورد نظر یافت نشد." });
 
+        // Unlink only from customer's address book; keep Address row intact for historical order FK integrity.
         await _customerAddressRepository.DeleteAsync(mapping, publishEvent: false);
 
-        if (customer.ShippingAddressId == id) customer.ShippingAddressId = null;
-        if (customer.BillingAddressId == id) customer.BillingAddressId = null;
-        await _customerRepository.UpdateAsync(customer, publishEvent: false);
+        if (customer.ShippingAddressId == id)
+        {
+            var nextMapping = (await _customerAddressRepository.GetAllAsync(
+                q => q.Where(m => m.CustomerId == customer.Id && m.AddressId != id).OrderByDescending(m => m.AddressId)))
+                .FirstOrDefault();
+            customer.ShippingAddressId = nextMapping?.AddressId;
+            await _customerRepository.UpdateAsync(customer, publishEvent: false);
+        }
 
-        return Ok(new { ok = true });
+        return Ok(new { ok = true, defaultAddressId = customer.ShippingAddressId });
     }
 
     #endregion
@@ -270,9 +467,13 @@ public class CheckoutController : ControllerBase
     #region Shipping & Coupon
 
     [HttpGet("/api/checkout/shipping-methods")]
-    public IActionResult GetShippingMethods()
+    public IActionResult GetShippingMethods([FromQuery] string? province = null, [FromQuery] string? city = null)
     {
-        return Ok(new { methods = ShippingMethods });
+        var allowTehran = IsTehranDestination(province, city);
+        var filtered = ShippingMethods
+            .Where(m => !m.TehranOnly || allowTehran)
+            .ToList();
+        return Ok(new { methods = filtered });
     }
 
     [HttpPost("/api/checkout/validate-coupon")]
@@ -369,7 +570,22 @@ public class CheckoutController : ControllerBase
         var usages = await _giftCardUsageRepository.GetAllAsync(
             q => q.Where(u => u.GiftCardId == card.Id));
         var usedTotal = usages.Sum(u => u.UsedValue);
-        var remaining = Math.Max(0m, card.Amount - usedTotal);
+
+        var walletClaims = await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == WalletController.GiftCardWalletRedemptionKeyGroup && a.EntityId == card.Id));
+        decimal walletRedeemed = 0m;
+        foreach (var wc in walletClaims)
+        {
+            try
+            {
+                dynamic? parsed = JsonConvert.DeserializeObject<dynamic>(wc.Value);
+                if (parsed?.redeemedAmount != null)
+                    walletRedeemed += (decimal)parsed.redeemedAmount;
+            }
+            catch { }
+        }
+
+        var remaining = Math.Max(0m, card.Amount - usedTotal - walletRedeemed);
 
         if (remaining <= 0m)
             return (null, 0m, 0m, "اعتبار این کارت هدیه به پایان رسیده است.");
@@ -546,31 +762,50 @@ public class CheckoutController : ControllerBase
         if (cartItems.Count == 0)
             return BadRequest(new { message = "سبد خرید شما خالی است." });
 
-        // 1. Resolve or create ShipTo (Shipping / Recipient Address)
-        Address? shippingAddress = null;
+        // 1. Resolve or create ShipTo (Delivery Recipient — can be ANY person chosen or added at checkout)
+        Address? sourceShippingAddress = null;
         var effectiveShipId = request.ShippingAddressId ?? request.AddressId;
         if (effectiveShipId.HasValue && effectiveShipId.Value > 0)
         {
             var mapping = (await _customerAddressRepository.GetAllAsync(
                 q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == effectiveShipId.Value))).FirstOrDefault();
             if (mapping != null)
-                shippingAddress = await _addressRepository.GetByIdAsync(mapping.AddressId);
+                sourceShippingAddress = await _addressRepository.GetByIdAsync(mapping.AddressId);
         }
 
         var shipInput = request.NewShippingAddress ?? request.NewAddress;
-        if (shippingAddress == null && shipInput != null)
+        if (sourceShippingAddress == null && shipInput != null)
         {
-            if (string.IsNullOrWhiteSpace(shipInput.FirstName) || string.IsNullOrWhiteSpace(shipInput.PhoneNumber) || string.IsNullOrWhiteSpace(shipInput.Address1))
-                return BadRequest(new { message = "لطفاً نام تحویل‌گیرنده (Ship To)، شماره تماس و نشانی پستی را کامل وارد کنید." });
+            var shipErr = ValidateRecipientAddressInput(shipInput);
+            if (!string.IsNullOrEmpty(shipErr))
+                return BadRequest(new { message = shipErr });
 
-            shippingAddress = await InsertCustomerAddressAsync(customer, shipInput);
+            sourceShippingAddress = shipInput.SaveToAddressBook == false
+                ? await InsertUnmappedAddressAsync(BuildAddressEntity(customer, shipInput))
+                : await InsertCustomerAddressAsync(customer, shipInput);
+            if (shipInput.SaveToAddressBook == false && shipInput.Latitude.HasValue && shipInput.Longitude.HasValue)
+                await SaveAddressGeoAsync(sourceShippingAddress.Id, shipInput.Latitude, shipInput.Longitude);
         }
 
-        if (shippingAddress == null)
-            return BadRequest(new { message = "لطفاً آدرس تحویل‌گیرنده (Ship To) را انتخاب یا ثبت کنید." });
+        if (sourceShippingAddress == null)
+            return BadRequest(new { message = "لطفاً آدرس و مشخصات گیرنده را انتخاب یا ثبت کنید." });
 
-        // 2. Resolve or create BillTo (Billing / Invoice Address) independently from ShipTo
-        Address? billingAddress = null;
+        // 2. Resolve BillTo (Single Buyer's chosen tax/invoice identity: Individual vs Legal)
+        var effectiveBuyerType = string.Equals(request.BuyerType?.Trim(), "legal", StringComparison.OrdinalIgnoreCase)
+            ? "legal"
+            : "individual";
+        var isLegalInvoice = effectiveBuyerType == "legal";
+        var bi = request.BuyerInfo;
+
+        // Load optional customer-level legal province attribute
+        var customerLegalProvince = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderBillingSnapshot.CustomerKeyGroup
+                && a.EntityId == customer.Id
+                && a.Key == OrderBillingSnapshot.LegalProvinceKey)))
+            .FirstOrDefault()?.Value ?? string.Empty;
+
+        // Optional separate registered billing postal address (when billingSameAsShipping == false)
+        Address? billingLocationSource = null;
         if (request.BillingSameAsShipping == false)
         {
             if (request.BillingAddressId.HasValue && request.BillingAddressId.Value > 0)
@@ -578,55 +813,164 @@ public class CheckoutController : ControllerBase
                 var bMap = (await _customerAddressRepository.GetAllAsync(
                     q => q.Where(m => m.CustomerId == customer.Id && m.AddressId == request.BillingAddressId.Value))).FirstOrDefault();
                 if (bMap != null)
-                    billingAddress = await _addressRepository.GetByIdAsync(bMap.AddressId);
+                    billingLocationSource = await _addressRepository.GetByIdAsync(bMap.AddressId);
             }
 
-            if (billingAddress == null && request.NewBillingAddress != null)
+            if (billingLocationSource == null && request.NewBillingAddress != null)
             {
                 var ba = request.NewBillingAddress;
-                if (string.IsNullOrWhiteSpace(ba.FirstName) || string.IsNullOrWhiteSpace(ba.PhoneNumber) || string.IsNullOrWhiteSpace(ba.Address1))
-                    return BadRequest(new { message = "لطفاً نام شخص/شرکت صورت‌حساب (Bill To)، شماره تماس و نشانی را کامل وارد کنید." });
+                if (string.IsNullOrWhiteSpace(ba.Address1))
+                    return BadRequest(new { message = "لطفاً نشانی پستی خریدار را کامل وارد کنید." });
 
-                billingAddress = await InsertCustomerAddressAsync(customer, ba);
+                billingLocationSource = BuildAddressEntity(customer, ba);
             }
 
-            if (billingAddress == null)
-                return BadRequest(new { message = "لطفاً آدرس و مشخصات صورت‌حساب (Bill To) را انتخاب یا ثبت کنید." });
+            if (billingLocationSource == null)
+                return BadRequest(new { message = "لطفاً آدرس خریدار را انتخاب یا ثبت کنید." });
         }
-        else
+
+        var billingMetaFromLoc = billingLocationSource != null
+            ? ParseBuyerMetadata(billingLocationSource)
+            : ("individual", string.Empty, string.Empty, string.Empty);
+
+        var buyerFirstName = FirstNonEmpty(bi?.FirstName, customer.Firstname, billingLocationSource?.FirstName, sourceShippingAddress.FirstName);
+        var buyerLastName = FirstNonEmpty(bi?.LastName, customer.Lastname, billingLocationSource?.LastName, sourceShippingAddress.LastName);
+        var buyerPhone = FirstNonEmpty(DigitsOnly(bi?.Phone), DigitsOnly(customer.Phone), billingLocationSource?.PhoneNumber, sourceShippingAddress.PhoneNumber);
+        var buyerEmail = FirstNonEmpty(bi?.Email?.Trim(), customer.Email, billingLocationSource?.Email, sourceShippingAddress.Email);
+        var buyerNationalCode = FirstNonEmpty(DigitsOnly(bi?.NationalCode), DigitsOnly(customer.NationalCode), DigitsOnly(billingLocationSource?.NationalCode));
+
+        var buyerCompany = isLegalInvoice
+            ? FirstNonEmpty(bi?.Company, customer.Company, billingLocationSource?.Company)
+            : string.Empty;
+        var buyerEconomicCode = isLegalInvoice
+            ? FirstNonEmpty(DigitsOnly(bi?.EconomicCode), DigitsOnly(customer.EconomicCode), DigitsOnly(billingMetaFromLoc.Item2))
+            : string.Empty;
+        var buyerCompanyNationalId = isLegalInvoice
+            ? FirstNonEmpty(DigitsOnly(bi?.CompanyNationalId ?? bi?.NationalId), DigitsOnly(customer.NationalId), DigitsOnly(billingMetaFromLoc.Item3))
+            : string.Empty;
+        var buyerRegistrationNumber = isLegalInvoice
+            ? FirstNonEmpty(DigitsOnly(bi?.RegistrationNumber), DigitsOnly(customer.RegistrationNumber), DigitsOnly(billingMetaFromLoc.Item4))
+            : string.Empty;
+        var buyerLandlinePhone = isLegalInvoice
+            ? FirstNonEmpty(DigitsOnly(bi?.LandlinePhone), DigitsOnly(customer.Fax), DigitsOnly(billingLocationSource?.LandlinePhone))
+            : FirstNonEmpty(DigitsOnly(bi?.LandlinePhone), DigitsOnly(billingLocationSource?.LandlinePhone));
+
+        // Strict Iranian Tax & Legal Compliance Validation for Bill-To
+        if (!string.IsNullOrWhiteSpace(buyerNationalCode) && !Regex.IsMatch(buyerNationalCode, @"^\d{10}$"))
+            return BadRequest(new { message = "کد ملی خریدار باید دقیقاً ۱۰ رقم باشد." });
+
+        if (isLegalInvoice)
         {
-            // Billing address same as shipping, unless buyerInfo specifies a different buyer/company for the invoice
-            var bi = request.BuyerInfo;
-            var buyerDiffersFromRecipient = bi != null && (
-                (!string.IsNullOrWhiteSpace(bi.FirstName) && !string.Equals(bi.FirstName.Trim(), shippingAddress.FirstName?.Trim(), StringComparison.OrdinalIgnoreCase)) ||
-                (!string.IsNullOrWhiteSpace(bi.LastName) && !string.Equals(bi.LastName.Trim(), shippingAddress.LastName?.Trim(), StringComparison.OrdinalIgnoreCase)) ||
-                (request.BuyerType == "legal" && !string.IsNullOrWhiteSpace(bi.Company))
-            );
+            if (string.IsNullOrWhiteSpace(buyerCompany))
+                return BadRequest(new { message = "برای صدور فاکتور رسمی حقوقی، وارد کردن نام شرکت یا سازمان الزامی است." });
 
-            if (buyerDiffersFromRecipient && bi != null)
-            {
-                billingAddress = new Address
-                {
-                    FirstName = !string.IsNullOrWhiteSpace(bi.FirstName) ? bi.FirstName.Trim() : shippingAddress.FirstName,
-                    LastName = !string.IsNullOrWhiteSpace(bi.LastName) ? bi.LastName.Trim() : shippingAddress.LastName,
-                    Email = !string.IsNullOrWhiteSpace(customer.Email) ? customer.Email : shippingAddress.Email,
-                    PhoneNumber = !string.IsNullOrWhiteSpace(customer.Phone) ? customer.Phone : shippingAddress.PhoneNumber,
-                    County = shippingAddress.County,
-                    City = shippingAddress.City,
-                    Address1 = shippingAddress.Address1,
-                    Address2 = shippingAddress.Address2,
-                    ZipPostalCode = shippingAddress.ZipPostalCode,
-                    Company = request.BuyerType == "legal" ? (bi.Company ?? string.Empty).Trim() : string.Empty,
-                    NationalCode = ToAsciiDigits(bi.NationalCode ?? customer.NationalCode ?? string.Empty).Trim(),
-                    CreatedOnUtc = DateTime.UtcNow
-                };
-                await _addressRepository.InsertAsync(billingAddress, publishEvent: false);
-            }
-            else
-            {
-                billingAddress = shippingAddress;
-            }
+            if (string.IsNullOrWhiteSpace(buyerEconomicCode) && string.IsNullOrWhiteSpace(buyerCompanyNationalId))
+                return BadRequest(new { message = "برای صدور فاکتور رسمی حقوقی، وارد کردن شناسه ملی شرکت یا کد اقتصادی الزامی است." });
+
+            if (!string.IsNullOrWhiteSpace(buyerCompanyNationalId) && !Regex.IsMatch(buyerCompanyNationalId, @"^\d{11}$"))
+                return BadRequest(new { message = "شناسه ملی شرکت باید دقیقاً ۱۱ رقم باشد." });
+
+            if (!string.IsNullOrWhiteSpace(buyerEconomicCode) && !Regex.IsMatch(buyerEconomicCode, @"^\d{8,14}$"))
+                return BadRequest(new { message = "کد اقتصادی باید بین ۸ تا ۱۴ رقم باشد." });
         }
+
+        // Resolve Bill-To postal address (explicit billing address -> saved legal address -> shipping address location)
+        var billProvince = FirstNonEmpty(
+            bi?.Province,
+            billingLocationSource?.County,
+            isLegalInvoice ? customerLegalProvince : string.Empty,
+            sourceShippingAddress.County);
+        var billCity = FirstNonEmpty(
+            bi?.City,
+            billingLocationSource?.City,
+            isLegalInvoice ? customer.City : string.Empty,
+            sourceShippingAddress.City,
+            "تهران");
+        var billAddress1 = FirstNonEmpty(
+            bi?.Address1,
+            billingLocationSource?.Address1,
+            isLegalInvoice ? customer.StreetAddress : string.Empty,
+            sourceShippingAddress.Address1);
+        var billAddress2 = FirstNonEmpty(
+            bi?.Address2,
+            billingLocationSource?.Address2,
+            isLegalInvoice && !string.IsNullOrWhiteSpace(customer.StreetAddress) ? string.Empty : sourceShippingAddress.Address2);
+        var billZip = FirstNonEmpty(
+            DigitsOnly(bi?.ZipPostalCode),
+            DigitsOnly(billingLocationSource?.ZipPostalCode),
+            isLegalInvoice ? DigitsOnly(customer.ZipPostalCode) : string.Empty,
+            DigitsOnly(sourceShippingAddress.ZipPostalCode));
+
+        if (!string.IsNullOrWhiteSpace(billZip) && !Regex.IsMatch(billZip, @"^\d{10}$"))
+            return BadRequest(new { message = "کد پستی صورت‌حساب باید دقیقاً ۱۰ رقم باشد." });
+
+        // ALWAYS clone dedicated immutable Shipping & Billing snapshot rows (NOT mapped in CustomerAddressMapping)
+        // so future profile edits or address edits/deletions NEVER alter historical orders or tax invoices!
+        var shippingAddress = await InsertUnmappedAddressAsync(new Address
+        {
+            FirstName = sourceShippingAddress.FirstName ?? string.Empty,
+            LastName = sourceShippingAddress.LastName ?? string.Empty,
+            Email = sourceShippingAddress.Email ?? string.Empty,
+            PhoneNumber = sourceShippingAddress.PhoneNumber ?? string.Empty,
+            LandlinePhone = sourceShippingAddress.LandlinePhone ?? string.Empty,
+            County = sourceShippingAddress.County ?? string.Empty,
+            City = string.IsNullOrWhiteSpace(sourceShippingAddress.City) ? "تهران" : sourceShippingAddress.City,
+            Address1 = sourceShippingAddress.Address1 ?? string.Empty,
+            Address2 = sourceShippingAddress.Address2 ?? string.Empty,
+            ZipPostalCode = sourceShippingAddress.ZipPostalCode ?? string.Empty,
+            Company = string.Empty,
+            NationalCode = sourceShippingAddress.NationalCode ?? string.Empty,
+            CustomAttributes = string.Empty,
+            CreatedOnUtc = DateTime.UtcNow
+        });
+
+        var srcGeoMap = await LoadAddressGeoMapAsync(new[] { sourceShippingAddress.Id });
+        var shipGeo = srcGeoMap.TryGetValue(sourceShippingAddress.Id, out var sg)
+            ? sg
+            : NormalizeGeoCoords(shipInput?.Latitude, shipInput?.Longitude);
+        if (shipGeo.HasValue)
+            await SaveAddressGeoAsync(shippingAddress.Id, shipGeo.Value.Lat, shipGeo.Value.Lng);
+
+        var billingAddress = await InsertUnmappedAddressAsync(new Address
+        {
+            FirstName = buyerFirstName,
+            LastName = buyerLastName,
+            Email = buyerEmail,
+            PhoneNumber = buyerPhone,
+            LandlinePhone = buyerLandlinePhone,
+            County = billProvince,
+            City = billCity,
+            Address1 = billAddress1,
+            Address2 = billAddress2,
+            ZipPostalCode = billZip,
+            Company = isLegalInvoice ? buyerCompany : string.Empty,
+            NationalCode = buyerNationalCode,
+            CustomAttributes = string.Empty,
+            CreatedOnUtc = DateTime.UtcNow
+        });
+
+        var billingSnapshot = new OrderBillingSnapshot
+        {
+            BuyerType = effectiveBuyerType,
+            LegalInvoice = isLegalInvoice,
+            FirstName = buyerFirstName,
+            LastName = buyerLastName,
+            FullName = $"{buyerFirstName} {buyerLastName}".Trim(),
+            Phone = buyerPhone,
+            LandlinePhone = buyerLandlinePhone,
+            Email = buyerEmail,
+            NationalCode = buyerNationalCode,
+            Company = buyerCompany,
+            EconomicCode = buyerEconomicCode,
+            CompanyNationalId = buyerCompanyNationalId,
+            RegistrationNumber = buyerRegistrationNumber,
+            Province = billProvince,
+            City = billCity,
+            Address1 = billAddress1,
+            Address2 = billAddress2,
+            ZipPostalCode = billZip,
+            CapturedAtUtc = DateTime.UtcNow
+        };
 
         // Load products, combinations, and attribute value names for authoritative validation & pricing
         var productIds = cartItems.Select(i => i.ProductId).Distinct().ToList();
@@ -645,6 +989,20 @@ public class CheckoutController : ControllerBase
             ? (await _productAttributeValueRepository.GetAllAsync(
                 q => q.Where(v => allAttrValueIds.Contains(v.Id)))).ToDictionary(v => v.Id)
             : new Dictionary<int, ProductAttributeValue>();
+
+        var nowDiscUtc = DateTime.UtcNow;
+        var activeSkuDiscounts = (await _discountRepository.GetAllAsync(
+            q => q.Where(d => d.IsActive && !d.RequiresCouponCode && d.DiscountTypeId == (int)DiscountType.AssignedToSkus)))
+            .Where(d => (!d.StartDateUtc.HasValue || d.StartDateUtc.Value <= nowDiscUtc)
+                     && (!d.EndDateUtc.HasValue || d.EndDateUtc.Value >= nowDiscUtc))
+            .ToDictionary(d => d.Id);
+        var skuDiscountMappings = activeSkuDiscounts.Count > 0 && productIds.Count > 0
+            ? (await _discountProductMappingRepository.GetAllAsync(
+                q => q.Where(m => productIds.Contains(m.EntityId))))
+                .Where(m => activeSkuDiscounts.ContainsKey(m.DiscountId))
+                .GroupBy(m => m.EntityId)
+                .ToDictionary(g => g.Key, g => g.Select(x => activeSkuDiscounts[x.DiscountId]).ToList())
+            : new Dictionary<int, List<Discount>>();
 
         decimal subtotal = 0m;
         decimal productDiscountTotal = 0m;
@@ -672,15 +1030,31 @@ public class CheckoutController : ControllerBase
                     return BadRequest(new { message = $"موجودی «{p.Name}» برای تعداد انتخابی کافی نیست." });
             }
 
+            decimal mappedDisc = 0m;
+            if (p.Price > 0m && skuDiscountMappings.TryGetValue(p.Id, out var dList))
+            {
+                foreach (var d in dList)
+                {
+                    var amt = d.UsePercentage
+                        ? Math.Round(p.Price * d.DiscountPercentage / 100m, 0, MidpointRounding.AwayFromZero)
+                        : d.DiscountAmount;
+                    if (d.UsePercentage && d.MaximumDiscountAmount.HasValue && d.MaximumDiscountAmount.Value > 0 && amt > d.MaximumDiscountAmount.Value)
+                        amt = d.MaximumDiscountAmount.Value;
+                    if (amt > mappedDisc) mappedDisc = amt;
+                }
+                mappedDisc = Math.Min(p.Price, mappedDisc);
+            }
+
+            var discountedBasePrice = mappedDisc > 0m ? Math.Max(0m, p.Price - mappedDisc) : p.Price;
             var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
                 ? item.CurrentPrice.Value
                 : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
                     ? matchedCombo.OverriddenPrice.Value
-                    : p.Price);
+                    : discountedBasePrice);
 
             var baseOldPrice = matchedCombo?.OldPrice.HasValue == true && matchedCombo.OldPrice.Value > 0
                 ? matchedCombo.OldPrice.Value
-                : p.OldPrice;
+                : (mappedDisc > 0m ? Math.Max(p.OldPrice, p.Price) : p.OldPrice);
             var oldPrice = baseOldPrice > unitPrice ? baseOldPrice : unitPrice;
 
             var attrDesc = string.Join(" / ", valueIds
@@ -693,28 +1067,41 @@ public class CheckoutController : ControllerBase
             preparedItems.Add((item, p, matchedCombo, unitPrice, oldPrice, attrDesc));
         }
 
-        // Shipping fee
+        // Shipping fee (enforce Tehran-only restriction on Express courier)
         var shipOption = ShippingMethods.FirstOrDefault(s =>
             string.Equals(s.Id, request.ShippingMethodId, StringComparison.OrdinalIgnoreCase)) ?? ShippingMethods[0];
+        if (shipOption.TehranOnly && !IsTehranDestination(shippingAddress.County, shippingAddress.City))
+            return BadRequest(new { message = "روش «اکسپرس ویژه تهران» فقط برای آدرس‌های استان تهران قابل انتخاب است." });
         var shippingCost = shipOption.Cost;
         var pickupInStore = shipOption.Id == "pickup";
 
-        // Update customer buyer info if provided in Step 2 (persisted to Customer table -> Admin Panel)
-        if (request.BuyerInfo != null)
+        // Non-destructively sync newly entered Bill-To buyer fields to Customer (Admin Panel)
+        // without EVER erasing the other identity (Individual vs Legal coexist independently!).
+        if (bi != null)
         {
-            if (!string.IsNullOrWhiteSpace(request.BuyerInfo.FirstName))
-                customer.Firstname = request.BuyerInfo.FirstName.Trim();
-            if (!string.IsNullOrWhiteSpace(request.BuyerInfo.LastName))
-                customer.Lastname = request.BuyerInfo.LastName.Trim();
-            if (!string.IsNullOrWhiteSpace(request.BuyerInfo.NationalCode))
-                customer.NationalCode = ToAsciiDigits(request.BuyerInfo.NationalCode).Trim();
-            customer.UseLegalInfo = request.BuyerType == "legal";
-            if (request.BuyerType == "legal")
+            if (!string.IsNullOrWhiteSpace(bi.FirstName))
+                customer.Firstname = bi.FirstName.Trim();
+            if (!string.IsNullOrWhiteSpace(bi.LastName))
+                customer.Lastname = bi.LastName.Trim();
+            var cleanBiNat = DigitsOnly(bi.NationalCode);
+            if (!string.IsNullOrWhiteSpace(cleanBiNat))
+                customer.NationalCode = cleanBiNat;
+            if (isLegalInvoice)
             {
-                if (!string.IsNullOrWhiteSpace(request.BuyerInfo.Company))
-                    customer.Company = request.BuyerInfo.Company.Trim();
-                if (!string.IsNullOrWhiteSpace(request.BuyerInfo.EconomicCode))
-                    customer.EconomicCode = ToAsciiDigits(request.BuyerInfo.EconomicCode).Trim();
+                if (!string.IsNullOrWhiteSpace(bi.Company))
+                    customer.Company = bi.Company.Trim();
+                var cleanBiEco = DigitsOnly(bi.EconomicCode);
+                if (!string.IsNullOrWhiteSpace(cleanBiEco))
+                    customer.EconomicCode = cleanBiEco;
+                var cleanBiCompNat = DigitsOnly(bi.CompanyNationalId ?? bi.NationalId);
+                if (!string.IsNullOrWhiteSpace(cleanBiCompNat))
+                    customer.NationalId = cleanBiCompNat;
+                var cleanBiReg = DigitsOnly(bi.RegistrationNumber);
+                if (!string.IsNullOrWhiteSpace(cleanBiReg))
+                    customer.RegistrationNumber = cleanBiReg;
+                var cleanBiLand = DigitsOnly(bi.LandlinePhone);
+                if (!string.IsNullOrWhiteSpace(cleanBiLand))
+                    customer.Fax = cleanBiLand;
             }
         }
 
@@ -769,11 +1156,25 @@ public class CheckoutController : ControllerBase
         {
             if (!string.IsNullOrWhiteSpace(gateway))
                 selectedConfig = activeMethods.FirstOrDefault(m =>
-                    m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
-                    m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase));
+                    m.Category == "online_gateway" &&
+                    (m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.ProviderType.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase)));
 
             selectedConfig ??= activeMethods.FirstOrDefault(m => m.Category == "online_gateway" && m.IsDefault)
                 ?? activeMethods.FirstOrDefault(m => m.Category == "online_gateway");
+        }
+        else if (paymentMethod == "installment" || paymentMethod == "bnpl")
+        {
+            if (!string.IsNullOrWhiteSpace(gateway))
+                selectedConfig = activeMethods.FirstOrDefault(m =>
+                    m.Category == "installment" &&
+                    (m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.ProviderType.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                     m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase)));
+
+            selectedConfig ??= activeMethods.FirstOrDefault(m => m.Category == "installment" && m.IsDefault)
+                ?? activeMethods.FirstOrDefault(m => m.Category == "installment");
         }
         else
         {
@@ -781,14 +1182,34 @@ public class CheckoutController : ControllerBase
                 m.Id.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase) ||
                 m.ProviderType.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase) ||
                 m.SystemName.Equals(paymentMethod, StringComparison.OrdinalIgnoreCase));
+
+            if (selectedConfig == null && !string.IsNullOrWhiteSpace(gateway))
+                selectedConfig = activeMethods.FirstOrDefault(m =>
+                    m.Id.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                    m.ProviderType.Equals(gateway, StringComparison.OrdinalIgnoreCase) ||
+                    m.SystemName.Equals(gateway, StringComparison.OrdinalIgnoreCase));
         }
 
-        var paymentAdditionalFee = selectedConfig?.AdditionalFee ?? 0m;
+        // Enforce Min/Max order amount rules configured in Admin Panel for IPG & BNPL gateways
+        if (selectedConfig != null)
+        {
+            if (selectedConfig.MinOrderAmount.HasValue && orderTotal < selectedConfig.MinOrderAmount.Value)
+                return BadRequest(new { message = $"حداقل مبلغ مجاز برای پرداخت با «{selectedConfig.Title}» برابر {selectedConfig.MinOrderAmount.Value:N0} تومان است." });
+
+            if (selectedConfig.MaxOrderAmount.HasValue && orderTotal > selectedConfig.MaxOrderAmount.Value)
+                return BadRequest(new { message = $"حداکثر مبلغ مجاز برای پرداخت با «{selectedConfig.Title}» برابر {selectedConfig.MaxOrderAmount.Value:N0} تومان است." });
+        }
+
+        var commissionFee = (selectedConfig != null && selectedConfig.CommissionPercent > 0m)
+            ? Math.Round(orderTotal * selectedConfig.CommissionPercent / 100m, 0, MidpointRounding.AwayFromZero)
+            : 0m;
+        var paymentAdditionalFee = (selectedConfig?.AdditionalFee ?? 0m) + commissionFee;
         var orderTotalWithFee = orderTotal + paymentAdditionalFee;
 
         var isSandboxRedirect = selectedConfig != null &&
             (selectedConfig.ProviderType.Equals("sandbox", StringComparison.OrdinalIgnoreCase) ||
-             (selectedConfig.Category == "online_gateway" && selectedConfig.IsSandbox));
+             (selectedConfig.Category == "online_gateway" && selectedConfig.IsSandbox) ||
+             (selectedConfig.Category == "installment" && selectedConfig.IsSandbox));
 
         string paymentSystemName;
         int paymentStatusId;
@@ -799,7 +1220,7 @@ public class CheckoutController : ControllerBase
             paymentSystemName = selectedConfig.SystemName;
             if (isSandboxRedirect || selectedConfig.Category == "offline")
             {
-                paymentStatusId = 10; // Pending (awaits sandbox verify or COD payment)
+                paymentStatusId = 10; // Pending (awaits sandbox/BNPL verify+settle or COD payment)
                 orderStatusId = 10;   // Pending
             }
             else
@@ -816,22 +1237,58 @@ public class CheckoutController : ControllerBase
                 "bank_transfer" => ("Payments.BankTransfer", 10, 10),
                 "wallet" => ("Payments.Wallet", 30, 20),
                 "snapppay" => ("Payments.SnappPay", 30, 20),
+                "digipay" => ("Payments.DigiPay", 30, 20),
+                "torobpay" => ("Payments.TorobPay", 30, 20),
                 _ => gateway == "saman"
                     ? ("Payments.SamanKish", 30, 20)
                     : ("Payments.BehpardakhtMellat", 30, 20)
             };
         }
 
+        var isWalletPayment = string.Equals(paymentSystemName, "Payments.Wallet", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(paymentMethod, "wallet", StringComparison.OrdinalIgnoreCase);
+
+        var currentWalletBalance = 0m;
+        if (isWalletPayment)
+        {
+            var latestWallet = (await _walletHistoryRepository.GetAllAsync(
+                q => q.Where(w => w.CustomerId == customer.Id)))
+                .OrderByDescending(w => w.CreatedOnUtc)
+                .ThenByDescending(w => w.Id)
+                .FirstOrDefault();
+            currentWalletBalance = latestWallet?.Balance ?? 0m;
+            if (orderTotalWithFee > currentWalletBalance)
+            {
+                return BadRequest(new
+                {
+                    message = $"موجودی کیف پول شما ({currentWalletBalance:N0} تومان) برای پرداخت مبلغ {orderTotalWithFee:N0} تومان کافی نیست. لطفاً ابتدا کیف پول خود را شارژ کنید."
+                });
+            }
+        }
+
         var now = DateTime.UtcNow;
         var customOrderNumber = $"DT-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
-        var sandboxToken = isSandboxRedirect ? $"SBX-{Guid.NewGuid():N}"[..16].ToUpperInvariant() : null;
+        var tokenPrefix = selectedConfig?.Category == "installment" ? "BNPL-" : "SBX-";
+        var sandboxToken = isSandboxRedirect ? $"{tokenPrefix}{Guid.NewGuid():N}"[..16].ToUpperInvariant() : null;
         var directTxCode = (!isSandboxRedirect && paymentStatusId == 30)
             ? $"TX-{Random.Shared.Next(10000000, 99999999)}"
             : null;
 
+        var paymentMeta = OrderPaymentMeta.FromConfig(
+            selectedConfig,
+            paymentSystemName,
+            TranslatePaymentMethod(paymentSystemName),
+            orderTotalWithFee,
+            sandboxToken);
+        if (!isSandboxRedirect && paymentStatusId == 30)
+            paymentMeta.SettledOnUtc = now;
+
         var notesParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(request.BuyerType))
-            notesParts.Add($"نوع خریدار: {(request.BuyerType == "legal" ? "حقوقی" : "حقیقی")}");
+        notesParts.Add($"روش پرداخت: {paymentMeta.CategoryLabel} ({paymentMeta.Title})" +
+            (paymentMeta.Category == "installment" ? $" - {paymentMeta.InstallmentCount} قسط" : string.Empty));
+        notesParts.Add($"نوع فاکتور: {(isLegalInvoice ? "حقوقی (رسمی)" : "حقیقی")}");
+        if (isLegalInvoice && !string.IsNullOrWhiteSpace(buyerCompany))
+            notesParts.Add($"خریدار حقوقی: {buyerCompany}");
         if (!string.IsNullOrWhiteSpace(request.DeliveryDate))
             notesParts.Add($"بازه تحویل: {request.DeliveryDate.Trim()}");
         if (!string.IsNullOrWhiteSpace(request.ShippingNotes))
@@ -851,6 +1308,7 @@ public class CheckoutController : ControllerBase
             ShippingAddressId = pickupInStore ? null : shippingAddress.Id,
             PickupAddressId = pickupInStore ? shippingAddress.Id : null,
             PickupInStore = pickupInStore,
+            LegalInvoice = isLegalInvoice,
             OrderStatusId = orderStatusId,
             ShippingStatusId = pickupInStore ? 10 : 20,
             PaymentStatusId = paymentStatusId,
@@ -860,7 +1318,7 @@ public class CheckoutController : ControllerBase
             CustomerCurrencyCode = "IRR",
             CurrencyRate = 1m,
             CustomerTaxDisplayTypeId = 0,
-            VatNumber = string.Empty,
+            VatNumber = isLegalInvoice ? FirstNonEmpty(buyerEconomicCode, buyerCompanyNationalId) : buyerNationalCode,
             OrderSubtotalInclTax = subtotal,
             OrderSubtotalExclTax = subtotal,
             OrderSubTotalDiscountInclTax = productDiscountTotal,
@@ -890,6 +1348,46 @@ public class CheckoutController : ControllerBase
         };
 
         await _orderRepository.InsertAsync(order, publishEvent: false);
+
+        // Deduct wallet credit if paid via Payments.Wallet (immediately visible in Admin -> Customers -> Wallet)
+        if (isWalletPayment && orderTotalWithFee > 0m)
+        {
+            var remainingWallet = Math.Max(0m, currentWalletBalance - orderTotalWithFee);
+            await _walletHistoryRepository.InsertAsync(new WalletHistory
+            {
+                StoreId = 1,
+                CustomerId = customer.Id,
+                TransactionTypeId = (int)WalletTransactionType.OrderPayment,
+                Amount = -orderTotalWithFee,
+                Balance = remainingWallet,
+                OrderId = order.Id,
+                Description = $"پرداخت سفارش {customOrderNumber}",
+                AdminComment = string.Empty,
+                CreatedOnUtc = now
+            }, publishEvent: false);
+        }
+
+        // Freeze immutable Bill-To tax/legal snapshot onto the Order in GenericAttribute
+        await _genericAttributeRepository.InsertAsync(new GenericAttribute
+        {
+            EntityId = order.Id,
+            KeyGroup = OrderBillingSnapshot.OrderKeyGroup,
+            Key = OrderBillingSnapshot.GenericAttributeKey,
+            Value = billingSnapshot.Serialize(),
+            StoreId = 0,
+            CreatedOrUpdatedDateUtc = now
+        }, publishEvent: false);
+
+        // Freeze structured Online IPG / BNPL Installment payment metadata onto the Order
+        await _genericAttributeRepository.InsertAsync(new GenericAttribute
+        {
+            EntityId = order.Id,
+            KeyGroup = OrderPaymentMeta.OrderKeyGroup,
+            Key = OrderPaymentMeta.GenericAttributeKey,
+            Value = paymentMeta.Serialize(),
+            StoreId = 0,
+            CreatedOrUpdatedDateUtc = now
+        }, publishEvent: false);
 
         // Record GiftCardUsageHistory if a gift card was used (visible in Admin -> Gift Cards)
         if (appliedGiftCard != null && giftCardApplied > 0m)
@@ -999,7 +1497,17 @@ public class CheckoutController : ControllerBase
                 shippingStatusId = order.ShippingStatusId,
                 shippingStatus = TranslateShippingStatus(order.ShippingStatusId),
                 shippingMethod = order.ShippingMethod,
-                paymentMethod = selectedConfig?.Title ?? TranslatePaymentMethod(order.PaymentMethodSystemName),
+                paymentMethod = paymentMeta.Title,
+                paymentGateway = paymentMeta.Title,
+                paymentMethodId = paymentMeta.MethodId,
+                paymentCategory = paymentMeta.Category,
+                paymentCategoryLabel = paymentMeta.CategoryLabel,
+                paymentProviderType = paymentMeta.ProviderType,
+                paymentLogoUrl = paymentMeta.LogoUrl,
+                installmentCount = paymentMeta.InstallmentCount,
+                installmentAmount = paymentMeta.InstallmentAmount,
+                bnplPurchaseType = paymentMeta.BnplPurchaseType,
+                isSandboxPayment = paymentMeta.IsSandbox,
                 subtotal = order.OrderSubtotalInclTax,
                 productDiscount = order.OrderSubTotalDiscountInclTax,
                 shippingCost = order.OrderShippingInclTax,
@@ -1011,9 +1519,12 @@ public class CheckoutController : ControllerBase
                 earnedPoints,
                 total = order.OrderTotal,
                 notes = order.CheckoutAttributeDescription,
-                address = MapAddressDto(shippingAddress),
-                shippingAddress = MapAddressDto(shippingAddress),
-                billingAddress = MapAddressDto(billingAddress),
+                legalInvoice = order.LegalInvoice ?? false,
+                buyerType = billingSnapshot.BuyerType,
+                billingInfo = billingSnapshot,
+                address = MapAddressDto(shippingAddress, geo: shipGeo),
+                shippingAddress = MapAddressDto(shippingAddress, geo: shipGeo),
+                billingAddress = MapAddressDto(billingAddress, snapshot: billingSnapshot),
                 items = responseItems
             }
         });
@@ -1041,15 +1552,38 @@ public class CheckoutController : ControllerBase
         var methodCfg = configured.FirstOrDefault(m =>
             m.SystemName.Equals(order.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
 
+        var rawPayMeta = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderPaymentMeta.OrderKeyGroup
+                && a.Key == OrderPaymentMeta.GenericAttributeKey
+                && a.EntityId == order.Id)))
+            .FirstOrDefault()?.Value;
+        var payMeta = OrderPaymentMeta.Deserialize(rawPayMeta)
+            ?? OrderPaymentMeta.FromConfig(methodCfg, order.PaymentMethodSystemName, TranslatePaymentMethod(order.PaymentMethodSystemName), order.OrderTotal, order.AuthorizationTransactionId);
+
+        var shipAddr = order.ShippingAddressId.HasValue
+            ? await _addressRepository.GetByIdAsync(order.ShippingAddressId.Value, includeDeleted: false)
+            : billingAddress;
+
         return Ok(new
         {
             orderId = order.Id,
             orderNumber = order.CustomOrderNumber,
             amount = order.OrderTotal,
-            merchantName = "فروشگاه اینترنتی دای‌تک",
-            merchantId = methodCfg?.MerchantId ?? "SANDBOX-DAITECH-001",
-            gatewayTitle = methodCfg?.Title ?? TranslatePaymentMethod(order.PaymentMethodSystemName),
-            customerName = billingAddress != null ? $"{billingAddress.FirstName} {billingAddress.LastName}".Trim() : "مشتری دای‌تک",
+            shippingCost = order.OrderShippingInclTax,
+            shippingMethod = order.ShippingMethod ?? "ارسال استاندارد",
+            merchantName = "فروشگاه تخصصی دای‌تک",
+            merchantId = !string.IsNullOrWhiteSpace(methodCfg?.MerchantId) ? methodCfg.MerchantId : $"SANDBOX-{payMeta.ProviderType.ToUpperInvariant()}",
+            gatewayTitle = payMeta.Title,
+            paymentMethodId = payMeta.MethodId,
+            paymentCategory = payMeta.Category,
+            paymentCategoryLabel = payMeta.CategoryLabel,
+            providerType = payMeta.ProviderType,
+            logoUrl = payMeta.LogoUrl,
+            installmentCount = payMeta.InstallmentCount,
+            installmentAmount = payMeta.InstallmentAmount,
+            bnplPurchaseType = payMeta.BnplPurchaseType,
+            customerName = shipAddr != null ? $"{shipAddr.FirstName} {shipAddr.LastName}".Trim() : "مشتری دای‌تک",
+            customerPhone = shipAddr?.PhoneNumber ?? billingAddress?.PhoneNumber ?? string.Empty,
             itemsCount = items.Sum(i => i.Quantity),
             paymentStatusId = order.PaymentStatusId,
             paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
@@ -1071,39 +1605,74 @@ public class CheckoutController : ControllerBase
         if (!string.Equals(order.AuthorizationTransactionId, request.Token.Trim(), StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { message = "توکن پرداخت نامعتبر است." });
 
+        var payMetaAttr = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderPaymentMeta.OrderKeyGroup
+                && a.Key == OrderPaymentMeta.GenericAttributeKey
+                && a.EntityId == order.Id)))
+            .FirstOrDefault();
+        var configured = await LoadConfiguredPaymentMethodsAsync();
+        var methodCfg = configured.FirstOrDefault(m =>
+            m.SystemName.Equals(order.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
+        var payMeta = OrderPaymentMeta.Deserialize(payMetaAttr?.Value)
+            ?? OrderPaymentMeta.FromConfig(methodCfg, order.PaymentMethodSystemName, TranslatePaymentMethod(order.PaymentMethodSystemName), order.OrderTotal, order.AuthorizationTransactionId);
+
         var isSuccess = string.Equals(request.Status, "success", StringComparison.OrdinalIgnoreCase);
 
         if (isSuccess)
         {
             if (order.PaymentStatusId != 30)
             {
-                var refCode = $"{Random.Shared.Next(100000, 999999)}{Random.Shared.Next(1000, 9999)}";
+                var prefix = payMeta.Category == "installment" ? "BNPL" : "IPG";
+                var refCode = $"{prefix}-{Random.Shared.Next(100000, 999999)}{Random.Shared.Next(100, 999)}";
                 order.AuthorizationTransactionCode = refCode;
-                order.AuthorizationTransactionResult = string.IsNullOrWhiteSpace(request.CardNumber)
-                    ? "Sandbox Approved"
-                    : $"Sandbox Approved (Card: {request.CardNumber.Trim()})";
+                order.AuthorizationTransactionResult = payMeta.Category == "installment"
+                    ? $"BNPL Verified & Settled ({payMeta.Title} — {payMeta.InstallmentCount} installments)"
+                    : (string.IsNullOrWhiteSpace(request.CardNumber)
+                        ? $"Sandbox IPG Approved ({payMeta.Title})"
+                        : $"Sandbox IPG Approved ({payMeta.Title}, Card: {request.CardNumber.Trim()})");
                 order.PaymentStatusId = 30; // Paid
                 order.OrderStatusId = 20;   // Processing
                 order.PaidDateUtc = DateTime.UtcNow;
                 await _orderRepository.UpdateAsync(order, publishEvent: false);
+
+                payMeta.SettledOnUtc = order.PaidDateUtc;
+                if (payMetaAttr != null)
+                {
+                    payMetaAttr.Value = payMeta.Serialize();
+                    payMetaAttr.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
+                    await _genericAttributeRepository.UpdateAsync(payMetaAttr, publishEvent: false);
+                }
             }
 
             return Ok(new
             {
                 success = true,
-                message = "پرداخت با موفقیت انجام شد.",
+                message = payMeta.Category == "installment"
+                    ? $"پرداخت اقساطی از طریق {payMeta.Title} با موفقیت تایید و تسویه شد."
+                    : "پرداخت با موفقیت انجام شد.",
                 orderId = order.Id,
                 orderNumber = order.CustomOrderNumber,
                 transactionCode = order.AuthorizationTransactionCode,
                 amount = order.OrderTotal,
+                shippingCost = order.OrderShippingInclTax,
                 paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
                 orderStatus = TranslateOrderStatus(order.OrderStatusId),
-                paymentMethod = TranslatePaymentMethod(order.PaymentMethodSystemName)
+                paymentMethod = payMeta.Title,
+                paymentGateway = payMeta.Title,
+                paymentMethodId = payMeta.MethodId,
+                paymentCategory = payMeta.Category,
+                paymentCategoryLabel = payMeta.CategoryLabel,
+                paymentProviderType = payMeta.ProviderType,
+                paymentLogoUrl = payMeta.LogoUrl,
+                installmentCount = payMeta.InstallmentCount,
+                installmentAmount = payMeta.InstallmentAmount
             });
         }
         else
         {
-            order.AuthorizationTransactionResult = "Sandbox Payment Cancelled / Failed";
+            order.AuthorizationTransactionResult = payMeta.Category == "installment"
+                ? $"BNPL Cancelled / Failed ({payMeta.Title})"
+                : "Sandbox Payment Cancelled / Failed";
             await _orderRepository.UpdateAsync(order, publishEvent: false);
 
             return Ok(new
@@ -1112,7 +1681,10 @@ public class CheckoutController : ControllerBase
                 message = "پرداخت ناموفق بود یا توسط کاربر لغو شد.",
                 orderId = order.Id,
                 orderNumber = order.CustomOrderNumber,
-                paymentStatus = TranslatePaymentStatus(order.PaymentStatusId)
+                paymentStatus = TranslatePaymentStatus(order.PaymentStatusId),
+                paymentMethod = payMeta.Title,
+                paymentCategory = payMeta.Category,
+                paymentCategoryLabel = payMeta.CategoryLabel
             });
         }
     }
@@ -1149,6 +1721,41 @@ public class CheckoutController : ControllerBase
         var addressesById = addressIds.Count > 0
             ? (await _addressRepository.GetAllAsync(q => q.Where(a => addressIds.Contains(a.Id)))).ToDictionary(a => a.Id)
             : new Dictionary<int, Address>();
+        var orderAddressGeoMap = await LoadAddressGeoMapAsync(addressIds);
+
+        var snapshotAttrs = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderBillingSnapshot.OrderKeyGroup
+                && a.Key == OrderBillingSnapshot.GenericAttributeKey
+                && orderIds.Contains(a.EntityId))))
+            .ToDictionary(a => a.EntityId, a => OrderBillingSnapshot.Deserialize(a.Value));
+
+        var paymentMetaAttrs = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == OrderPaymentMeta.OrderKeyGroup
+                && a.Key == OrderPaymentMeta.GenericAttributeKey
+                && orderIds.Contains(a.EntityId))))
+            .GroupBy(a => a.EntityId)
+            .ToDictionary(g => g.Key, g => OrderPaymentMeta.Deserialize(g.Last().Value));
+
+        var configuredPayMethods = await LoadConfiguredPaymentMethodsAsync();
+
+        var allGuaranties = (await _guarantyRepository.GetAllAsync(q => q.Where(g => !g.IsDeleted))).ToList();
+        var guarantyById = allGuaranties.ToDictionary(g => g.Id);
+        var warrantyLabels = new Dictionary<int, string>();
+        foreach (var g in allGuaranties)
+        {
+            if (string.IsNullOrWhiteSpace(g.Name)) continue;
+            var gName = g.Name.Trim();
+            if (g.ParentId.HasValue && guarantyById.TryGetValue(g.ParentId.Value, out var par) && !string.IsNullOrWhiteSpace(par.Name))
+            {
+                var pName = par.Name.Trim();
+                var full = gName.Contains(pName, StringComparison.OrdinalIgnoreCase) ? gName : $"{gName} ({pName})";
+                warrantyLabels[g.Id] = full.StartsWith("گارانتی") ? full : $"گارانتی {full}";
+            }
+            else
+            {
+                warrantyLabels[g.Id] = gName.StartsWith("گارانتی") ? gName : $"گارانتی {gName}";
+            }
+        }
 
         var result = new List<object>();
         foreach (var o in orders)
@@ -1160,14 +1767,19 @@ public class CheckoutController : ControllerBase
                 foreach (var oi in oItems)
                 {
                     products.TryGetValue(oi.ProductId, out var p);
+                    var itemWarranty = p?.GuarantyId.HasValue == true && warrantyLabels.TryGetValue(p.GuarantyId.Value, out var wLabel)
+                        ? wLabel
+                        : "گارانتی خدمات ۲۴ ماهه دای‌تک";
                     mappedItems.Add(new
                     {
                         id = oi.Id,
                         productId = oi.ProductId,
                         title = p?.Name ?? $"محصول #{oi.ProductId}",
+                        warranty = itemWarranty,
                         variantLabel = oi.AttributeDescription ?? string.Empty,
                         quantity = oi.Quantity,
                         unitPrice = oi.UnitPriceInclTax,
+                        discountAmount = oi.DiscountAmountInclTax,
                         lineTotal = oi.PriceInclTax,
                         image = p != null ? await ResolveProductImageAsync(p) : "/images/blog1.png"
                     });
@@ -1177,26 +1789,83 @@ public class CheckoutController : ControllerBase
             addressesById.TryGetValue(o.BillingAddressId, out var billAddr);
             var shipId = o.ShippingAddressId ?? o.PickupAddressId ?? o.BillingAddressId;
             addressesById.TryGetValue(shipId, out var shipAddr);
+            snapshotAttrs.TryGetValue(o.Id, out var snap);
+
+            var orderIsLegal = o.LegalInvoice ?? (snap?.LegalInvoice ?? !string.IsNullOrWhiteSpace(billAddr?.Company));
+            var effectiveSnap = snap ?? (billAddr != null
+                ? new OrderBillingSnapshot
+                {
+                    BuyerType = orderIsLegal ? "legal" : "individual",
+                    LegalInvoice = orderIsLegal,
+                    FirstName = billAddr.FirstName ?? string.Empty,
+                    LastName = billAddr.LastName ?? string.Empty,
+                    FullName = $"{billAddr.FirstName} {billAddr.LastName}".Trim(),
+                    Phone = billAddr.PhoneNumber ?? string.Empty,
+                    LandlinePhone = billAddr.LandlinePhone ?? string.Empty,
+                    Email = billAddr.Email ?? string.Empty,
+                    NationalCode = billAddr.NationalCode ?? string.Empty,
+                    Company = billAddr.Company ?? string.Empty,
+                    EconomicCode = ParseBuyerMetadata(billAddr).EconomicCode,
+                    CompanyNationalId = ParseBuyerMetadata(billAddr).CompanyNationalId,
+                    RegistrationNumber = ParseBuyerMetadata(billAddr).RegistrationNumber,
+                    Province = billAddr.County ?? string.Empty,
+                    City = billAddr.City ?? string.Empty,
+                    Address1 = billAddr.Address1 ?? string.Empty,
+                    Address2 = billAddr.Address2 ?? string.Empty,
+                    ZipPostalCode = billAddr.ZipPostalCode ?? string.Empty,
+                    CapturedAtUtc = o.CreatedOnUtc
+                }
+                : null);
+
+            paymentMetaAttrs.TryGetValue(o.Id, out var payMeta);
+            if (payMeta == null)
+            {
+                var matchedCfg = configuredPayMethods.FirstOrDefault(m =>
+                    m.SystemName.Equals(o.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
+                payMeta = OrderPaymentMeta.FromConfig(
+                    matchedCfg,
+                    o.PaymentMethodSystemName,
+                    TranslatePaymentMethod(o.PaymentMethodSystemName),
+                    o.OrderTotal,
+                    o.AuthorizationTransactionId);
+            }
 
             result.Add(new
             {
                 id = o.Id,
                 orderNumber = o.CustomOrderNumber,
                 createdOnUtc = o.CreatedOnUtc,
+                paidDateUtc = o.PaidDateUtc,
                 orderStatusId = o.OrderStatusId,
                 orderStatus = TranslateOrderStatus(o.OrderStatusId),
                 paymentStatusId = o.PaymentStatusId,
                 paymentStatus = TranslatePaymentStatus(o.PaymentStatusId),
                 shippingStatus = TranslateShippingStatus(o.ShippingStatusId),
                 shippingMethod = o.ShippingMethod ?? string.Empty,
-                paymentMethod = TranslatePaymentMethod(o.PaymentMethodSystemName),
+                paymentMethod = payMeta.Title,
+                paymentGateway = payMeta.Title,
+                paymentMethodId = payMeta.MethodId,
+                paymentCategory = payMeta.Category,
+                paymentCategoryLabel = payMeta.CategoryLabel,
+                paymentProviderType = payMeta.ProviderType,
+                paymentLogoUrl = payMeta.LogoUrl,
+                installmentCount = payMeta.InstallmentCount,
+                installmentAmount = payMeta.InstallmentAmount,
+                bnplPurchaseType = payMeta.BnplPurchaseType,
+                isSandboxPayment = payMeta.IsSandbox,
+                transactionCode = o.AuthorizationTransactionCode ?? string.Empty,
                 subtotal = o.OrderSubtotalInclTax,
                 shippingCost = o.OrderShippingInclTax,
+                productDiscount = o.OrderSubTotalDiscountInclTax,
                 couponDiscount = o.OrderDiscount,
                 clubDiscount = o.CustomerClubDiscount,
+                discount = o.OrderSubTotalDiscountInclTax + o.OrderDiscount + o.CustomerClubDiscount,
                 total = o.OrderTotal,
-                billingAddress = billAddr != null ? MapAddressDto(billAddr) : null,
-                shippingAddress = shipAddr != null ? MapAddressDto(shipAddr) : null,
+                legalInvoice = orderIsLegal,
+                buyerType = effectiveSnap?.BuyerType ?? (orderIsLegal ? "legal" : "individual"),
+                billingInfo = effectiveSnap,
+                billingAddress = billAddr != null ? MapAddressDto(billAddr, snapshot: effectiveSnap, geo: orderAddressGeoMap.TryGetValue(billAddr.Id, out var bg) ? bg : null) : null,
+                shippingAddress = shipAddr != null ? MapAddressDto(shipAddr, geo: orderAddressGeoMap.TryGetValue(shipAddr.Id, out var shg) ? shg : null) : null,
                 itemsCount = mappedItems.Count,
                 items = mappedItems
             });
@@ -1205,39 +1874,153 @@ public class CheckoutController : ControllerBase
         return Ok(new { orders = result });
     }
 
-    private async Task<Address> InsertCustomerAddressAsync(Customer customer, CreateAddressRequest input)
+    private static string ValidateRecipientAddressInput(CreateAddressRequest input)
+    {
+        var firstName = (input.FirstName ?? string.Empty).Trim();
+        var phone = DigitsOnly(input.PhoneNumber);
+        var address1 = (input.Address1 ?? string.Empty).Trim();
+        var zip = DigitsOnly(input.ZipPostalCode);
+        var natCode = DigitsOnly(input.NationalCode);
+
+        if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(phone) || string.IsNullOrWhiteSpace(address1))
+            return "نام تحویل‌گیرنده، شماره تماس و نشانی پستی الزامی است.";
+
+        var buyerType = string.Equals(input.BuyerType?.Trim(), "legal", StringComparison.OrdinalIgnoreCase)
+            ? "legal"
+            : "individual";
+        if (buyerType == "legal" && string.IsNullOrWhiteSpace(input.Company))
+            return "برای خریدار حقوقی، وارد کردن نام شرکت یا سازمان الزامی است.";
+
+        if (!string.IsNullOrWhiteSpace(zip) && !Regex.IsMatch(zip, @"^\d{10}$"))
+            return "کد پستی باید دقیقاً ۱۰ رقم باشد.";
+
+        if (!string.IsNullOrWhiteSpace(natCode) && !Regex.IsMatch(natCode, @"^\d{10}$"))
+            return "کد ملی تحویل‌گیرنده باید دقیقاً ۱۰ رقم باشد.";
+
+        return string.Empty;
+    }
+
+    private static Address BuildAddressEntity(Customer customer, CreateAddressRequest input)
+    {
+        var addr = new Address { CreatedOnUtc = DateTime.UtcNow };
+        ApplyAddressUpdates(addr, customer, input);
+        return addr;
+    }
+
+    private static void ApplyAddressUpdates(Address addr, Customer customer, CreateAddressRequest input)
     {
         var buyerType = string.Equals(input.BuyerType?.Trim(), "legal", StringComparison.OrdinalIgnoreCase)
             ? "legal"
             : "individual";
-        var addr = new Address
-        {
-            FirstName = input.FirstName.Trim(),
-            LastName = (input.LastName ?? string.Empty).Trim(),
-            Email = (input.Email ?? customer.Email ?? string.Empty).Trim(),
-            PhoneNumber = ToAsciiDigits(input.PhoneNumber).Trim(),
-            LandlinePhone = ToAsciiDigits(input.LandlinePhone ?? string.Empty).Trim(),
-            City = string.IsNullOrWhiteSpace(input.City) ? "تهران" : input.City.Trim(),
-            County = (input.Province ?? string.Empty).Trim(),
-            Address1 = input.Address1.Trim(),
-            Address2 = BuildAddress2(input.Address2, input.Plaque, input.Unit),
-            ZipPostalCode = ToAsciiDigits(input.ZipPostalCode ?? string.Empty).Trim(),
-            Company = buyerType == "legal" ? (input.Company ?? string.Empty).Trim() : string.Empty,
-            NationalCode = ToAsciiDigits(input.NationalCode ?? string.Empty).Trim(),
-            CustomAttributes = SerializeBuyerMetadata(
+
+        addr.FirstName = (input.FirstName ?? string.Empty).Trim();
+        addr.LastName = (input.LastName ?? string.Empty).Trim();
+        addr.Email = (input.Email ?? customer.Email ?? string.Empty).Trim();
+        addr.PhoneNumber = DigitsOnly(input.PhoneNumber);
+        addr.LandlinePhone = DigitsOnly(input.LandlinePhone);
+        addr.City = string.IsNullOrWhiteSpace(input.City) ? "تهران" : input.City.Trim();
+        addr.County = (input.Province ?? string.Empty).Trim();
+        addr.Address1 = (input.Address1 ?? string.Empty).Trim();
+        addr.Address2 = BuildAddress2(input.Address2, input.Plaque, input.Unit);
+        addr.ZipPostalCode = DigitsOnly(input.ZipPostalCode);
+        addr.Company = buyerType == "legal" ? (input.Company ?? string.Empty).Trim() : string.Empty;
+        addr.NationalCode = DigitsOnly(input.NationalCode);
+        addr.CustomAttributes = buyerType == "legal"
+            ? SerializeBuyerMetadata(
                 buyerType,
-                ToAsciiDigits(input.EconomicCode ?? string.Empty).Trim(),
-                ToAsciiDigits(input.CompanyNationalId ?? string.Empty).Trim(),
-                ToAsciiDigits(input.RegistrationNumber ?? string.Empty).Trim()),
-            CreatedOnUtc = DateTime.UtcNow
-        };
+                DigitsOnly(input.EconomicCode),
+                DigitsOnly(input.CompanyNationalId),
+                DigitsOnly(input.RegistrationNumber))
+            : string.Empty;
+    }
+
+    private async Task<Address> InsertUnmappedAddressAsync(Address addr)
+    {
+        await _addressRepository.InsertAsync(addr, publishEvent: false);
+        return addr;
+    }
+
+    private async Task<Address> InsertCustomerAddressAsync(Customer customer, CreateAddressRequest input)
+    {
+        var addr = BuildAddressEntity(customer, input);
         await _addressRepository.InsertAsync(addr, publishEvent: false);
         await _customerAddressRepository.InsertAsync(new CustomerAddressMapping
         {
             CustomerId = customer.Id,
             AddressId = addr.Id
         }, publishEvent: false);
+        if (input.Latitude.HasValue && input.Longitude.HasValue)
+            await SaveAddressGeoAsync(addr.Id, input.Latitude, input.Longitude);
         return addr;
+    }
+
+    private static (double Lat, double Lng)? NormalizeGeoCoords(double? lat, double? lng)
+    {
+        if (!lat.HasValue || !lng.HasValue) return null;
+        if (lat.Value is < -90 or > 90 || lng.Value is < -180 or > 180) return null;
+        if (lat.Value == 0 && lng.Value == 0) return null;
+        return (Math.Round(lat.Value, 6), Math.Round(lng.Value, 6));
+    }
+
+    private async Task SaveAddressGeoAsync(int addressId, double? lat, double? lng)
+    {
+        var geo = NormalizeGeoCoords(lat, lng);
+        if (!geo.HasValue || addressId <= 0) return;
+
+        var json = JsonConvert.SerializeObject(new { lat = geo.Value.Lat, lng = geo.Value.Lng });
+        var existing = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == NeshanMapConfig.AddressKeyGroup
+                && a.Key == NeshanMapConfig.AddressGeoAttributeKey
+                && a.EntityId == addressId))).FirstOrDefault();
+
+        if (existing == null)
+        {
+            await _genericAttributeRepository.InsertAsync(new GenericAttribute
+            {
+                EntityId = addressId,
+                KeyGroup = NeshanMapConfig.AddressKeyGroup,
+                Key = NeshanMapConfig.AddressGeoAttributeKey,
+                Value = json,
+                StoreId = 0,
+                CreatedOrUpdatedDateUtc = DateTime.UtcNow
+            }, publishEvent: false);
+        }
+        else
+        {
+            existing.Value = json;
+            existing.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
+            await _genericAttributeRepository.UpdateAsync(existing, publishEvent: false);
+        }
+    }
+
+    private async Task<Dictionary<int, (double Lat, double Lng)>> LoadAddressGeoMapAsync(IEnumerable<int> addressIds)
+    {
+        var ids = addressIds.Where(id => id > 0).Distinct().ToList();
+        var map = new Dictionary<int, (double Lat, double Lng)>();
+        if (ids.Count == 0) return map;
+
+        var attrs = await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == NeshanMapConfig.AddressKeyGroup
+                && a.Key == NeshanMapConfig.AddressGeoAttributeKey
+                && ids.Contains(a.EntityId)));
+
+        foreach (var attr in attrs)
+        {
+            if (string.IsNullOrWhiteSpace(attr.Value)) continue;
+            try
+            {
+                var obj = JsonConvert.DeserializeObject<Dictionary<string, double>>(attr.Value);
+                if (obj != null && obj.TryGetValue("lat", out var lat) && obj.TryGetValue("lng", out var lng))
+                {
+                    var norm = NormalizeGeoCoords(lat, lng);
+                    if (norm.HasValue)
+                        map[attr.EntityId] = norm.Value;
+                }
+            }
+            catch { }
+        }
+
+        return map;
     }
 
     #endregion
@@ -1330,13 +2113,35 @@ public class CheckoutController : ControllerBase
         return (defaultType, string.Empty, string.Empty, string.Empty);
     }
 
-    private static object MapAddressDto(Address a)
+    private static string DigitsOnly(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+        return Regex.Replace(ToAsciiDigits(input), @"[^\d]", "");
+    }
+
+    private static string FirstNonEmpty(params string?[] candidates)
+    {
+        foreach (var c in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(c))
+                return c.Trim();
+        }
+        return string.Empty;
+    }
+
+    private static object MapAddressDto(Address a, bool isDefault = false, OrderBillingSnapshot? snapshot = null, (double Lat, double Lng)? geo = null)
     {
         var meta = ParseBuyerMetadata(a);
+        var buyerType = snapshot?.BuyerType ?? meta.BuyerType;
+        var economicCode = snapshot?.EconomicCode ?? meta.EconomicCode;
+        var companyNationalId = snapshot?.CompanyNationalId ?? meta.CompanyNationalId;
+        var registrationNumber = snapshot?.RegistrationNumber ?? meta.RegistrationNumber;
+
         return new
         {
             id = a.Id,
-            buyerType = meta.BuyerType,
+            isDefault,
+            buyerType,
             firstName = a.FirstName ?? string.Empty,
             lastName = a.LastName ?? string.Empty,
             receiver = $"{a.FirstName} {a.LastName}".Trim(),
@@ -1350,9 +2155,11 @@ public class CheckoutController : ControllerBase
             zipPostalCode = a.ZipPostalCode ?? string.Empty,
             company = a.Company ?? string.Empty,
             nationalCode = a.NationalCode ?? string.Empty,
-            economicCode = meta.EconomicCode,
-            companyNationalId = meta.CompanyNationalId,
-            registrationNumber = meta.RegistrationNumber
+            economicCode,
+            companyNationalId,
+            registrationNumber,
+            latitude = geo?.Lat,
+            longitude = geo?.Lng
         };
     }
 
@@ -1395,11 +2202,22 @@ public class CheckoutController : ControllerBase
         "Payments.Pasargad" => "درگاه آنلاین پاسارگاد",
         "Payments.IDPay" => "درگاه آنلاین آیدی‌پی",
         "Payments.Wallet" => "کیف پول دای‌تک",
-        "Payments.SnappPay" => "پرداخت اقساطی اسنپ‌پی",
+        "Payments.SnappPay" => "اسنپ‌پی (SnappPay)",
+        "Payments.DigiPay" => "دیجی‌پی (DigiPay)",
+        "Payments.TorobPay" => "ترب‌پی (TorobPay)",
         "Payments.CashOnDelivery" => "پرداخت در محل",
         "Payments.BankTransfer" => "کارت به کارت / حواله بانکی",
         _ => string.IsNullOrWhiteSpace(sysName) ? "پرداخت آنلاین اینترنتی" : sysName
     };
+
+    public sealed class BnplEligibilityRequest
+    {
+        [JsonProperty("amount")]
+        public decimal Amount { get; set; }
+
+        [JsonProperty("gatewayId")]
+        public string? GatewayId { get; set; }
+    }
 
     public sealed class SandboxVerifyRequest
     {
@@ -1420,7 +2238,8 @@ public class CheckoutController : ControllerBase
         [property: JsonProperty("id")] string Id,
         [property: JsonProperty("title")] string Title,
         [property: JsonProperty("description")] string Description,
-        [property: JsonProperty("cost")] decimal Cost);
+        [property: JsonProperty("cost")] decimal Cost,
+        [property: JsonProperty("tehranOnly")] bool TehranOnly = false);
 
     public sealed class CreateAddressRequest
     {
@@ -1460,6 +2279,14 @@ public class CheckoutController : ControllerBase
         public string Plaque { get; set; } = string.Empty;
         [JsonProperty("unit")]
         public string Unit { get; set; } = string.Empty;
+        [JsonProperty("setAsDefault")]
+        public bool? SetAsDefault { get; set; }
+        [JsonProperty("saveToAddressBook")]
+        public bool? SaveToAddressBook { get; set; }
+        [JsonProperty("latitude")]
+        public double? Latitude { get; set; }
+        [JsonProperty("longitude")]
+        public double? Longitude { get; set; }
     }
 
     public sealed class ValidateCouponRequest
@@ -1476,12 +2303,34 @@ public class CheckoutController : ControllerBase
         public string FirstName { get; set; } = string.Empty;
         [JsonProperty("lastName")]
         public string LastName { get; set; } = string.Empty;
+        [JsonProperty("phone")]
+        public string Phone { get; set; } = string.Empty;
+        [JsonProperty("email")]
+        public string Email { get; set; } = string.Empty;
         [JsonProperty("nationalCode")]
         public string NationalCode { get; set; } = string.Empty;
         [JsonProperty("company")]
         public string Company { get; set; } = string.Empty;
         [JsonProperty("economicCode")]
         public string EconomicCode { get; set; } = string.Empty;
+        [JsonProperty("nationalId")]
+        public string NationalId { get; set; } = string.Empty;
+        [JsonProperty("companyNationalId")]
+        public string CompanyNationalId { get; set; } = string.Empty;
+        [JsonProperty("registrationNumber")]
+        public string RegistrationNumber { get; set; } = string.Empty;
+        [JsonProperty("landlinePhone")]
+        public string LandlinePhone { get; set; } = string.Empty;
+        [JsonProperty("province")]
+        public string Province { get; set; } = string.Empty;
+        [JsonProperty("city")]
+        public string City { get; set; } = string.Empty;
+        [JsonProperty("address1")]
+        public string Address1 { get; set; } = string.Empty;
+        [JsonProperty("address2")]
+        public string Address2 { get; set; } = string.Empty;
+        [JsonProperty("zipPostalCode")]
+        public string ZipPostalCode { get; set; } = string.Empty;
     }
 
     public sealed class PlaceOrderRequest

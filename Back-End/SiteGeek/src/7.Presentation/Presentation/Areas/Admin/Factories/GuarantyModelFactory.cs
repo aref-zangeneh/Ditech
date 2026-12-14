@@ -74,7 +74,7 @@ namespace Presentation.Areas.Admin.Factories
                      var guarantyModel = guaranty.ToModel<GuarantyModel>();
                      if (guaranty.LogoId != null)
                      {
-                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value);
+                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value, 100);
                      }
 
                      return guarantyModel;
@@ -110,7 +110,7 @@ namespace Presentation.Areas.Admin.Factories
                      var guarantyModel = guaranty.ToModel<GuarantyModel>();
                      if (guaranty.LogoId != null)
                      {
-                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value);
+                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value, 100);
                      }
 
                      return guarantyModel;
@@ -136,8 +136,9 @@ namespace Presentation.Areas.Admin.Factories
             if (guaranty != null)
             {
                 model ??= guaranty.ToModel<GuarantyModel>();
-                if (model.LogoId != null)
-                    model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId.Value);
+                model.LogoId = guaranty.LogoId ?? 0;
+                if (model.LogoId > 0)
+                    model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId, 100);
             }
             //set default values for the new model
             //if (guaranty == null)
@@ -149,8 +150,9 @@ namespace Presentation.Areas.Admin.Factories
         public virtual async Task<GuarantyModel> PrepareGuarantyModelAsync(Guaranty guaranty)
         {
             var model = guaranty.ToModel<GuarantyModel>();
-            if (model.LogoId != null)
-                model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId.Value);
+            model.LogoId = guaranty.LogoId ?? 0;
+            if (model.LogoId > 0)
+                model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId, 100);
             return model;
         }
 

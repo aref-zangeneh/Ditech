@@ -395,6 +395,9 @@ namespace Presentation.Areas.Admin.Controllers
                 //fill entity from model
                 var customer = model.ToEntity<Customer>();
 
+                if (string.IsNullOrWhiteSpace(customer.Username) && !string.IsNullOrWhiteSpace(customer.Email))
+                    customer.Username = customer.Email.Trim();
+
                 customer.CustomerGuid = Guid.NewGuid();
                 customer.CreatedOnUtc = DateTime.UtcNow;
                 customer.LastActivityDateUtc = DateTime.UtcNow;
@@ -485,7 +488,8 @@ namespace Presentation.Areas.Admin.Controllers
                 //password
                 if (!string.IsNullOrWhiteSpace(model.Password))
                 {
-                    var changePassRequest = new ChangePasswordRequest(model.Username, false, _customerSettings.DefaultPasswordFormat, model.Password);
+                    var loginIdentifier = !string.IsNullOrWhiteSpace(customer.Email) ? customer.Email : customer.Username;
+                    var changePassRequest = new ChangePasswordRequest(loginIdentifier, false, _customerSettings.DefaultPasswordFormat, model.Password);
                     var changePassResult = await _customerRegistrationService.ChangePasswordAsync(changePassRequest);
                     if (!changePassResult.Success)
                     {
@@ -843,7 +847,10 @@ namespace Presentation.Areas.Admin.Controllers
             if (!ModelState.IsValid)
                 return RedirectToAction("Edit", new { id = customer.Id });
 
-            var changePassRequest = new ChangePasswordRequest(model.Username,
+            var loginIdentifier = !string.IsNullOrWhiteSpace(customer.Email)
+                ? customer.Email
+                : (!string.IsNullOrWhiteSpace(customer.Username) ? customer.Username : model.Email);
+            var changePassRequest = new ChangePasswordRequest(loginIdentifier,
                 false, _customerSettings.DefaultPasswordFormat, model.Password);
             var changePassResult = await _customerRegistrationService.ChangePasswordAsync(changePassRequest);
             if (changePassResult.Success)

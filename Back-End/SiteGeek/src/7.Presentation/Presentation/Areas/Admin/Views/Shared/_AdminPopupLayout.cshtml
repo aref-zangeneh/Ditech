@@ -12,17 +12,18 @@
 @using SharedKernel.Extensions.Events
 @using SharedKernel.Settings.Common
 @using SharedKernel.Settings.Localization
+@using Presentation.Components
 @inject Application.Localization.Interfaces.ILanguageService languageService
 @{
     //page title
     string adminPageTitle = !string.IsNullOrWhiteSpace(ViewBag.PageTitle) ? ViewBag.PageTitle + " / " : "";
-    adminPageTitle += T("Admin.PageTitle").Text;
+    adminPageTitle += "پنل مدیریت دای‌تک";
 
     //event
     //await eventPublisher.PublishAsync(new PageRenderingEvent(SiteGeekHtml));
 }
 <!DOCTYPE html>
-<html lang="@CultureInfo.CurrentUICulture.TwoLetterISOLanguageName" dir="@Html.GetUIDirection(localizationSettings.IgnoreRtlPropertyForAdminArea)">
+<html lang="fa" dir="rtl">
 <head>
     <title>@adminPageTitle</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -32,6 +33,7 @@
 
     @* CSS & Script resources *@
     @{ await Html.RenderPartialAsync("_AdminScripts");  }
+    @await Component.InvokeAsync(typeof(FaviconViewComponent))
 </head>
 <body class="hold-transition skin-blue sidebar-collapse layout-fixed">
 <div class="wrapper">

@@ -1,6 +1,7 @@
 ﻿using Application.Affiliates;
 using Application.Catalog.Interfaces;
 using Application.Common.Interfaces;
+using Application.Configuration;
 using Application.Customers.Interfaces;
 using Application.Directory.Interfaces;
 using Application.Discounts.Interfaces;
@@ -44,7 +45,9 @@ using SharedKernel.Extensions.Data;
 using SharedKernel.Settings.Catalog;
 using SharedKernel.Settings.Common;
 using SharedKernel.Settings.Directory;
+using SharedKernel.Settings.Integrations;
 using SharedKernel.Settings.Orders;
+using SharedKernel.Settings.Payment;
 using SharedKernel.Settings.Shipping;
 using SharedKernel.Settings.Tax;
 using System.Net;
@@ -107,6 +110,8 @@ namespace Presentation.Areas.Admin.Factories
         private readonly ILanguageService _languageService;
         private readonly IGuarantyService _guarantyService;
         private readonly IZoneService _zoneService;
+        private readonly IGenericAttributeService _genericAttributeService;
+        private readonly ISettingService _settingService;
 
         #endregion
 
@@ -160,7 +165,9 @@ namespace Presentation.Areas.Admin.Factories
             IManufacturerService manufacturerService,
             ILanguageService languageService,
             IGuarantyService guarantyService,
-            IZoneService zoneService)
+            IZoneService zoneService,
+            IGenericAttributeService genericAttributeService,
+            ISettingService settingService)
         {
             _addressSettings = addressSettings;
             _catalogSettings = catalogSettings;
@@ -211,6 +218,8 @@ namespace Presentation.Areas.Admin.Factories
             _languageService = languageService;
             _guarantyService = guarantyService;
             _zoneService = zoneService;
+            _genericAttributeService = genericAttributeService;
+            _settingService = settingService;
         }
 
         #endregion
@@ -563,14 +572,30 @@ namespace Presentation.Areas.Admin.Factories
                 throw new ArgumentNullException(nameof(order));
 
             var billingAddress = await _addressService.GetAddressByIdAsync(order.BillingAddressId);
+            var neshanCfg = await LoadNeshanMapConfigAsync();
+            var billingSnapshot = await LoadOrderBillingSnapshotAsync(order);
 
             //prepare billing address
             model.BillingAddress = billingAddress.ToModel(model.BillingAddress);
 
-            model.BillingAddress.StateProvinceName = (await _stateProvinceService.GetStateProvinceByAddressAsync(billingAddress))?.Name;
-            model.BillingAddress.CityName = (await _cityService.GetCityByAddressAsync(billingAddress))?.Name;
+            var billingState = (await _stateProvinceService.GetStateProvinceByAddressAsync(billingAddress))?.Name;
+            if (string.IsNullOrWhiteSpace(billingState))
+                billingState = !string.IsNullOrWhiteSpace(billingAddress.County) ? billingAddress.County : billingSnapshot.Province;
+            var billingCity = (await _cityService.GetCityByAddressAsync(billingAddress))?.Name;
+            if (string.IsNullOrWhiteSpace(billingCity))
+                billingCity = !string.IsNullOrWhiteSpace(billingAddress.City) ? billingAddress.City : billingSnapshot.City;
 
+            model.BillingAddress.StateProvinceName = billingState;
+            model.BillingAddress.CityName = billingCity;
             model.BillingAddress.ZoneName = (await _zoneService.GetZoneByAddressAsync(billingAddress))?.Name;
+
+            var billingGeo = await TryLoadAddressNeshanGeoAsync(billingAddress, order.CustomerId);
+            if (billingGeo.HasValue)
+            {
+                model.BillingAddressLatitude = billingGeo.Value.Lat;
+                model.BillingAddressLongitude = billingGeo.Value.Lng;
+                model.BillingAddressNeshanUrl = NeshanMapConfig.BuildShareUrl(billingGeo.Value.Lat, billingGeo.Value.Lng);
+            }
 
             await _addressModelFactory.PrepareAddressModelAsync(model.BillingAddress, billingAddress);
             SetAddressFieldsAsRequired(model.BillingAddress);
@@ -608,9 +633,25 @@ namespace Presentation.Areas.Admin.Factories
             model.CaptureTransactionId = order.CaptureTransactionId;
             model.SubscriptionTransactionId = order.SubscriptionTransactionId;
 
-            //payment method info
-            var pm = await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName);
-            model.PaymentMethod = order.PaymentMethodSystemName.ToUpper() == "WALLET" ? await _localizationService.GetResourceAsync("wallet") : (pm != null ? model.PaymentMethodSystemName : order.PaymentMethodSystemName);
+            //payment method info (rich DaiTech Online IPG & BNPL Installment metadata)
+            var rawPayMeta = await _genericAttributeService.GetAttributeAsync<string>(order, OrderPaymentMeta.GenericAttributeKey);
+            var payMeta = OrderPaymentMeta.Deserialize(rawPayMeta);
+            if (payMeta != null)
+            {
+                var paySummary = $"{payMeta.CategoryLabel} — {payMeta.Title}";
+                if (string.Equals(payMeta.Category, "installment", StringComparison.OrdinalIgnoreCase) && payMeta.InstallmentCount > 1)
+                    paySummary += $" ({payMeta.InstallmentCount} قسط × {payMeta.InstallmentAmount:N0} تومان)";
+                if (payMeta.IsSandbox)
+                    paySummary += " [سندباکس]";
+                model.PaymentMethod = paySummary;
+            }
+            else
+            {
+                var pm = await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName);
+                model.PaymentMethod = order.PaymentMethodSystemName?.ToUpper() == "WALLET"
+                    ? await _localizationService.GetResourceAsync("wallet")
+                    : (pm != null ? model.PaymentMethodSystemName : order.PaymentMethodSystemName);
+            }
             model.PaymentStatus = await _localizationService.GetLocalizedEnumAsync(order.PaymentStatus);
 
             //payment method buttons
@@ -660,20 +701,55 @@ namespace Presentation.Areas.Admin.Factories
 
             model.CanAddNewShipments = await _orderService.HasItemsToAddToShipmentAsync(order);
             model.PickupInStore = order.PickupInStore;
+
+            var neshanCfg = await LoadNeshanMapConfigAsync();
+            model.NeshanWebMapKey = neshanCfg.ResolveEffectiveWebKey();
+            model.NeshanMapType = neshanCfg.MapType;
+            model.NeshanLeafletSdkJsUrl = neshanCfg.LeafletSdkJsUrl;
+            model.NeshanLeafletSdkCssUrl = neshanCfg.LeafletSdkCssUrl;
+
+            var billingSnapshot = await LoadOrderBillingSnapshotAsync(order);
+
             if (!order.PickupInStore)
             {
                 var shippingAddress = await _addressService.GetAddressByIdAsync(order.ShippingAddressId.Value);
                 var shippingStateProvince = await _stateProvinceService.GetStateProvinceByAddressAsync(shippingAddress);
                 var shippingZone = await _zoneService.GetZoneByAddressAsync(shippingAddress);
 
+                var resolvedProvince = shippingStateProvince?.Name;
+                if (string.IsNullOrWhiteSpace(resolvedProvince))
+                    resolvedProvince = !string.IsNullOrWhiteSpace(shippingAddress.County) ? shippingAddress.County : billingSnapshot.Province;
+
+                var resolvedCity = (await _cityService.GetCityByAddressAsync(shippingAddress))?.Name;
+                if (string.IsNullOrWhiteSpace(resolvedCity))
+                    resolvedCity = !string.IsNullOrWhiteSpace(shippingAddress.City) ? shippingAddress.City : billingSnapshot.City;
+
                 model.ShippingAddress = shippingAddress.ToModel(model.ShippingAddress);
-                model.ShippingAddress.StateProvinceName = shippingStateProvince?.Name;
+                model.ShippingAddress.StateProvinceName = resolvedProvince;
                 model.ShippingAddress.ZoneName = shippingZone?.Name;
-                model.ShippingAddress.CityName = (await _cityService.GetCityByAddressAsync(shippingAddress))?.Name;
+                model.ShippingAddress.CityName = resolvedCity;
                 await _addressModelFactory.PrepareAddressModelAsync(model.ShippingAddress, shippingAddress);
                 SetAddressFieldsAsRequired(model.ShippingAddress);
-                model.ShippingAddressGoogleMapsUrl = "https://maps.google.com/maps?f=q&hl=en&ie=UTF8&oe=UTF8&geocode=&q=" +
-                    $"{WebUtility.UrlEncode(shippingAddress.Address1 + " " + shippingAddress.ZipPostalCode + " " + shippingAddress.City + " " + (shippingStateProvince?.Name ?? string.Empty))}";
+
+                var shippingGeo = await TryLoadAddressNeshanGeoAsync(shippingAddress, order.CustomerId);
+                if (shippingGeo.HasValue)
+                {
+                    model.ShippingAddressLatitude = shippingGeo.Value.Lat;
+                    model.ShippingAddressLongitude = shippingGeo.Value.Lng;
+                }
+
+                var fallbackQuery = string.Join(" ", new[]
+                {
+                    resolvedProvince,
+                    resolvedCity,
+                    shippingAddress.Address1
+                }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+                model.ShippingAddressGoogleMapsUrl = NeshanMapConfig.BuildMapUrl(
+                    model.ShippingAddressLatitude,
+                    model.ShippingAddressLongitude,
+                    fallbackQuery,
+                    neshanCfg);
             }
             else
             {
@@ -681,12 +757,105 @@ namespace Presentation.Areas.Admin.Factories
                     return;
 
                 var pickupAddress = await _addressService.GetAddressByIdAsync(order.PickupAddressId.Value);
-
                 var pickupStateProvince = await _stateProvinceService.GetStateProvinceByAddressAsync(pickupAddress);
+                var resolvedPickupCity = (await _cityService.GetCityByAddressAsync(pickupAddress))?.Name ?? pickupAddress.City;
+                var resolvedPickupProvince = pickupStateProvince?.Name ?? pickupAddress.County;
 
                 model.PickupAddress = pickupAddress.ToModel(model.PickupAddress);
-                model.PickupAddressGoogleMapsUrl = $"https://maps.google.com/maps?f=q&hl=en&ie=UTF8&oe=UTF8&geocode=&q=" +
-                    $"{WebUtility.UrlEncode($"{pickupAddress.Address1} {pickupAddress.ZipPostalCode} {pickupAddress.City} {(pickupStateProvince?.Name ?? string.Empty)}")}";
+                model.PickupAddress.CityName = resolvedPickupCity;
+                model.PickupAddress.StateProvinceName = resolvedPickupProvince;
+
+                var pickupGeo = await TryLoadAddressNeshanGeoAsync(pickupAddress, order.CustomerId);
+                if (pickupGeo.HasValue)
+                {
+                    model.PickupAddressLatitude = pickupGeo.Value.Lat;
+                    model.PickupAddressLongitude = pickupGeo.Value.Lng;
+                }
+
+                var pickupQuery = string.Join(" ", new[]
+                {
+                    resolvedPickupProvince,
+                    resolvedPickupCity,
+                    pickupAddress.Address1
+                }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+                model.PickupAddressGoogleMapsUrl = NeshanMapConfig.BuildMapUrl(
+                    model.PickupAddressLatitude,
+                    model.PickupAddressLongitude,
+                    pickupQuery,
+                    neshanCfg);
+            }
+        }
+
+        private async Task<NeshanMapConfig> LoadNeshanMapConfigAsync()
+        {
+            try
+            {
+                var raw = await _settingService.GetSettingByKeyAsync<string>(NeshanMapConfig.SettingKey);
+                return NeshanMapConfig.DeserializeOrDefault(raw);
+            }
+            catch
+            {
+                return NeshanMapConfig.CreateDefault();
+            }
+        }
+
+        private async Task<(double Lat, double Lng)?> TryLoadAddressNeshanGeoAsync(Address address, int customerId)
+        {
+            if (address == null)
+                return null;
+
+            try
+            {
+                var raw = await _genericAttributeService.GetAttributeAsync<string>(address, NeshanMapConfig.AddressGeoAttributeKey);
+                if (NeshanMapConfig.TryParseGeoJson(raw, out var lat, out var lng))
+                    return (lat, lng);
+
+                // Fallback for legacy orders: check if any saved customer address with matching address/zip carries NeshanGeoLocation
+                if (customerId > 0)
+                {
+                    var customer = await _customerService.GetCustomerByIdAsync(customerId);
+                    if (customer != null)
+                    {
+                        var customerAddresses = await _customerService.GetAddressesByCustomerIdAsync(customer.Id);
+                        var match = customerAddresses.FirstOrDefault(a =>
+                            a.Id != address.Id &&
+                            ((!string.IsNullOrWhiteSpace(address.ZipPostalCode) && string.Equals(a.ZipPostalCode?.Trim(), address.ZipPostalCode.Trim(), StringComparison.OrdinalIgnoreCase)) ||
+                             (!string.IsNullOrWhiteSpace(address.Address1) && string.Equals(a.Address1?.Trim(), address.Address1.Trim(), StringComparison.OrdinalIgnoreCase))));
+                        if (match != null)
+                        {
+                            var matchRaw = await _genericAttributeService.GetAttributeAsync<string>(match, NeshanMapConfig.AddressGeoAttributeKey);
+                            if (NeshanMapConfig.TryParseGeoJson(matchRaw, out var mLat, out var mLng))
+                                return (mLat, mLng);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return null;
+        }
+
+        private async Task<(string Province, string City)> LoadOrderBillingSnapshotAsync(Order order)
+        {
+            try
+            {
+                var raw = await _genericAttributeService.GetAttributeAsync<string>(order, "OrderBillingSnapshotJson");
+                if (string.IsNullOrWhiteSpace(raw))
+                    return (null, null);
+
+                using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                var root = doc.RootElement;
+                string prov = null, city = null;
+                if (root.TryGetProperty("province", out var pEl) && pEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                    prov = pEl.GetString();
+                if (root.TryGetProperty("city", out var cEl) && cEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                    city = cEl.GetString();
+                return (prov, city);
+            }
+            catch
+            {
+                return (null, null);
             }
         }
 
@@ -1135,13 +1304,24 @@ namespace Presentation.Areas.Admin.Factories
                     //=======PaymentMethodName========
                     if (!string.IsNullOrEmpty(order.PaymentMethodSystemName))
                     {
-                        var paymentMethod = _paymentMethodManager != null
-                            ? await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName)
-                            : null;
-                        orderModel.PaymentMethodSystemName = order.PaymentMethodSystemName;
+                        var rawListPayMeta = await _genericAttributeService.GetAttributeAsync<string>(order, OrderPaymentMeta.GenericAttributeKey);
+                        var listPayMeta = OrderPaymentMeta.Deserialize(rawListPayMeta);
+                        if (listPayMeta != null)
+                        {
+                            orderModel.PaymentMethodSystemName = string.Equals(listPayMeta.Category, "installment", StringComparison.OrdinalIgnoreCase)
+                                ? $"{listPayMeta.Title} (اقساطی {listPayMeta.InstallmentCount} قسطه)"
+                                : listPayMeta.Title;
+                        }
+                        else
+                        {
+                            var paymentMethod = _paymentMethodManager != null
+                                ? await _paymentMethodManager.LoadPaymentMethodBySystemNameAsync(order.PaymentMethodSystemName)
+                                : null;
+                            orderModel.PaymentMethodSystemName = order.PaymentMethodSystemName;
 
-                        if (orderModel.PaymentMethodSystemName.ToUpper() == "WALLET")
-                            orderModel.PaymentMethodSystemName = await _localizationService.GetResourceAsync("wallet");
+                            if (orderModel.PaymentMethodSystemName.ToUpper() == "WALLET")
+                                orderModel.PaymentMethodSystemName = await _localizationService.GetResourceAsync("wallet");
+                        }
                     }
                     else
                     {
@@ -1662,7 +1842,8 @@ namespace Presentation.Areas.Admin.Factories
                     var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
                     shipmentModel.CustomerName = await _customerService.GetCustomerFullNameAsync(customer);
 
-                    var recipientAddress = await _addressService.GetAddressByIdAsync(order.BillingAddressId);
+                    var recipientAddressId = order.ShippingAddressId ?? order.PickupAddressId ?? order.BillingAddressId;
+                    var recipientAddress = await _addressService.GetAddressByIdAsync(recipientAddressId);
                     if (recipientAddress != null)
                     {
                         shipmentModel.RecipientFullName = recipientAddress.FirstName + " " + recipientAddress.LastName;

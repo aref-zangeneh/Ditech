@@ -360,23 +360,25 @@ columns: [
                 }
                 break;
             case RenderPicture picture:
-                var widthAttr = string.Empty;
+                var isFlag = !string.IsNullOrEmpty(picture.SrcPrefix) && picture.SrcPrefix.Contains("flags", StringComparison.OrdinalIgnoreCase);
+                var imgClass = isFlag ? "daitech-flag-thumb" : "daitech-grid-thumb";
+                var imgStyle = isFlag
+                    ? "max-width:26px;height:auto;vertical-align:middle;"
+                    : (picture.Width > 0
+                        ? $"max-width:{picture.Width}px;max-height:{picture.Width}px;width:auto;height:auto;object-fit:contain;border-radius:6px;border:1px solid #e6e7ef;padding:2px;background:#fff;"
+                        : "max-width:88px;max-height:70px;width:auto;height:auto;object-fit:contain;border-radius:6px;border:1px solid #e6e7ef;padding:2px;background:#fff;");
                 <text>
                     render: function (data, type, row, meta) {
-                    @if (picture.Width > 0)
-                    {
-                        widthAttr = "width=" + picture.Width;
-                    }
                     @if (!string.IsNullOrEmpty(picture.Src))
                     {
                         <text>
-                            return '<img src="@(picture.SrcPrefix)@(picture.Src)" @(widthAttr) />';
+                            return '<img src="@(picture.SrcPrefix)@(picture.Src)" class="@imgClass" style="@imgStyle" />';
                         </text>
                     }
                     else
                     {
                         <text>
-                            return '<img src="@(picture.SrcPrefix)' + data + '" @(widthAttr) />';
+                            return '<img src="@(picture.SrcPrefix)' + data + '" class="@imgClass" style="@imgStyle" />';
                         </text>
                     }
                     },

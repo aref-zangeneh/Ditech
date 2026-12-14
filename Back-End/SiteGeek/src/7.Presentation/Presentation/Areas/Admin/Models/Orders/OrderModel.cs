@@ -197,6 +197,8 @@ namespace Presentation.Areas.Admin.Models.Orders
         public AddressModel PickupAddress { get; set; }
         public Customer Customer { get; set; }
         public string PickupAddressGoogleMapsUrl { get; set; }
+        public double? PickupAddressLatitude { get; set; }
+        public double? PickupAddressLongitude { get; set; }
         [SiteGeekResourceDisplayName("Admin.Orders.Fields.ShippingStatus")]
         public string ShippingStatus { get; set; }
         [SiteGeekResourceDisplayName("Admin.Orders.Fields.ShippingStatus")]
@@ -207,11 +209,22 @@ namespace Presentation.Areas.Admin.Models.Orders
         public string ShippingMethod { get; set; }
         public IList<SelectListItem> ShippingMethods { get; set; }
         public string ShippingAddressGoogleMapsUrl { get; set; }
+        public double? ShippingAddressLatitude { get; set; }
+        public double? ShippingAddressLongitude { get; set; }
         public bool CanAddNewShipments { get; set; }
 
         //billing info
         [SiteGeekResourceDisplayName("Admin.Orders.Fields.BillingAddress")]
         public AddressModel BillingAddress { get; set; }
+        public double? BillingAddressLatitude { get; set; }
+        public double? BillingAddressLongitude { get; set; }
+        public string BillingAddressNeshanUrl { get; set; }
+
+        //Neshan Maps client config for inline Admin map preview
+        public string NeshanWebMapKey { get; set; }
+        public string NeshanMapType { get; set; }
+        public string NeshanLeafletSdkJsUrl { get; set; }
+        public string NeshanLeafletSdkCssUrl { get; set; }
 
         [SiteGeekResourceDisplayName("Admin.Orders.Fields.VatNumber")]
         public string VatNumber { get; set; }

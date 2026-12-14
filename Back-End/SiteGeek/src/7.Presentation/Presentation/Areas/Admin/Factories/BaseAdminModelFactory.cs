@@ -986,9 +986,8 @@ namespace Presentation.Areas.Admin.Factories
 
             items.Add(new SelectListItem()
             {
-                Selected = true,
-                Text = defaultItemText,
-                Value = null
+                Text = string.IsNullOrWhiteSpace(defaultItemText) ? "بدون گارانتی" : defaultItemText,
+                Value = string.Empty
             });
 
             availableParentGuaranties = await availableParentGuaranties
@@ -996,14 +995,29 @@ namespace Presentation.Areas.Admin.Factories
 
             foreach (var parentGuaranty in availableParentGuaranties)
             {
-                foreach (var childGuaranty in availableChildGuaranties.OrderBy(x => x.DisplayOrder)
-                    .Where(x => x.ParentId == parentGuaranty.Id))
+                var children = availableChildGuaranties
+                    .Where(x => x.ParentId == parentGuaranty.Id)
+                    .OrderBy(x => x.DisplayOrder)
+                    .ToList();
+
+                if (children.Count == 0)
                 {
                     items.Add(new SelectListItem
                     {
-                        Value = childGuaranty.Id.ToString(),
-                        Text = childGuaranty.Name
+                        Value = parentGuaranty.Id.ToString(),
+                        Text = parentGuaranty.Name
                     });
+                }
+                else
+                {
+                    foreach (var childGuaranty in children)
+                    {
+                        items.Add(new SelectListItem
+                        {
+                            Value = childGuaranty.Id.ToString(),
+                            Text = $"{parentGuaranty.Name} — {childGuaranty.Name}"
+                        });
+                    }
                 }
             }
 

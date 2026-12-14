@@ -25,7 +25,8 @@ public partial class CustomerClubBuilder : EntityBuilder<CustomerClub>
             .WithColumn(nameof(CustomerClub.CreatedBy)).AsInt32().Nullable()
             .WithColumn(nameof(CustomerClub.Deleted)).AsBoolean().NotNullable()
             .WithColumn(nameof(CustomerClub.WarehouseId)).AsInt32().NotNullable()
-            .WithColumn(nameof(CustomerClub.TotalDiscount)).AsDecimal().NotNullable();
+            .WithColumn(nameof(CustomerClub.TotalDiscount)).AsDecimal().NotNullable()
+            .WithColumn(nameof(CustomerClub.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

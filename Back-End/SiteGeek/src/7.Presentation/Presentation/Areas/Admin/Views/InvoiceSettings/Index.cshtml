@@ -1,0 +1,163 @@
+@using Framework.UI
+@using SharedKernel.Settings.Orders
+@model InvoiceSellerConfig
+
+@{
+    ViewBag.PageTitle = "تنظیمات فروشنده و فاکتور رسمی";
+    Html.SetActiveMenuItemSystemName("Invoice seller settings");
+
+    var stampPreviewUrl = Model.StampPictureId.HasValue && Model.StampPictureId.Value > 0
+        ? Url.Action("StampImage", "InvoiceSettings", new { area = "Admin", id = Model.StampPictureId.Value })
+        : string.Empty;
+}
+
+<form asp-action="Index" method="post" enctype="multipart/form-data">
+    @Html.AntiForgeryToken()
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            <i class="fas fa-file-invoice mr-1"></i>
+            تنظیمات اطلاعات فروشنده در فاکتور رسمی دای‌تک
+        </h1>
+        <div class="float-right">
+            <button type="submit" class="btn btn-primary">
+                <i class="far fa-save"></i>
+                ذخیره اطلاعات فروشنده
+            </button>
+        </div>
+    </div>
+
+    <section class="content">
+        <div class="container-fluid">
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle mr-1"></i>
+                اطلاعات زیر به‌صورت زنده در بخش <strong>«مشخصات فروشنده»</strong> و <strong>«مهر و امضا فروشنده»</strong> روی تمامی فاکتورهای رسمی قابل دانلود توسط مشتریان (در تاریخچه سفارشات) و فاکتورهای چاپی/PDF در پنل ادمین نمایش داده می‌شود.
+            </div>
+
+            <div class="card card-default">
+                <div class="card-header">
+                    <h3 class="card-title"><i class="fas fa-building mr-1"></i> مشخصات هویتی و مالیاتی فروشنده</h3>
+                </div>
+                <div class="card-body">
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="SellerName">نام شخص حقیقی / حقوقی (فروشنده) <span class="text-danger">*</span></label>
+                        <div class="col-md-9">
+                            <input class="form-control" id="SellerName" name="SellerName" value="@Model.SellerName" required placeholder="مثلاً: فروشگاه تخصصی دای‌تک (سهامی خاص)" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="NationalId">شناسه ملی / کد ملی فروشنده</label>
+                        <div class="col-md-3">
+                            <input class="form-control" dir="ltr" id="NationalId" name="NationalId" value="@Model.NationalId" placeholder="14009876543" />
+                        </div>
+                        <label class="col-md-3 col-form-label" for="EconomicCode">شماره اقتصادی</label>
+                        <div class="col-md-3">
+                            <input class="form-control" dir="ltr" id="EconomicCode" name="EconomicCode" value="@Model.EconomicCode" placeholder="411654321987" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="RegistrationNumber">شماره ثبت (اختیاری)</label>
+                        <div class="col-md-3">
+                            <input class="form-control" dir="ltr" id="RegistrationNumber" name="RegistrationNumber" value="@Model.RegistrationNumber" placeholder="584120" />
+                        </div>
+                        <label class="col-md-3 col-form-label" for="Phone">تلفن تماس فروشنده <span class="text-danger">*</span></label>
+                        <div class="col-md-3">
+                            <input class="form-control" dir="ltr" id="Phone" name="Phone" value="@Model.Phone" required placeholder="021-91314014" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="Province">استان</label>
+                        <div class="col-md-3">
+                            <input class="form-control" id="Province" name="Province" value="@Model.Province" placeholder="تهران" />
+                        </div>
+                        <label class="col-md-3 col-form-label" for="City">شهر</label>
+                        <div class="col-md-3">
+                            <input class="form-control" id="City" name="City" value="@Model.City" placeholder="تهران" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="PostalCode">کد پستی</label>
+                        <div class="col-md-3">
+                            <input class="form-control" dir="ltr" id="PostalCode" name="PostalCode" value="@Model.PostalCode" placeholder="1511943111" />
+                        </div>
+                        <label class="col-md-3 col-form-label" for="Website">وب‌سایت</label>
+                        <div class="col-md-3">
+                            <input class="form-control" dir="ltr" id="Website" name="Website" value="@Model.Website" placeholder="daitech.ir" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="Address">نشانی کامل فروشنده <span class="text-danger">*</span></label>
+                        <div class="col-md-9">
+                            <textarea class="form-control" id="Address" name="Address" rows="2" required>@Model.Address</textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card card-default">
+                <div class="card-header">
+                    <h3 class="card-title"><i class="fas fa-stamp mr-1"></i> عنوان، واترمارک و مهر / امضای فروشنده</h3>
+                </div>
+                <div class="card-body">
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="InvoiceTitle">عنوان بالای صورتحساب</label>
+                        <div class="col-md-3">
+                            <input class="form-control" id="InvoiceTitle" name="InvoiceTitle" value="@Model.InvoiceTitle" placeholder="صورتحساب فروش کالا" />
+                        </div>
+                        <label class="col-md-3 col-form-label" for="WatermarkText">متن واترمارک پس‌زمینه</label>
+                        <div class="col-md-3">
+                            <input class="form-control" id="WatermarkText" name="WatermarkText" value="@Model.WatermarkText" placeholder="دای‌تک" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="SignatureTitle">نام زیر «مهر و امضا فروشنده»</label>
+                        <div class="col-md-9">
+                            <input class="form-control" id="SignatureTitle" name="SignatureTitle" value="@Model.SignatureTitle" placeholder="فروشگاه تخصصی دای‌تک" />
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-md-3 col-form-label" for="FooterNote">توضیحات تکمیلی پایین فاکتور (اختیاری)</label>
+                        <div class="col-md-9">
+                            <textarea class="form-control" id="FooterNote" name="FooterNote" rows="2" placeholder="مثلاً: اصالت و سلامت فیزیکی کالا توسط فروشگاه تخصصی دای‌تک تضمین می‌گردد.">@Model.FooterNote</textarea>
+                        </div>
+                    </div>
+
+                    <div class="form-group row align-items-center">
+                        <label class="col-md-3 col-form-label" for="stampFile">تصویر مهر و امضای فروشنده (PNG شفاف)</label>
+                        <div class="col-md-9">
+                            <div class="d-flex align-items-center flex-wrap" style="gap: 16px;">
+                                <div class="border rounded bg-light d-flex align-items-center justify-content-center p-2" style="width: 140px; height: 70px;">
+                                    @if (!string.IsNullOrWhiteSpace(stampPreviewUrl))
+                                    {
+                                        <img src="@stampPreviewUrl" alt="مهر فروشنده" style="max-width: 125px; max-height: 58px; object-fit: contain;" />
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted" style="font-size: 11px;">بدون تصویر مهر</span>
+                                    }
+                                </div>
+                                <div class="flex-grow-1">
+                                    <input type="file" class="form-control-file" id="stampFile" name="stampFile" accept="image/png,image/jpeg,image/webp" />
+                                    @if (Model.StampPictureId.HasValue)
+                                    {
+                                        <div class="custom-control custom-checkbox mt-1">
+                                            <input type="checkbox" class="custom-control-input" id="removeStamp" name="removeStamp" value="true" />
+                                            <label class="custom-control-label text-danger" for="removeStamp" style="font-size: 12px;">حذف تصویر مهر و امضا</label>
+                                        </div>
+                                    }
+                                    <small class="form-text text-muted">در صورت آپلود تصویر PNG با پس‌زمینه شفاف، مهر و امضا به‌صورت خودکار پایین فاکتور PDF و چاپی درج می‌شود.</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</form>

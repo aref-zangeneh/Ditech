@@ -12,7 +12,7 @@ namespace Presentation.Areas.Admin.Models.Guaranties
 
         [UIHint("Picture")]
         [SiteGeekResourceDisplayName("Admin.Catalog.Guaranties.Fields.Logo")]
-        public int? LogoId { get; set; }
+        public int LogoId { get; set; }
         [SiteGeekResourceDisplayName("Admin.Catalog.Guaranties.Fields.ParentName")]
         public int? ParentId { get; set; }
 

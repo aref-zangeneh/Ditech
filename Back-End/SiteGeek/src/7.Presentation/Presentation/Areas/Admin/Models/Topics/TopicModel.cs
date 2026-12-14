@@ -102,6 +102,13 @@ namespace Presentation.Areas.Admin.Models.Topics
 
         public string TopicName { get; set; }
 
+        // DaiTech Figma Text Template fields (Hero Banner + Structured Sections)
+        public string HeroTitle { get; set; }
+
+        public string HeroSubtitle { get; set; }
+
+        public string TextSectionsJson { get; set; }
+
         #endregion
     }
 

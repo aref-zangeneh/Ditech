@@ -1,6 +1,7 @@
 ﻿using Application.Authentication.Interfaces;
 using Framework.Models.Extensions;
 using Presentation.Areas.Admin.Models.MultiFactorAuthentication;
+using SharedKernel.Extensions.Data;
 
 namespace Presentation.Areas.Admin.Factories
 {
@@ -55,29 +56,41 @@ namespace Presentation.Areas.Admin.Factories
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 
-            var methods = _multiFactorAuthenticationService.GetActiveMethods().ToList().ToPagedList(searchModel);
-
-            var model = new MultiFactorAuthenticationMethodListModel().PrepareToGrid(searchModel, methods, () =>
+            var activeMethods = _multiFactorAuthenticationService.GetActiveMethods().ToList();
+            var rows = activeMethods.Select(method =>
             {
-                return methods.Select(method =>
+                var configUrl = method.GetType().GetMethod("GetConfigurationPageUrl") != null
+                    ? (string)method.GetType().GetMethod("GetConfigurationPageUrl").Invoke(method, null)
+                    : null;
+
+                return new MultiFactorAuthenticationMethodModel
                 {
-                    var configUrl = method.GetType().GetMethod("GetConfigurationPageUrl") != null
-                        ? (string)method.GetType().GetMethod("GetConfigurationPageUrl").Invoke(method, null)
-                        : null;
+                    FriendlyName = method.GetType().Name,
+                    SystemName = method.GetType().Name,
+                    DisplayOrder = 1,
+                    IsActive = _multiFactorAuthenticationService.IsActive(method.GetType().Name),
+                    ConfigurationUrl = configUrl,
+                    LogoUrl = null
+                };
+            }).ToList();
 
-                    return new MultiFactorAuthenticationMethodModel
-                    {
-                        FriendlyName = method.GetType().Name, // Replace with a real property if available
-                        SystemName = method.GetType().Name,
-                        DisplayOrder = 0, // Set appropriately if you have this info
-                        IsActive = _multiFactorAuthenticationService.IsActive(method.GetType().Name),
-                        ConfigurationUrl = configUrl,
-                        LogoUrl = null // Set if available
-                    };
+            if (!rows.Any(r => string.Equals(r.SystemName, "MultiFactorAuth.GoogleAuthenticator", StringComparison.OrdinalIgnoreCase)))
+            {
+                rows.Add(new MultiFactorAuthenticationMethodModel
+                {
+                    FriendlyName = "احراز هویت دومرحله‌ای (Google Authenticator)",
+                    SystemName = "MultiFactorAuth.GoogleAuthenticator",
+                    DisplayOrder = 1,
+                    IsActive = _multiFactorAuthenticationService.IsActive("MultiFactorAuth.GoogleAuthenticator"),
+                    ConfigurationUrl = "/Admin/GoogleAuthenticator/Configure",
+                    LogoUrl = null
                 });
-            });
+            }
 
-            return model;
+            var paged = rows.ToPagedList(searchModel);
+            var model = new MultiFactorAuthenticationMethodListModel().PrepareToGrid(searchModel, paged, () => paged);
+
+            return await Task.FromResult(model);
         }
 
         #endregion

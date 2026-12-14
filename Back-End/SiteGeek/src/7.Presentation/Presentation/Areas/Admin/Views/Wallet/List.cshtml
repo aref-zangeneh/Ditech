@@ -100,6 +100,40 @@
                         </div>
                     </div>
 
+                    <div class="card card-default" dir="rtl" style="text-align: right;">
+                        <div class="card-header">
+                            <h3 class="card-title float-right">شارژ یا کسر دستی کیف پول مشتری</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-row align-items-end">
+                                <div class="col-md-3 mb-2">
+                                    <label>موبایل / ایمیل / شناسه مشتری</label>
+                                    <input type="text" form="wallet-adjust-form" name="customerIdentifier" class="form-control" placeholder="مثال: 09123456789" required />
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <label>عملیات</label>
+                                    <select form="wallet-adjust-form" name="mode" class="form-control">
+                                        <option value="credit">افزایش اعتبار (+)</option>
+                                        <option value="debit">کسر اعتبار (-)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <label>مبلغ (تومان)</label>
+                                    <input type="number" form="wallet-adjust-form" name="amount" min="1000" step="1000" class="form-control" placeholder="500000" required />
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label>توضیحات</label>
+                                    <input type="text" form="wallet-adjust-form" name="description" class="form-control" placeholder="علت شارژ یا کسر اعتبار..." />
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <button type="submit" form="wallet-adjust-form" class="btn btn-warning btn-block">
+                                        <i class="fas fa-wallet"></i> ثبت تراکنش
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="card card-default">
                         <div class="card-body">
                             @{
@@ -173,4 +207,7 @@
             </div>
         </div>
     </section>
+</form>
+<form id="wallet-adjust-form" asp-controller="Wallet" asp-action="AdjustBalance" method="post">
+    @Html.AntiForgeryToken()
 </form>

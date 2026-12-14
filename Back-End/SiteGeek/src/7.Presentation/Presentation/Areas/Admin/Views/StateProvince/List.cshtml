@@ -74,62 +74,53 @@
                             new ColumnProperty(nameof(StateProvinceModel.AllowsBilling))
                             {
                                 Title = T("Admin.Configuration.Countries.Fields.AllowsBilling").Text,
-                                Width = "100",
+                                Width = "80",
                                 ClassName =  SiteGeekColumnClassDefaults.CenterAll,
                                 Render = new RenderBoolean()
                             },
                             new ColumnProperty(nameof(StateProvinceModel.AllowsShipping))
                             {
                                 Title = T("Admin.Configuration.Countries.Fields.AllowsShipping").Text,
-                                Width = "100",
+                                Width = "80",
                                 ClassName =  SiteGeekColumnClassDefaults.CenterAll,
                                 Render = new RenderBoolean()
                             },
                             new ColumnProperty(nameof(StateProvinceModel.TwoLetterIsoCode))
                             {
                                 Title = T("Admin.Configuration.Countries.Fields.TwoLetterIsoCode").Text,
-                                Width = "150"
+                                Width = "90",
+                                ClassName = SiteGeekColumnClassDefaults.CenterAll
                             },
-                            //new ColumnProperty(nameof(StateProvinceModel.ThreeLetterIsoCode))
-                            //{
-                            //    Title = T("Admin.Configuration.Countries.Fields.ThreeLetterIsoCode").Text,
-                            //    Width = "150"
-                            //},
-                            //new ColumnProperty(nameof(StateProvinceModel.NumericIsoCode))
-                            //{
-                            //    Title = T("Admin.Configuration.Countries.Fields.NumericIsoCode").Text,
-                            //    Width = "120"
-                            //},
                             new ColumnProperty(nameof(StateProvinceModel.SubjectToVat))
                             {
                                 Title = T("Admin.Configuration.Countries.Fields.SubjectToVat").Text,
-                                Width = "100",
+                                Width = "80",
                                 ClassName =  SiteGeekColumnClassDefaults.CenterAll,
                                 Render = new RenderBoolean()
                             },
                             new ColumnProperty(nameof(StateProvinceModel.NumberOfStates))
                             {
                                 Title = T("Admin.Configuration.Countries.Fields.NumberOfStates").Text,
-                                Width = "150",
+                                Width = "85",
                                 ClassName =  SiteGeekColumnClassDefaults.CenterAll
                             },
                             new ColumnProperty(nameof(StateProvinceModel.DisplayOrder))
                             {
                                 Title = T("Admin.Configuration.Countries.Fields.DisplayOrder").Text,
-                                Width = "100",
+                                Width = "80",
                                 ClassName = SiteGeekColumnClassDefaults.CenterAll
                             },
                             new ColumnProperty(nameof(StateProvinceModel.Published))
                             {
                                 Title = T("Admin.Configuration.Countries.Fields.Published").Text,
-                                Width = "80",
+                                Width = "75",
                                 ClassName =  SiteGeekColumnClassDefaults.CenterAll,
                                 Render = new RenderBoolean()
                             },
                             new ColumnProperty(nameof(StateProvinceModel.Id))
                             {
                                 Title = T("Admin.Common.Edit").Text,
-                                Width = "50",
+                                Width = "90",
                                 ClassName =  SiteGeekColumnClassDefaults.Button,
                                 Render = new RenderButtonEdit(new DataUrl("Edit"))
                             }

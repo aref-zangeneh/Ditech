@@ -34,6 +34,7 @@ namespace Presentation.Areas.Admin.Models.CustomerClub
         [SiteGeekResourceDisplayName("Admin.Promotions.Discounts.List.SearchCreatedToUtc")]
         [UIHint("DateNullable")]
         public DateTime? SearchCreatedToUtc { get; set; }
+        [SiteGeekResourceDisplayName("Admin.CustomerClub.CustomerClub.Fields.WarehouseName")]
         public IList<int> SelectedWarehouseIds { get; set; }
 
         public IList<SelectListItem> AvailableWarehouses { get; set; }

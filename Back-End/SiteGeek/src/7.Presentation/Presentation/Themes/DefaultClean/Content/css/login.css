@@ -27,20 +27,12 @@ input::-webkit-inner-spin-button {
 
 }
 .login-bag-logo {
-  background-image: url("../images/online_shope.png");
-  background-repeat: no-repeat;
-  background-size: contain;
-  background-position: center;
-  width: 150px;
-  height: 200px;
+  display: none;
 }
 
 .html-login-page body, .html-password-recovery-page body, .html-registration-result-page body, .html-registration-page body {
-   background-image: url(../images/user3.jpg); 
-  background-repeat: no-repeat;
-  background-size: cover;
-  background-position-y: bottom;
-   overflow: hidden !important; 
+  background: linear-gradient(135deg, #f8f9fc 0%, #eef0f8 100%);
+  min-height: 100vh;
 }
 .page.registration-page.information .login-background {
     width: 100% !important;

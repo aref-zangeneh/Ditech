@@ -1,0 +1,198 @@
+@using Presentation.Areas.Admin.Models.Topics
+@model TopicModel
+
+@{
+    var storefrontPath = string.IsNullOrWhiteSpace(Model.SystemName)
+        ? "/page/{SystemName}"
+        : Model.SystemName.Equals("ConditionsOfUse", StringComparison.OrdinalIgnoreCase)
+            ? "/rules"
+            : Model.SystemName.Equals("AboutUs", StringComparison.OrdinalIgnoreCase)
+                ? "/aboutUs"
+                : $"/page/{Model.SystemName}";
+}
+
+<div class="card-body" dir="rtl" style="text-align: right;">
+    <div class="alert alert-info mb-4" style="background-color: #fff3eb; border-color: #f57313; color: #292a33;">
+        <strong>قالب صفحه متنی دای‌تک (بنر نارنجی + بخش‌های متنی):</strong>
+        از این بخش می‌توانید عنوان و زیرعنوان داخل بنر نارنجی و همچنین بخش‌های متنی صفحه را دقیقاً مطابق طراحی فروشگاه دای‌تک مدیریت کنید.
+        <br />
+        <small>مسیر نمایش در فروشگاه: <code dir="ltr">@storefrontPath</code></small>
+    </div>
+
+    <div class="form-group row">
+        <div class="col-md-3">
+            <label class="col-form-label" for="HeroTitle">عنوان بنر نارنجی (Hero Title)</label>
+            <small class="form-text text-muted">می‌توانید برای دوخطی شدن عنوان از کلید Enter استفاده کنید.</small>
+        </div>
+        <div class="col-md-9">
+            <textarea asp-for="HeroTitle" dir="rtl" rows="2" class="form-control" placeholder="مثال: روشنایی دقیق، تصویر بی‌نقص — ما دای‌تک هستیم!"></textarea>
+        </div>
+    </div>
+
+    <div class="form-group row">
+        <div class="col-md-3">
+            <label class="col-form-label" for="HeroSubtitle">توضیح داخل بنر نارنجی (Hero Subtitle)</label>
+            <small class="form-text text-muted">پاراگراف کوتاه سفیدرنگ زیر عنوان اصلی در بنر.</small>
+        </div>
+        <div class="col-md-9">
+            <textarea asp-for="HeroSubtitle" dir="rtl" rows="3" class="form-control" placeholder="این توافق‌نامه تحت قوانین کشور جمهوری اسلامی ایران..."></textarea>
+        </div>
+    </div>
+
+    <hr />
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h5 class="mb-0">بخش‌های متنی صفحه (Sections)</h5>
+            <small class="text-muted">هر بخش شامل یک تیتر مشکی و پاراگراف توضیحی زیر آن است و به‌صورت خودکار با متن اصلی صفحه همگام می‌شود.</small>
+        </div>
+        <button type="button" id="daitech-add-section-btn" class="btn btn-primary btn-sm" style="background-color: #f57313; border-color: #f57313;">
+            <i class="fas fa-plus"></i> افزودن بخش جدید
+        </button>
+    </div>
+
+    <input type="hidden" asp-for="TextSectionsJson" id="daitech-text-sections-json" />
+    <div id="daitech-sections-container" class="d-flex flex-column" style="gap: 14px;"></div>
+</div>
+
+<script>
+    (function () {
+        var hiddenInput = document.getElementById('daitech-text-sections-json');
+        var container = document.getElementById('daitech-sections-container');
+        var addBtn = document.getElementById('daitech-add-section-btn');
+        if (!hiddenInput || !container || !addBtn) return;
+
+        var sections = [];
+        try {
+            var parsed = JSON.parse(hiddenInput.value || '[]');
+            if (Array.isArray(parsed)) sections = parsed;
+        } catch (e) {
+            sections = [];
+        }
+
+        function syncHidden() {
+            hiddenInput.value = JSON.stringify(sections);
+        }
+
+        function render() {
+            container.innerHTML = '';
+            if (sections.length === 0) {
+                var empty = document.createElement('div');
+                empty.className = 'text-muted p-3 border rounded text-center';
+                empty.textContent = 'هنوز بخشی اضافه نشده است. برای افزودن اولین بخش روی «افزودن بخش جدید» کلیک کنید.';
+                container.appendChild(empty);
+                syncHidden();
+                return;
+            }
+
+            sections.forEach(function (sec, idx) {
+                var card = document.createElement('div');
+                card.className = 'card card-outline card-warning mb-0';
+                card.style.borderTopColor = '#f57313';
+
+                var header = document.createElement('div');
+                header.className = 'card-header py-2 d-flex justify-content-between align-items-center';
+
+                var badge = document.createElement('strong');
+                badge.textContent = 'بخش ' + (idx + 1);
+                header.appendChild(badge);
+
+                var actions = document.createElement('div');
+                actions.className = 'btn-group btn-group-sm';
+
+                var upBtn = document.createElement('button');
+                upBtn.type = 'button';
+                upBtn.className = 'btn btn-default';
+                upBtn.title = 'انتقال به بالا';
+                upBtn.innerHTML = '<i class="fas fa-arrow-up"></i>';
+                upBtn.disabled = idx === 0;
+                upBtn.onclick = function () {
+                    var tmp = sections[idx - 1];
+                    sections[idx - 1] = sections[idx];
+                    sections[idx] = tmp;
+                    render();
+                };
+
+                var downBtn = document.createElement('button');
+                downBtn.type = 'button';
+                downBtn.className = 'btn btn-default';
+                downBtn.title = 'انتقال به پایین';
+                downBtn.innerHTML = '<i class="fas fa-arrow-down"></i>';
+                downBtn.disabled = idx === sections.length - 1;
+                downBtn.onclick = function () {
+                    var tmp = sections[idx + 1];
+                    sections[idx + 1] = sections[idx];
+                    sections[idx] = tmp;
+                    render();
+                };
+
+                var delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn btn-danger';
+                delBtn.title = 'حذف بخش';
+                delBtn.innerHTML = '<i class="fas fa-trash"></i>';
+                delBtn.onclick = function () {
+                    sections.splice(idx, 1);
+                    render();
+                };
+
+                actions.appendChild(upBtn);
+                actions.appendChild(downBtn);
+                actions.appendChild(delBtn);
+                header.appendChild(actions);
+                card.appendChild(header);
+
+                var body = document.createElement('div');
+                body.className = 'card-body py-3';
+
+                var titleGroup = document.createElement('div');
+                titleGroup.className = 'form-group mb-2';
+                var titleLabel = document.createElement('label');
+                titleLabel.textContent = 'عنوان بخش';
+                var titleInput = document.createElement('input');
+                titleInput.type = 'text';
+                titleInput.dir = 'rtl';
+                titleInput.className = 'form-control';
+                titleInput.placeholder = 'مثال: قوانین سایت';
+                titleInput.value = sec.title || '';
+                titleInput.oninput = function (e) {
+                    sections[idx].title = e.target.value;
+                    syncHidden();
+                };
+                titleGroup.appendChild(titleLabel);
+                titleGroup.appendChild(titleInput);
+
+                var contentGroup = document.createElement('div');
+                contentGroup.className = 'form-group mb-0';
+                var contentLabel = document.createElement('label');
+                contentLabel.textContent = 'متن بخش';
+                var contentInput = document.createElement('textarea');
+                contentInput.dir = 'rtl';
+                contentInput.rows = 4;
+                contentInput.className = 'form-control';
+                contentInput.placeholder = 'متن کامل این بخش را وارد کنید...';
+                contentInput.value = sec.content || '';
+                contentInput.oninput = function (e) {
+                    sections[idx].content = e.target.value;
+                    syncHidden();
+                };
+                contentGroup.appendChild(contentLabel);
+                contentGroup.appendChild(contentInput);
+
+                body.appendChild(titleGroup);
+                body.appendChild(contentGroup);
+                card.appendChild(body);
+                container.appendChild(card);
+            });
+
+            syncHidden();
+        }
+
+        addBtn.addEventListener('click', function () {
+            sections.push({ title: '', content: '' });
+            render();
+        });
+
+        render();
+    })();
+</script>

@@ -19,14 +19,20 @@ using Domain;
 using Domain.Entities.Catalog;
 using Domain.Entities.Catalog.Enums;
 using Domain.Entities.Common;
+using Domain.Entities.Configuration;
+using Domain.Entities.Guaranties;
+using Domain.Entities.Media;
 using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
 using Domain.Entities.Shipping;
 using Domain.Extensions.Catalog;
+using Domain.Interfaces.Persistence;
 using Framework.Controllers;
+using Framework.Invoices;
 using Framework.Mvc;
 using Framework.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Orders;
@@ -37,8 +43,10 @@ using SharedKernel.Exceptions;
 using SharedKernel.Extensions.Data;
 using SharedKernel.Helpers;
 using SharedKernel.Settings.Orders;
+using SharedKernel.Settings.Payment;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Presentation.Areas.Admin.Controllers
 {
@@ -116,7 +124,8 @@ namespace Presentation.Areas.Admin.Controllers
             OrderSettings orderSettings, IWorkflowSMSService workflowSMSService,
             IPaymentTransactionService paymentTransactionService, IPaymentModelFactory paymentModelFactory,
             ISettingService settingService,
-            ICustomerClubService customerClubService)
+            ICustomerClubService customerClubService,
+            IGenericAttributeService genericAttributeService)
         {
             _addressAttributeParser = addressAttributeParser;
             _addressService = addressService;
@@ -151,6 +160,7 @@ namespace Presentation.Areas.Admin.Controllers
             _paymentModelFactory = paymentModelFactory;
             _settingService = settingService;
             _customerClubService = customerClubService;
+            _genericAttributeService = genericAttributeService;
         }
 
         #endregion
@@ -1198,32 +1208,147 @@ namespace Presentation.Areas.Admin.Controllers
             return RedirectToAction("List");
         }
 
+        private async Task<DaiTechInvoiceModel> BuildDaiTechInvoiceModelAsync(Order order)
+        {
+            var settingRepo = HttpContext.RequestServices.GetService<IRepository<Setting>>();
+            var picBinaryRepo = HttpContext.RequestServices.GetService<IRepository<PictureBinary>>();
+            var guarantyRepo = HttpContext.RequestServices.GetService<IRepository<Guaranty>>();
+            var giftUsageRepo = HttpContext.RequestServices.GetService<IRepository<GiftCardUsageHistory>>();
+
+            string? sellerJson = null;
+            string? payMethodsJson = null;
+            if (settingRepo != null)
+            {
+                var sellerSetting = (await settingRepo.GetAllAsync(
+                    q => q.Where(s => s.Name.ToLower() == InvoiceSellerConfig.SettingKey && s.StoreId == 0),
+                    includeDeleted: false)).FirstOrDefault();
+                sellerJson = sellerSetting?.Value;
+
+                var paySetting = (await settingRepo.GetAllAsync(
+                    q => q.Where(s => s.Name.ToLower() == PaymentMethodConfig.SettingKey && s.StoreId == 0),
+                    includeDeleted: false)).FirstOrDefault();
+                payMethodsJson = paySetting?.Value;
+            }
+            else
+            {
+                sellerJson = await _settingService.GetSettingByKeyAsync<string>(InvoiceSellerConfig.SettingKey);
+                payMethodsJson = await _settingService.GetSettingByKeyAsync<string>(PaymentMethodConfig.SettingKey);
+            }
+
+            var seller = InvoiceSellerConfig.DeserializeOrDefault(sellerJson);
+            byte[]? stampBytes = null;
+            if (seller.StampPictureId.HasValue && seller.StampPictureId.Value > 0 && picBinaryRepo != null)
+            {
+                var bin = (await picBinaryRepo.GetAllAsync(
+                    q => q.Where(b => b.PictureId == seller.StampPictureId.Value))).FirstOrDefault();
+                stampBytes = bin?.BinaryData;
+            }
+
+            var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+            var billingAddress = order.BillingAddressId > 0
+                ? await _addressService.GetAddressByIdAsync(order.BillingAddressId)
+                : null;
+            var shipAddrId = order.ShippingAddressId ?? order.PickupAddressId;
+            var shippingAddress = shipAddrId.HasValue && shipAddrId.Value > 0
+                ? await _addressService.GetAddressByIdAsync(shipAddrId.Value)
+                : billingAddress;
+
+            var snapshotJson = _genericAttributeService != null
+                ? await _genericAttributeService.GetAttributeAsync<string>(order, OrderBillingSnapshot.GenericAttributeKey)
+                : null;
+            var snapshot = OrderBillingSnapshot.Deserialize(snapshotJson);
+
+            var payMetaJson = _genericAttributeService != null
+                ? await _genericAttributeService.GetAttributeAsync<string>(order, OrderPaymentMeta.GenericAttributeKey)
+                : null;
+            var payMeta = OrderPaymentMeta.Deserialize(payMetaJson);
+
+            var configuredPayMethods = PaymentMethodConfig.DeserializeOrDefault(payMethodsJson);
+            var matchedPayCfg = configuredPayMethods.FirstOrDefault(m =>
+                m.SystemName.Equals(order.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
+
+            var orderItems = await _orderService.GetOrderItemsAsync(order.Id);
+            var guarantiesById = new Dictionary<int, string>();
+            var itemTuples = new List<(OrderItem Item, Product? Product, string WarrantyName)>();
+
+            var products = new Dictionary<int, Product>();
+            foreach (var oi in orderItems)
+            {
+                if (!products.ContainsKey(oi.ProductId))
+                {
+                    var p = await _productService.GetProductByIdAsync(oi.ProductId);
+                    if (p != null) products[oi.ProductId] = p;
+                }
+            }
+
+            if (guarantyRepo != null)
+            {
+                var allG = (await guarantyRepo.GetAllAsync(q => q.Where(g => !g.IsDeleted))).ToList();
+                var gById = allG.ToDictionary(g => g.Id);
+                foreach (var g in allG)
+                {
+                    if (string.IsNullOrWhiteSpace(g.Name)) continue;
+                    var nm = g.Name.Trim();
+                    if (g.ParentId.HasValue && gById.TryGetValue(g.ParentId.Value, out var par) && !string.IsNullOrWhiteSpace(par.Name))
+                    {
+                        var pnm = par.Name.Trim();
+                        guarantiesById[g.Id] = nm.Contains(pnm, StringComparison.OrdinalIgnoreCase)
+                            ? nm
+                            : $"{nm} ({pnm})";
+                    }
+                    else
+                    {
+                        guarantiesById[g.Id] = nm;
+                    }
+                }
+            }
+
+            foreach (var oi in orderItems)
+            {
+                products.TryGetValue(oi.ProductId, out var prod);
+                var warranty = prod?.GuarantyId.HasValue == true && guarantiesById.TryGetValue(prod.GuarantyId.Value, out var gName)
+                    ? gName
+                    : string.Empty;
+                itemTuples.Add((oi, prod, warranty));
+            }
+
+            decimal giftCardDiscount = 0m;
+            if (giftUsageRepo != null)
+            {
+                var usages = await giftUsageRepo.GetAllAsync(q => q.Where(u => u.UsedWithOrderId == order.Id));
+                giftCardDiscount = usages.Sum(u => u.UsedValue);
+            }
+
+            return DaiTechInvoiceBuilder.Build(
+                order,
+                seller,
+                stampBytes,
+                customer,
+                billingAddress,
+                shippingAddress,
+                snapshot,
+                payMeta,
+                matchedPayCfg,
+                itemTuples,
+                giftCardDiscount);
+        }
+
         public virtual async Task<IActionResult> PdfInvoice(int orderId)
         {
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageOrders))
                 return AccessDeniedView();
 
-            //a vendor should have access only to his products
-            var vendorId = 0;
-            if (await _workContext.GetCurrentVendorAsync() != null)
-            {
-                vendorId = (await _workContext.GetCurrentVendorAsync()).Id;
-            }
-
             var order = await _orderService.GetOrderByIdAsync(orderId);
-            var orders = new List<Order>
-            {
-                order
-            };
+            if (order == null)
+                return RedirectToAction("List");
 
-            byte[] bytes;
-            await using (var stream = new MemoryStream())
-            {
-                await _pdfService.PrintOrdersToPdfAsync(stream, orders, _orderSettings.GeneratePdfInvoiceInCustomerLanguage ? 0 : (await _workContext.GetWorkingLanguageAsync()).Id, vendorId);
-                bytes = stream.ToArray();
-            }
+            var invoiceModel = await BuildDaiTechInvoiceModelAsync(order);
+            var bytes = DaiTechInvoicePdfGenerator.GeneratePdf(invoiceModel);
+            var safeNumber = Regex.Replace(invoiceModel.OrderNumber, @"[^A-Za-z0-9\-_]", "");
+            if (string.IsNullOrWhiteSpace(safeNumber))
+                safeNumber = order.Id.ToString();
 
-            return File(bytes, MimeTypes.ApplicationPdf, $"order_{order.Id}.pdf");
+            return File(bytes, MimeTypes.ApplicationPdf, $"DaiTech-Invoice-{safeNumber}.pdf");
         }
 
         [AuthorizeAdmin(ignore: true)]
@@ -1240,10 +1365,8 @@ namespace Presentation.Areas.Admin.Controllers
                     return AccessDeniedView();
             }
 
-            var orderModel = new OrderModel();
-            var model = await _orderModelFactory.PrepareOrderModelAsync(orderModel, order);
-            model.Customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
-            return View(model);
+            var invoiceModel = await BuildDaiTechInvoiceModelAsync(order);
+            return View(invoiceModel);
         }
 
         public virtual async Task<IActionResult> CustomPdfPackagingSlip(int orderId)

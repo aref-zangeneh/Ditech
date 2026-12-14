@@ -31,7 +31,8 @@ public partial class ShoppingCartItemBuilder : EntityBuilder<ShoppingCartItem>
             .WithColumn(nameof(ShoppingCartItem.RentalEndDateUtc)).AsDateTime().Nullable()
             .WithColumn(nameof(ShoppingCartItem.GiftParentId)).AsInt32().Nullable()
             .WithColumn(nameof(ShoppingCartItem.CurrentPrice)).AsDecimal().Nullable()
-            .WithColumn(nameof(ShoppingCartItem.BundleProductChild)).AsString(int.MaxValue).Nullable();
+            .WithColumn(nameof(ShoppingCartItem.BundleProductChild)).AsString(int.MaxValue).Nullable()
+            .WithColumn(nameof(ShoppingCartItem.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

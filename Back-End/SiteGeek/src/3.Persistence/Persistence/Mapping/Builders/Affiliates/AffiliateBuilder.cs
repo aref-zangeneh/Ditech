@@ -24,7 +24,8 @@ public class AffiliateBuilder : EntityBuilder<Affiliate>
             .WithColumn(nameof(Affiliate.AdminComment)).AsString(int.MaxValue).NotNullable()
             .WithColumn(nameof(Affiliate.FriendlyUrlName)).AsString(400).NotNullable()
             .WithColumn(nameof(Affiliate.Deleted)).AsBoolean().NotNullable()
-            .WithColumn(nameof(Affiliate.Active)).AsBoolean().NotNullable();
+            .WithColumn(nameof(Affiliate.Active)).AsBoolean().NotNullable()
+            .WithColumn(nameof(Affiliate.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

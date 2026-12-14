@@ -29,12 +29,16 @@ namespace Presentation.Areas.Admin.Controllers
         private readonly ISettingService _settingService;
 
         public DiscountRequirementRuleController(
+            IProductModelFactory productModelFactory,
+            IProductService productService,
             ICustomerService customerService,
             IDiscountService discountService,
             ILocalizationService localizationService,
             IPermissionService permissionService,
             ISettingService settingService)
         {
+            _productModelFactory = productModelFactory;
+            _productService = productService;
             _customerService = customerService;
             _discountService = discountService;
             _localizationService = localizationService;
@@ -188,7 +192,7 @@ namespace Presentation.Areas.Admin.Controllers
             if (discountRequirementId.HasValue && await _discountService.GetDiscountRequirementByIdAsync(discountRequirementId.Value) is null)
                 return Content("Failed to load requirement.");
 
-            var restrictedProductIds = await _settingService.GetSettingByKeyAsync<string>(SharedKernel.Defaults.DiscountRuleHasOneProductRequirementDefaults.SETTINGS_KEY, (discountRequirementId ?? 0).ToString());
+            var restrictedProductIds = await _settingService.GetSettingByKeyAsync<string>(string.Format(SharedKernel.Defaults.DiscountRuleHasOneProductRequirementDefaults.SETTINGS_KEY, discountRequirementId ?? 0));
 
             var model = new HasOneProductRequirementModel
             {

@@ -20,7 +20,8 @@ public partial class NewsLetterSubscriptionBuilder : EntityBuilder<NewsLetterSub
             .WithColumn(nameof(NewsLetterSubscription.NewsLetterSubscriptionGuid)).AsGuid().NotNullable()
             .WithColumn(nameof(NewsLetterSubscription.Email)).AsString(255).NotNullable()
             .WithColumn(nameof(NewsLetterSubscription.Active)).AsBoolean().NotNullable()
-            .WithColumn(nameof(NewsLetterSubscription.StoreId)).AsInt32().NotNullable();
+            .WithColumn(nameof(NewsLetterSubscription.StoreId)).AsInt32().NotNullable()
+            .WithColumn(nameof(NewsLetterSubscription.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

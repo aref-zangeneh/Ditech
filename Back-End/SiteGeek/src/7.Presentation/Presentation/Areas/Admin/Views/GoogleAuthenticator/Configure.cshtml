@@ -1,39 +1,38 @@
 @model Application.Authentication.MultiFactor.Models.ConfigurationModel
-
 @{
     Layout = "_ConfigurePlugin";
 }
 
-<form asp-controller="GoogleAuthenticator" asp-action="Configure" method="post">    
-    <section class="content">
-        <div class="container-fluid">
-            <div class="card card-default">
-                <div class="card-body">
-                    <div class="form-group row">                    
-                        <div class="col-md-3">
-                            <label asp-for="BusinessPrefix" />
-                        </div>
-                        <div class="col-md-9">
-                            <input asp-for="BusinessPrefix" class="form-control" />
-                            <span asp-validation-for="BusinessPrefix"></span>
-                        </div>
-                    </div>
-                    <div class="form-group row">                    
-                        <div class="col-md-3">
-                            <label asp-for="QRPixelsPerModule" />
-                        </div>
-                        <div class="col-md-9">
-                            <input asp-for="QRPixelsPerModule" class="form-control" />
-                            <span asp-validation-for="QRPixelsPerModule"></span>
-                        </div>
-                    </div>
-                    <div class="form-group row">
-                        <div class="col-md-9 offset-md-3">
-                            <button type="submit" name="save" class="btn btn-primary">Save</button>
-                        </div>
-                    </div>
+<form asp-controller="GoogleAuthenticator" asp-action="Configure" method="post">
+    @Html.AntiForgeryToken()
+    <div class="card card-default">
+        <div class="card-body">
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <label class="col-form-label" asp-for="BusinessPrefix">پیشوند نام کسب‌وکار</label>
+                </div>
+                <div class="col-md-9">
+                    <input asp-for="BusinessPrefix" class="form-control" />
+                    <span asp-validation-for="BusinessPrefix"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-3">
+                    <label class="col-form-label" asp-for="QRPixelsPerModule">اندازه پیکسل کد QR</label>
+                </div>
+                <div class="col-md-9">
+                    <input asp-for="QRPixelsPerModule" type="number" min="1" class="form-control" dir="ltr" />
+                    <span asp-validation-for="QRPixelsPerModule"></span>
+                </div>
+            </div>
+            <div class="form-group row">
+                <div class="col-md-9 offset-md-3">
+                    <button type="submit" name="save" class="btn btn-primary" style="background:#F57313;border-color:#F57313;">
+                        <i class="far fa-save ml-1"></i>
+                        @T("Admin.Common.Save")
+                    </button>
                 </div>
             </div>
         </div>
-    </section>
-</form> 
+    </div>
+</form>

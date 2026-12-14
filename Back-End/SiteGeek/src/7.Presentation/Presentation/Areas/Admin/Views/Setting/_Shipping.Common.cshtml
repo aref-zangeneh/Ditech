@@ -65,12 +65,18 @@
             <sitegeek-nested-setting asp-for="DisplayPickupPointsOnMap">
                 <div class="form-group row advanced-setting" id="pnlGoogleMapsApiKey">
                     <div class="col-md-3">
-                        <sitegeek-override-store-checkbox asp-for="GoogleMapsApiKey_OverrideForStore" asp-input="GoogleMapsApiKey" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                        <sitegeek-label asp-for="GoogleMapsApiKey" />
+                        <div class="label-wrapper">
+                            <label class="col-form-label">سرویس نقشه نشان (Neshan)</label>
+                        </div>
                     </div>
                     <div class="col-md-9">
-                        <sitegeek-editor asp-for="GoogleMapsApiKey" />
-                        <span asp-validation-for="GoogleMapsApiKey"></span>
+                        <div class="alert alert-light border mb-0" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                            <span>تمامی نقشه‌ها و مختصات سایت از سرویس نقشه «نشان» استفاده می‌کنند.</span>
+                            <a href="/Admin/NeshanSettings" class="btn btn-sm btn-primary" style="background:#F57313;border-color:#F57313;">
+                                <i class="fas fa-map-marked-alt ml-1"></i>
+                                مدیریت تنظیمات نقشه نشان
+                            </a>
+                        </div>
                     </div>
                 </div>
             </sitegeek-nested-setting>

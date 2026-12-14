@@ -1,0 +1,107 @@
+@using SharedKernel.Settings.Contact
+@model ContactMessageRecord
+
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = $"جزئیات پیام {Model.TrackingCode}";
+    SiteGeekHtml.SetActiveMenuItemSystemName("ContactMessages");
+}
+
+<div class="content-header clearfix" dir="rtl" style="text-align: right;">
+    <h1 class="float-right">
+        جزئیات پیام کاربر <code dir="ltr" class="mr-2">@Model.TrackingCode</code>
+    </h1>
+    <div class="float-left">
+        <a asp-action="Index" class="btn btn-default btn-sm">
+            <i class="fas fa-arrow-right"></i> بازگشت به لیست پیام‌ها
+        </a>
+    </div>
+</div>
+
+<section class="content" dir="rtl" style="text-align: right;">
+    <div class="container-fluid">
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card card-outline card-warning" style="border-top-color:#f57313;">
+                    <div class="card-header">
+                        <h3 class="card-title float-right">مشخصات فرستنده و متن پیام</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-sm-6 mb-2">
+                                <small class="text-muted d-block">نام و نام خانوادگی</small>
+                                <strong>@Model.FullName</strong>
+                            </div>
+                            <div class="col-sm-6 mb-2">
+                                <small class="text-muted d-block">شماره همراه</small>
+                                <strong dir="ltr" class="d-inline-block">@Model.Phone</strong>
+                            </div>
+                            <div class="col-sm-6 mb-2">
+                                <small class="text-muted d-block">ایمیل</small>
+                                <strong dir="ltr" class="d-inline-block">@(string.IsNullOrWhiteSpace(Model.Email) ? "—" : Model.Email)</strong>
+                            </div>
+                            <div class="col-sm-6 mb-2">
+                                <small class="text-muted d-block">موضوع پیام</small>
+                                <strong>@Model.Subject</strong>
+                            </div>
+                        </div>
+
+                        <hr />
+
+                        <div class="mb-3">
+                            <small class="text-muted d-block mb-1">متن کامل پیام</small>
+                            <div class="p-3 rounded" style="background-color:#f6f6fa; white-space: pre-line; line-height: 2;">@Model.Message</div>
+                        </div>
+
+                        <div class="text-muted small d-flex justify-content-between flex-wrap">
+                            <span>تاریخ ثبت (UTC): <code dir="ltr">@Model.CreatedOnUtc.ToString("yyyy-MM-dd HH:mm:ss")</code></span>
+                            <span>آی‌پی فرستنده: <code dir="ltr">@(string.IsNullOrWhiteSpace(Model.IpAddress) ? "—" : Model.IpAddress)</code></span>
+                            @if (Model.CustomerId.HasValue)
+                            {
+                                <span>شناسه کاربر عضو: <strong>#@Model.CustomerId.Value</strong></span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card card-default">
+                    <div class="card-header">
+                        <h3 class="card-title float-right">مدیریت وضعیت و یادداشت داخلی</h3>
+                    </div>
+                    <div class="card-body">
+                        <form asp-action="UpdateStatus" method="post">
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <input type="hidden" name="isRead" value="true" />
+                            <div class="form-group">
+                                <label>وضعیت پیگیری</label>
+                                <select name="status" class="form-control">
+                                    <option value="new" selected="@(Model.Status == "new")">جدید</option>
+                                    <option value="in_progress" selected="@(Model.Status == "in_progress")">در حال بررسی</option>
+                                    <option value="answered" selected="@(Model.Status == "answered")">پاسخ‌داده‌شده</option>
+                                    <option value="archived" selected="@(Model.Status == "archived")">بایگانی‌شده</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>یادداشت / خلاصه پاسخ ادمین</label>
+                                <textarea name="adminNote" rows="5" dir="rtl" class="form-control" placeholder="یادداشت پیگیری یا نتیجه تماس با کاربر...">@Model.AdminNote</textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block" style="background-color:#f57313;border-color:#f57313;">
+                                <i class="fas fa-save"></i> ذخیره تغییرات
+                            </button>
+                        </form>
+
+                        <hr />
+
+                        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('آیا از حذف کامل این پیام مطمئن هستید؟');">
+                            <button type="submit" class="btn btn-outline-danger btn-block btn-sm">
+                                <i class="fas fa-trash"></i> حذف این پیام
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

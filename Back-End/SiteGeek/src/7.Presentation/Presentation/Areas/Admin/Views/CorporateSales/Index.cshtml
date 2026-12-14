@@ -1,0 +1,307 @@
+@model List<SharedKernel.Settings.CorporateSales.CorporateSalesRequestRecord>
+@using SharedKernel.Settings.CorporateSales
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "خرید سازمانی";
+    SiteGeekHtml.SetActiveMenuItemSystemName("CorporateSales");
+
+    int totalCount = ViewBag.TotalCount ?? 0;
+    int unreadCount = ViewBag.UnreadCount ?? 0;
+    string selectedStatus = ViewBag.SelectedStatus ?? "all";
+    string searchQuery = ViewBag.SearchQuery ?? string.Empty;
+    var pageContent = ViewBag.PageContent as CorporateSalesPageConfig ?? CorporateSalesPageConfig.CreateDefault();
+    var benefits = pageContent.Benefits ?? CorporateSalesPageConfig.DefaultBenefits();
+    while (benefits.Count < 3)
+    {
+        benefits.Add(new CorporateSalesBenefitItem { Icon = "repair" });
+    }
+
+    string StatusLabel(string status) => (status ?? "new").ToLowerInvariant() switch
+    {
+        "in_progress" => "در حال بررسی",
+        "quoted" => "پیش‌فاکتور صادر شد",
+        "completed" => "تکمیل شده",
+        "archived" => "بایگانی شده",
+        _ => "جدید"
+    };
+
+    string StatusBadge(string status) => (status ?? "new").ToLowerInvariant() switch
+    {
+        "in_progress" => "badge-warning",
+        "quoted" => "badge-info",
+        "completed" => "badge-success",
+        "archived" => "badge-secondary",
+        _ => "badge-primary"
+    };
+
+    string previewImageSrc = pageContent.HeroImagePictureId is > 0
+        ? Url.Action("HeroImage", "CorporateSales", new { pictureId = pageContent.HeroImagePictureId.Value })
+        : (pageContent.HeroImageUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            ? pageContent.HeroImageUrl
+            : $"http://localhost:3001{pageContent.HeroImageUrl}");
+}
+
+<style>
+    .daitech-corp-rtl { direction: rtl; text-align: right; }
+    .daitech-corp-rtl th, .daitech-corp-rtl td { vertical-align: middle !important; text-align: right; }
+    .daitech-corp-rtl .form-control, .daitech-corp-rtl select, .daitech-corp-rtl textarea { text-align: right; }
+    .daitech-corp-unread { background-color: #fff8f2 !important; font-weight: 600; }
+    .daitech-corp-hero-preview {
+        width: 140px;
+        height: 140px;
+        object-fit: cover;
+        border-radius: 14px;
+        border: 1px solid #dee2e6;
+        background: #f4f5fa;
+    }
+</style>
+
+<div class="content-header clearfix daitech-corp-rtl">
+    <h1 class="float-right" style="margin:0;">
+        خرید سازمانی
+        @if (unreadCount > 0)
+        {
+            <span class="badge badge-danger mr-2" style="font-size: 13px;">@unreadCount درخواست جدید</span>
+        }
+    </h1>
+    <div class="float-left">
+        <a href="http://localhost:3001/corporate-sales" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-external-link-alt ml-1"></i> مشاهده صفحه خرید سازمانی
+        </a>
+    </div>
+</div>
+
+<section class="content daitech-corp-rtl">
+    <div class="container-fluid">
+        <!-- Search & Filter -->
+        <div class="card card-default">
+            <div class="card-body">
+                <form asp-action="Index" method="get" class="row align-items-end">
+                    <div class="col-md-5 mb-2">
+                        <label class="font-weight-bold small">جستجو در نام سازمان، موبایل، نوع فعالیت یا متن پیام</label>
+                        <input type="text" name="q" value="@searchQuery" class="form-control" placeholder="مثال: کد پیگیری، نام شرکت، شماره همراه..." />
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label class="font-weight-bold small">وضعیت درخواست</label>
+                        <select name="status" class="form-control">
+                            <option value="all" selected="@(selectedStatus == "all" ? "selected" : null)">همه درخواست‌ها (@totalCount)</option>
+                            <option value="unread" selected="@(selectedStatus == "unread" ? "selected" : null)">خوانده نشده (@unreadCount)</option>
+                            <option value="new" selected="@(selectedStatus == "new" ? "selected" : null)">جدید</option>
+                            <option value="in_progress" selected="@(selectedStatus == "in_progress" ? "selected" : null)">در حال بررسی</option>
+                            <option value="quoted" selected="@(selectedStatus == "quoted" ? "selected" : null)">پیش‌فاکتور صادر شد</option>
+                            <option value="completed" selected="@(selectedStatus == "completed" ? "selected" : null)">تکمیل شده</option>
+                            <option value="archived" selected="@(selectedStatus == "archived" ? "selected" : null)">بایگانی شده</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <button type="submit" class="btn btn-primary" style="background:#F57313; border-color:#F57313;">
+                            <i class="fas fa-search ml-1"></i> فیلتر و جستجو
+                        </button>
+                        <a asp-action="Index" class="btn btn-default mr-1">پاک کردن فیلتر</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Corporate Sales Requests Inbox -->
+        <div class="card card-default">
+            <div class="card-header">
+                <h3 class="card-title float-right" style="margin:0;">صندوق درخواست‌های خرید سازمانی (@Model.Count مورد)</h3>
+            </div>
+            <div class="card-body p-0">
+                @if (Model.Count == 0)
+                {
+                    <div class="p-5 text-center text-muted">
+                        <i class="far fa-building fa-3x mb-3" style="opacity:0.35;"></i>
+                        <p class="mb-0">هنوز درخواستی در این بخش ثبت نشده است.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered mb-0">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th style="width:130px;">کد پیگیری</th>
+                                    <th>نام سازمان / شرکت</th>
+                                    <th style="width:130px;">شماره همراه</th>
+                                    <th>نوع فعالیت</th>
+                                    <th style="width:135px;">وضعیت</th>
+                                    <th style="width:155px;">تاریخ ثبت (UTC)</th>
+                                    <th style="width:155px;">عملیات</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model)
+                                {
+                                    <tr class="@(item.IsRead ? "" : "daitech-corp-unread")">
+                                        <td><code dir="ltr">@item.TrackingCode</code></td>
+                                        <td>
+                                            @if (!item.IsRead)
+                                            {
+                                                <span class="badge badge-danger ml-1">جدید</span>
+                                            }
+                                            @item.OrganizationName
+                                        </td>
+                                        <td dir="ltr">@item.Phone</td>
+                                        <td>@item.ActivityType</td>
+                                        <td><span class="badge @StatusBadge(item.Status)">@StatusLabel(item.Status)</span></td>
+                                        <td dir="ltr">@item.CreatedOnUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>
+                                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-info btn-sm">
+                                                <i class="fas fa-eye ml-1"></i> مشاهده
+                                            </a>
+                                            <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف این درخواست خرید سازمانی مطمئن هستید؟');">
+                                                <button type="submit" class="btn btn-danger btn-sm">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- CMS Content Editor (Explanatory, Textual & Hero Image — Form Fields Remain Fixed) -->
+        <div class="card card-default mt-4" style="border-top: 3px solid #F57313;">
+            <div class="card-header">
+                <h3 class="card-title float-right" style="margin:0;">
+                    <i class="fas fa-edit ml-1" style="color:#F57313;"></i>
+                    تنظیمات محتوای متنی، توضیحی و تصویری صفحه «خرید سازمانی»
+                </h3>
+                <div class="float-left">
+                    <button type="button" class="btn btn-tool" data-card-widget="collapse">
+                        <i class="fas fa-minus"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-light border mb-4" style="font-size: 13px;">
+                    <i class="fas fa-info-circle ml-1" style="color:#F57313;"></i>
+                    از این بخش می‌توانید تمامی <strong>متن‌ها، توضیحات، مزایا، شماره مشاوره و تصویر اصلی</strong> صفحه خرید سازمانی را ویرایش کنید.
+                    فیلدهای فرم ارسال درخواست (<code>نام سازمان / شرکت</code>، <code>شماره همراه</code>، <code>نوع فعالیت</code> و <code>متن پیام</code>) مطابق طراحی و ساختار دیتابیس ثابت هستند.
+                </div>
+
+                <form asp-action="SaveContent" method="post" enctype="multipart/form-data">
+                    <!-- Hero Image Block -->
+                    <div class="p-3 mb-4 rounded" style="background:#f8f9fc; border:1px solid #e6e7ef;">
+                        <h6 class="font-weight-bold mb-3">تصویر اصلی صفحه (مربعی ۶۵۰×۶۵۰)</h6>
+                        <div class="row align-items-center">
+                            <div class="col-md-auto mb-3 mb-md-0 text-center">
+                                <img src="@previewImageSrc"
+                                     alt="@pageContent.HeroImageAlt"
+                                     class="daitech-corp-hero-preview"
+                                     onerror="this.style.opacity='0.3';" />
+                                <div class="small text-muted mt-1" dir="ltr">
+                                    @(pageContent.HeroImagePictureId is > 0 ? $"DB Picture #{pageContent.HeroImagePictureId}" : "Static / URL")
+                                </div>
+                            </div>
+                            <div class="col-md">
+                                <div class="form-row">
+                                    <div class="form-group col-md-6">
+                                        <label class="font-weight-bold small">آپلود تصویر جدید (JPG / PNG / WEBP، حداکثر ۵ مگابایت)</label>
+                                        <input type="file" name="heroImageFile" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" class="form-control-file" />
+                                        <small class="text-muted d-block mt-1">تصویر آپلودشده مستقیم در دیتابیس ذخیره شده و بلافاصله روی سایت نمایش داده می‌شود.</small>
+                                    </div>
+                                    <div class="form-group col-md-6">
+                                        <label class="font-weight-bold small">یا آدرس مستقیم تصویر (URL)</label>
+                                        <input type="text" name="heroImageUrl" value="@pageContent.HeroImageUrl" dir="ltr" class="form-control" placeholder="/images/corporate-sales-hero.jpg" />
+                                    </div>
+                                </div>
+                                <div class="form-row align-items-center">
+                                    <div class="form-group col-md-8 mb-0">
+                                        <label class="font-weight-bold small">متن جایگزین تصویر (Alt SEO)</label>
+                                        <input type="text" name="heroImageAlt" value="@pageContent.HeroImageAlt" class="form-control" />
+                                    </div>
+                                    <div class="form-group col-md-4 mb-0 pt-3">
+                                        <div class="custom-control custom-checkbox">
+                                            <input type="checkbox" class="custom-control-input" id="resetHeroImage" name="resetHeroImage" value="true" />
+                                            <label class="custom-control-label small" for="resetHeroImage">بازگشت به تصویر پیش‌فرض دای‌تک</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Hero Texts & Consultation CTA -->
+                    <div class="form-row">
+                        <div class="form-group col-md-12">
+                            <label class="font-weight-bold small">تیتر اصلی بالای صفحه (Hero Title)</label>
+                            <input type="text" name="heroTitle" value="@pageContent.HeroTitle" class="form-control" />
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-12">
+                            <label class="font-weight-bold small">توضیحات زیر تیتر اصلی (Hero Description)</label>
+                            <textarea name="heroDescription" rows="3" class="form-control">@pageContent.HeroDescription</textarea>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small">عنوان دکمه مشاوره</label>
+                            <input type="text" name="consultationLabel" value="@pageContent.ConsultationLabel" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small">شماره تماس مشاوره</label>
+                            <input type="text" name="consultationPhone" value="@pageContent.ConsultationPhone" dir="ltr" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label class="font-weight-bold small">عنوان بخش مزایا</label>
+                            <input type="text" name="benefitsTitle" value="@pageContent.BenefitsTitle" class="form-control" />
+                        </div>
+                    </div>
+
+                    <!-- 3 Corporate Benefits -->
+                    <div class="p-3 mb-4 rounded" style="background:#f8f9fc; border:1px solid #e6e7ef;">
+                        <h6 class="font-weight-bold mb-3">مزایای سه‌گانه خرید سازمانی</h6>
+                        @for (var i = 0; i < 3; i++)
+                        {
+                            var b = benefits[i];
+                            <div class="form-row align-items-end mb-2">
+                                <div class="form-group col-md-3 mb-2">
+                                    <label class="small text-muted">آیکون مزیت @(i + 1)</label>
+                                    <select name="benefitIcons" class="form-control">
+                                        <option value="repair" selected="@(string.Equals(b.Icon, "repair", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">نصب / خدمات فنی (Repair)</option>
+                                        <option value="hot-price" selected="@(string.Equals(b.Icon, "hot-price", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">قیمت ویژه / تخفیف (Hot Price)</option>
+                                        <option value="payment" selected="@(string.Equals(b.Icon, "payment", StringComparison.OrdinalIgnoreCase) ? "selected" : null)">پرداخت / فاکتور رسمی (Payment)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group col-md-4 mb-2">
+                                    <label class="small text-muted">عنوان مزیت @(i + 1)</label>
+                                    <input type="text" name="benefitTitles" value="@b.Title" class="form-control" />
+                                </div>
+                                <div class="form-group col-md-5 mb-2">
+                                    <label class="small text-muted">توضیح کوتاه مزیت @(i + 1)</label>
+                                    <input type="text" name="benefitSubtitles" value="@b.Subtitle" class="form-control" />
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Middle Explanatory Paragraph & Form Heading -->
+                    <div class="form-row">
+                        <div class="form-group col-md-12">
+                            <label class="font-weight-bold small">متن توضیحی میانی (بالای فرم درخواست)</label>
+                            <textarea name="introParagraph" rows="3" class="form-control">@pageContent.IntroParagraph</textarea>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label class="font-weight-bold small">تیتر بالای فرم</label>
+                            <input type="text" name="formTitle" value="@pageContent.FormTitle" class="form-control" />
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary px-4" style="background:#F57313; border-color:#F57313;">
+                        <i class="fas fa-save ml-1"></i> ذخیره تغییرات محتوای صفحه خرید سازمانی
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,4 +1,7 @@
-﻿using Presentation.Areas.Admin.Models.ExternalAuthentication;
+﻿using Framework.Models.Extensions;
+using Presentation.Areas.Admin.Models.ExternalAuthentication;
+using SharedKernel.Extensions.Data;
+using SharedKernel.Settings.Customers;
 
 namespace Presentation.Areas.Admin.Factories
 {
@@ -9,15 +12,15 @@ namespace Presentation.Areas.Admin.Factories
     {
         #region Fields
 
-        private readonly IExternalAuthenticationMethodModelFactory _authenticationMethodModelFactory;
+        private readonly ExternalAuthenticationSettings _externalAuthenticationSettings;
 
         #endregion
 
         #region Ctor
 
-        public ExternalAuthenticationMethodModelFactory(IExternalAuthenticationMethodModelFactory authenticationMethodModelFactory)
+        public ExternalAuthenticationMethodModelFactory(ExternalAuthenticationSettings externalAuthenticationSettings)
         {
-            _authenticationMethodModelFactory = authenticationMethodModelFactory;
+            _externalAuthenticationSettings = externalAuthenticationSettings;
         }
 
         #endregion
@@ -27,58 +30,43 @@ namespace Presentation.Areas.Admin.Factories
         /// <summary>
         /// Prepare external authentication method search model
         /// </summary>
-        /// <param name="searchModel">External authentication method search model</param>
-        /// <returns>External authentication method search model</returns>
         public virtual ExternalAuthenticationMethodSearchModel PrepareExternalAuthenticationMethodSearchModel(
             ExternalAuthenticationMethodSearchModel searchModel)
         {
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 
-            //prepare page parameters
             searchModel.SetGridPageSize();
-
             return searchModel;
         }
 
         /// <summary>
         /// Prepare paged external authentication method list model
         /// </summary>
-        /// <param name="searchModel">External authentication method search model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the external authentication method list model
-        /// </returns>
         public virtual async Task<ExternalAuthenticationMethodListModel> PrepareExternalAuthenticationMethodListModelAsync(
             ExternalAuthenticationMethodSearchModel searchModel)
         {
-            // TODO: this method should be revised
-            //if (searchModel == null)
-            //    throw new ArgumentNullException(nameof(searchModel));
+            if (searchModel == null)
+                throw new ArgumentNullException(nameof(searchModel));
 
-            ////get external authentication methods
-            //var externalAuthenticationMethods = (await _authenticationPluginManager.LoadAllPluginsAsync()).ToPagedList(searchModel);
+            var active = _externalAuthenticationSettings?.ActiveAuthenticationMethodSystemNames ?? new List<string>();
+            const string otpSystemName = "ExternalAuth.OneTimePassword";
+            var isOtpActive = active.Count == 0 || active.Contains(otpSystemName, StringComparer.OrdinalIgnoreCase);
 
-            ////prepare grid model
-            //var model = new ExternalAuthenticationMethodListModel().PrepareToGrid(searchModel, externalAuthenticationMethods, () =>
-            //{
-            //    //fill in model values from the entity
-            //    return externalAuthenticationMethods.Select(method =>
-            //    {
-            //        //fill in model values from the entity
-            //        var externalAuthenticationMethodModel = method.ToPluginModel<ExternalAuthenticationMethodModel>();
+            var methods = new List<ExternalAuthenticationMethodModel>
+            {
+                new ExternalAuthenticationMethodModel
+                {
+                    FriendlyName = "ورود و ثبت‌نام با رمز یک‌بارمصرف پیامکی (OTP)",
+                    SystemName = otpSystemName,
+                    DisplayOrder = 1,
+                    IsActive = isOtpActive,
+                    ConfigurationUrl = "/Admin/OneTimePassword/Configure"
+                }
+            }.ToPagedList(searchModel);
 
-            //        //fill in additional values (not existing in the entity)
-            //        externalAuthenticationMethodModel.IsActive = _authenticationPluginManager.IsPluginActive(method);
-            //        externalAuthenticationMethodModel.ConfigurationUrl = method.GetConfigurationPageUrl();
-
-            //        return externalAuthenticationMethodModel;
-            //    });
-            //});
-
-            //return model;
-
-            return new ExternalAuthenticationMethodListModel();
+            var model = new ExternalAuthenticationMethodListModel().PrepareToGrid(searchModel, methods, () => methods);
+            return await Task.FromResult(model);
         }
 
         #endregion

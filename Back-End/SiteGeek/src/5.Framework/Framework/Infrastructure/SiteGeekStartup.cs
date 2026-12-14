@@ -277,6 +277,8 @@ public partial class SiteGeekStartup : ISiteGeekStartup
 
         //plugin managers
         services.AddScoped<IMultiFactorAuthenticationService, MultiFactorAuthenticationService>();
+        services.AddScoped<GoogleAuthenticatorService>();
+        services.AddScoped<IGoogleAuthenticatorService, GoogleAuthenticatorService>();
         services.AddScoped<IWidgetService, WidgetService>();
         //services.AddScoped<IExchangeRatePluginManager, ExchangeRatePluginManager>();
         //services.AddScoped<IDiscountPluginManager, DiscountPluginManager>();
@@ -291,11 +293,11 @@ public partial class SiteGeekStartup : ISiteGeekStartup
         //services.AddScoped<ITaxPluginManager, TaxPluginManager>();
         //services.AddScoped<ISearchPluginManager, SearchPluginManager>();
 
-        //services.AddScoped<PurchasedAllProductsDiscountRequirementRule>();
-        //services.AddScoped<HasOneProductDiscountRequirementRule>();
-        //services.AddScoped<HasAllProductsDiscountRequirementRule>();
-        //services.AddScoped<HadSpentAmountDiscountRequirementRule>();
-        //services.AddScoped<IDiscountRequirementRuleFactory, Application.Discounts.Rules.DiscountRequirementRuleFactory>();
+        services.AddScoped<Application.Discounts.Rules.PurchasedAllProductsDiscountRequirementRule>();
+        services.AddScoped<Application.Discounts.Rules.HasOneProductDiscountRequirementRule>();
+        services.AddScoped<Application.Discounts.Rules.HasAllProductsDiscountRequirementRule>();
+        services.AddScoped<Application.Discounts.Rules.HadSpentAmountDiscountRequirementRule>();
+        services.AddScoped<IDiscountRequirementRuleFactory, Application.Discounts.Rules.DiscountRequirementRuleFactory>();
 
         services.AddSingleton<IActionContextAccessor, ActionContextAccessor>();
 

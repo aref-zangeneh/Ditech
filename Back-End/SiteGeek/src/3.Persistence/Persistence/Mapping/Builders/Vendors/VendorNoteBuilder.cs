@@ -19,7 +19,8 @@ public partial class VendorNoteBuilder : EntityBuilder<VendorNote>
     {
         table
             .WithColumn(nameof(VendorNote.Note)).AsString(int.MaxValue).NotNullable()
-            .WithColumn(nameof(VendorNote.VendorId)).AsInt32().ForeignKey<Vendor>();
+            .WithColumn(nameof(VendorNote.VendorId)).AsInt32().ForeignKey<Vendor>()
+            .WithColumn(nameof(VendorNote.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

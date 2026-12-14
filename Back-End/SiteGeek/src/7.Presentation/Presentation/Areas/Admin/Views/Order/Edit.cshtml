@@ -42,14 +42,17 @@
             </small>
         </h1>
         <div class="float-right">
-            @*<a asp-action="PdfInvoice" asp-route-orderId="@Model.Id" class="btn btn-info">*@
-            <a asp-action="CustomPdfPackagingSlip" asp-route-orderId="@Model.Id" class="btn btn-info">
-                <i class="far fa-file-pdf"></i>
-                @T("Admin.Orders.Pdflabel")
+            <a asp-action="CustomPdfInvoice" asp-route-orderId="@Model.Id" target="_blank" class="btn btn-primary">
+                <i class="fas fa-print"></i>
+                مشاهده و چاپ فاکتور رسمی
             </a>
-            <a asp-action="CustomPdfInvoice" asp-route-orderId="@Model.Id" class="btn btn-info">
+            <a asp-action="PdfInvoice" asp-route-orderId="@Model.Id" class="btn btn-success">
                 <i class="far fa-file-pdf"></i>
-                @T("Admin.Orders.PdfInvoice")
+                دانلود PDF فاکتور
+            </a>
+            <a asp-action="CustomPdfPackagingSlip" asp-route-orderId="@Model.Id" class="btn btn-info">
+                <i class="fas fa-shipping-fast"></i>
+                @T("Admin.Orders.Pdflabel")
             </a>
             @if (!Model.IsLoggedInAsVendor)
             {

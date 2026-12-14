@@ -1,0 +1,205 @@
+@using SharedKernel.Settings.Contact
+@model List<ContactMessageRecord>
+
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = "پیام‌های تماس با ما";
+    SiteGeekHtml.SetActiveMenuItemSystemName("ContactMessages");
+
+    var totalCount = (int)(ViewBag.TotalCount ?? 0);
+    var unreadCount = (int)(ViewBag.UnreadCount ?? 0);
+    var selectedStatus = (string)(ViewBag.SelectedStatus ?? "all");
+    var searchQuery = (string)(ViewBag.SearchQuery ?? "");
+    var contactInfo = (ContactPageConfig)(ViewBag.ContactInfo ?? ContactPageConfig.CreateDefault());
+
+    string StatusLabel(string s) => (s ?? "new").ToLowerInvariant() switch
+    {
+        "in_progress" => "در حال بررسی",
+        "answered" => "پاسخ‌داده‌شده",
+        "archived" => "بایگانی‌شده",
+        _ => "جدید"
+    };
+
+    string StatusBadge(string s) => (s ?? "new").ToLowerInvariant() switch
+    {
+        "in_progress" => "badge-warning",
+        "answered" => "badge-success",
+        "archived" => "badge-secondary",
+        _ => "badge-primary"
+    };
+}
+
+<div class="content-header clearfix" dir="rtl" style="text-align: right;">
+    <h1 class="float-right">
+        پیام‌های تماس با ما
+        @if (unreadCount > 0)
+        {
+            <span class="badge badge-danger mr-2" style="font-size: 13px;">@unreadCount پیام جدید</span>
+        }
+    </h1>
+    <div class="float-left">
+        <a href="http://localhost:3001/contact" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-external-link-alt"></i> مشاهده صفحه تماس با ما
+        </a>
+    </div>
+</div>
+
+<section class="content" dir="rtl" style="text-align: right;">
+    <div class="container-fluid">
+        <!-- Filter & Search Card -->
+        <div class="card card-default">
+            <div class="card-body">
+                <form method="get" asp-action="Index" class="form-row align-items-end">
+                    <div class="col-md-5 mb-2">
+                        <label>جستجو در نام، موبایل، ایمیل، موضوع یا متن پیام</label>
+                        <input type="text" name="q" value="@searchQuery" dir="rtl" class="form-control" placeholder="مثال: کد پیگیری، شماره همراه، نام..." />
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label>وضعیت</label>
+                        <select name="status" class="form-control">
+                            <option value="all" selected="@(selectedStatus == "all")">همه پیام‌ها (@totalCount)</option>
+                            <option value="unread" selected="@(selectedStatus == "unread")">خوانده‌نشده (@unreadCount)</option>
+                            <option value="new" selected="@(selectedStatus == "new")">جدید</option>
+                            <option value="in_progress" selected="@(selectedStatus == "in_progress")">در حال بررسی</option>
+                            <option value="answered" selected="@(selectedStatus == "answered")">پاسخ‌داده‌شده</option>
+                            <option value="archived" selected="@(selectedStatus == "archived")">بایگانی‌شده</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <button type="submit" class="btn btn-primary" style="background-color:#f57313;border-color:#f57313;">
+                            <i class="fas fa-search"></i> فیلتر و جستجو
+                        </button>
+                        <a asp-action="Index" class="btn btn-default mr-1">پاک کردن فیلتر</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Messages Inbox Table -->
+        <div class="card card-default">
+            <div class="card-header">
+                <h3 class="card-title float-right">صندوق پیام‌های دریافتی کاربران (@Model.Count مورد)</h3>
+            </div>
+            <div class="card-body table-responsive p-0">
+                @if (Model.Count == 0)
+                {
+                    <div class="p-5 text-center text-muted">
+                        هنوز پیامی مطابق فیلتر انتخاب‌شده ثبت نشده است.
+                    </div>
+                }
+                else
+                {
+                    <table class="table table-hover table-striped mb-0">
+                        <thead>
+                            <tr>
+                                <th>کد پیگیری</th>
+                                <th>نام و نام خانوادگی</th>
+                                <th>شماره همراه</th>
+                                <th>ایمیل</th>
+                                <th>موضوع پیام</th>
+                                <th>وضعیت</th>
+                                <th>تاریخ ثبت (UTC)</th>
+                                <th style="width: 150px;">عملیات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model)
+                            {
+                                <tr style="@(!item.IsRead ? "font-weight: 600; background-color: #fff8f2;" : "")">
+                                    <td><code dir="ltr">@item.TrackingCode</code></td>
+                                    <td>
+                                        @if (!item.IsRead)
+                                        {
+                                            <span class="badge badge-danger ml-1">جدید</span>
+                                        }
+                                        @item.FullName
+                                    </td>
+                                    <td dir="ltr" style="text-align: right;">@item.Phone</td>
+                                    <td dir="ltr" style="text-align: right;">@(string.IsNullOrWhiteSpace(item.Email) ? "—" : item.Email)</td>
+                                    <td>@item.Subject</td>
+                                    <td><span class="badge @StatusBadge(item.Status)">@StatusLabel(item.Status)</span></td>
+                                    <td dir="ltr" style="text-align: right;">@item.CreatedOnUtc.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td>
+                                        <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-info">
+                                            <i class="fas fa-eye"></i> مشاهده
+                                        </a>
+                                        <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف این پیام مطمئن هستید؟');">
+                                            <button type="submit" class="btn btn-sm btn-danger">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+
+        <!-- Configurable Contact Page Info Card -->
+        <div class="card card-outline card-warning collapsed-card" style="border-top-color:#f57313;">
+            <div class="card-header">
+                <h3 class="card-title float-right">تنظیمات اطلاعات نمایش داده‌شده در صفحه «تماس با ما»</h3>
+                <div class="card-tools float-left">
+                    <button type="button" class="btn btn-tool" data-card-widget="collapse">
+                        <i class="fas fa-plus"></i> ویرایش اطلاعات تماس
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <form asp-action="SaveInfo" method="post">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label>عنوان بنر نارنجی (Hero Title)</label>
+                            <textarea name="HeroTitle" rows="2" dir="rtl" class="form-control">@contactInfo.HeroTitle</textarea>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label>توضیح بنر نارنجی (Hero Subtitle)</label>
+                            <textarea name="HeroSubtitle" rows="2" dir="rtl" class="form-control">@contactInfo.HeroSubtitle</textarea>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label>تیتر ستون اطلاعات</label>
+                            <input type="text" name="SectionTitle" dir="rtl" value="@contactInfo.SectionTitle" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label>تیتر فرم ارسال پیام</label>
+                            <input type="text" name="FormTitle" dir="rtl" value="@contactInfo.FormTitle" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label>ایمیل رسمی</label>
+                            <input type="email" name="Email" dir="ltr" value="@contactInfo.Email" class="form-control" />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>متن معرفی تماس با ما</label>
+                        <textarea name="IntroText" rows="3" dir="rtl" class="form-control">@contactInfo.IntroText</textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>نشانی دفتر اداری</label>
+                        <input type="text" name="OfficeAddress" dir="rtl" value="@contactInfo.OfficeAddress" class="form-control" />
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4">
+                            <label>شماره تماس اول (تلفن ثابت)</label>
+                            <input type="text" name="PrimaryPhone" dir="rtl" value="@contactInfo.PrimaryPhone" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label>شماره تماس دوم (موبایل/پشتیبانی)</label>
+                            <input type="text" name="SecondaryPhone" dir="rtl" value="@contactInfo.SecondaryPhone" class="form-control" />
+                        </div>
+                        <div class="form-group col-md-4">
+                            <label>ساعات پاسخ‌گویی</label>
+                            <input type="text" name="WorkingHours" dir="rtl" value="@contactInfo.WorkingHours" class="form-control" />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="background-color:#f57313;border-color:#f57313;">
+                        <i class="fas fa-save"></i> ذخیره اطلاعات صفحه تماس با ما
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</section>

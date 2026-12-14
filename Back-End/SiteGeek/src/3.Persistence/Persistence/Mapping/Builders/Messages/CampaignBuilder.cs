@@ -25,7 +25,8 @@ public partial class CampaignBuilder : EntityBuilder<Campaign>
             .WithColumn(nameof(Campaign.Body)).AsString(int.MaxValue).NotNullable()
             .WithColumn(nameof(Campaign.StoreId)).AsInt32().ForeignKey<Store>()
             .WithColumn(nameof(Campaign.CustomerRoleId)).AsInt32().ForeignKey<CustomerRole>()
-            .WithColumn(nameof(Campaign.DontSendBeforeDateUtc)).AsDateTime().Nullable();
+            .WithColumn(nameof(Campaign.DontSendBeforeDateUtc)).AsDateTime().Nullable()
+            .WithColumn(nameof(Campaign.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

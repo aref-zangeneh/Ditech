@@ -33,7 +33,8 @@ public partial class GiftCardBuilder : EntityBuilder<GiftCard>
             .WithColumn(nameof(GiftCard.Message)).AsString(int.MaxValue).Nullable()
             .WithColumn(nameof(GiftCard.IsRecipientNotified)).AsBoolean().NotNullable()
             .WithColumn(nameof(GiftCard.RemainingDays)).AsInt32().NotNullable()
-            .WithColumn(nameof(GiftCard.CustomerId)).AsInt32().Nullable().ForeignKey<Customer>();
+            .WithColumn(nameof(GiftCard.CustomerId)).AsInt32().Nullable().ForeignKey<Customer>()
+            .WithColumn(nameof(GiftCard.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

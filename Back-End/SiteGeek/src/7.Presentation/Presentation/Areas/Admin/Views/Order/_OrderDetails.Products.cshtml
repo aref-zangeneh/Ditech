@@ -95,7 +95,7 @@
                     {
                         <tr>
                         <td class="text-center">
-                            <img src="@item.PictureThumbnailUrl" alt="" title=""/>
+                            <img src="@item.PictureThumbnailUrl" alt="" title="" style="max-width:72px;max-height:72px;width:auto;height:auto;object-fit:contain;border-radius:6px;border:1px solid #e6e7ef;padding:2px;background:#fff;" />
                         </td>
                         <td style="width: 15%;" class="text-left">
                             <em><a asp-controller="Product" asp-action="Edit" asp-route-id="@item.ProductId">@item.ProductName</a></em>
@@ -430,7 +430,7 @@
                                             {
                                                 <tr>
                                                     <td class="text-center">
-                                                        <img src="@childeItem.PictureThumbnailUrl" alt="" title="" />
+                                                        <img src="@childeItem.PictureThumbnailUrl" alt="" title="" style="max-width:72px;max-height:72px;width:auto;height:auto;object-fit:contain;border-radius:6px;border:1px solid #e6e7ef;padding:2px;background:#fff;" />
                                                     </td>
                                                     <td style="width: 15%;" class="text-left">
                                                         <em><a asp-controller="Product" asp-action="Edit" asp-route-id="@childeItem.ProductId">@childeItem.ProductName</a></em>

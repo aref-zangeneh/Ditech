@@ -271,7 +271,9 @@ namespace Presentation.Areas.Admin.Models.Customers
         public bool GdprEnabled { get; set; }
 
         public string AvatarUrl { get; internal set; }
+        [SiteGeekResourceDisplayName("Admin.Customers.Customers.Fields.CustomerClubPoint")]
         public int CustomerClubPoint { get; set; }
+        [SiteGeekResourceDisplayName("Admin.Customers.Customers.Fields.CustomerClubLevelName")]
         public string CustomerClubLevelName { get; set; }
 
         public CustomerAddressSearchModel CustomerAddressSearchModel { get; set; }

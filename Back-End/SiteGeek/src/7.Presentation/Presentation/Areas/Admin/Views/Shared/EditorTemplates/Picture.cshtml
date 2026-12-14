@@ -24,8 +24,8 @@
 
 <div class="upload-picture-block">
     <div class="picture-container">
-        <div class="uploaded-image">
-            <img id="@(clientId + "image")" src="@(await pictureService.GetPictureUrlAsync(Model, pictureSize, true))" width="@(pictureSize)" />
+        <div class="uploaded-image daitech-thumb-box" style="width:116px;height:116px;padding:6px;border-radius:10px;border:1px solid #e6e7ef;background:#f9f9fd;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;">
+            <img id="@(clientId + "image")" src="@(await pictureService.GetPictureUrlAsync(Model, pictureSize, true))" style="max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;" alt="" />
         </div>
     </div>
 </div>
@@ -124,14 +124,15 @@
                     load();
                 },
             },
-            labelIdle: '@T("Common.FileUploader.DropFiles") / <span class="filepond--label-action">@T("Common.FileUploader.Browse")</span>',
-            labelFileProcessing: '@T("Common.FileUploader.Processing")',
+            labelIdle: 'تصویر را اینجا رها کنید یا <span class="filepond--label-action">انتخاب فایل</span> بزنید',
+            labelFileProcessing: 'در حال آپلود...',
+            labelFileProcessingComplete: 'آپلود انجام شد',
             labelFileProcessingError: (err) => err.body
         });
 
 
         $("#@(clientId + "remove")").click(function(e) {
-            $("#@(clientId + "image")").html("<img src='@await pictureService.GetDefaultPictureUrlAsync(pictureSize)' width='@(pictureSize)' />");
+            $("#@(clientId + "image")").attr("src", "@await pictureService.GetDefaultPictureUrlAsync(pictureSize)");
             $("#@(Html.IdForModel())").val(0);
             @(clientId)pond.removeFiles();
             $(this).hide();

@@ -30,7 +30,8 @@ public partial class ProductReviewBuilder : EntityBuilder<ProductReview>
             .WithColumn(nameof(ProductReview.CustomerNotifiedOfReply)).AsBoolean().NotNullable()
             .WithColumn(nameof(ProductReview.Rating)).AsInt32().NotNullable()
             .WithColumn(nameof(ProductReview.HelpfulYesTotal)).AsInt32().NotNullable()
-            .WithColumn(nameof(ProductReview.HelpfulNoTotal)).AsInt32().NotNullable();
+            .WithColumn(nameof(ProductReview.HelpfulNoTotal)).AsInt32().NotNullable()
+            .WithColumn(nameof(ProductReview.CreatedOnUtc)).AsDateTime().NotNullable();
     }
 
     #endregion

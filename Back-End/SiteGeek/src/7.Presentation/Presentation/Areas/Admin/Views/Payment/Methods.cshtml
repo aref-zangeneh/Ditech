@@ -3,20 +3,22 @@
 @model List<PaymentMethodConfig>
 
 @{
-    ViewBag.PageTitle = "روش‌های پرداخت و درگاه‌های بانکی";
+    ViewBag.PageTitle = "مدیریت درگاه‌های پرداخت آنلاین و اقساطی";
     Html.SetActiveMenuItemSystemName("Payment methods");
 
     var totalCount = Model?.Count ?? 0;
-    var activeCount = Model?.Count(m => m.IsActive) ?? 0;
     var onlineActiveCount = Model?.Count(m => m.IsActive && m.Category == "online_gateway") ?? 0;
+    var onlineTotalCount = Model?.Count(m => m.Category == "online_gateway") ?? 0;
+    var bnplActiveCount = Model?.Count(m => m.IsActive && m.Category == "installment") ?? 0;
+    var bnplTotalCount = Model?.Count(m => m.Category == "installment") ?? 0;
     var sandboxMethod = Model?.FirstOrDefault(m => m.ProviderType == "sandbox" || m.Id == "sandbox");
     var sandboxActive = sandboxMethod?.IsActive == true;
 
     string CategoryLabel(string cat) => cat switch
     {
-        "online_gateway" => "درگاه بانکی آنلاین",
-        "wallet" => "کیف پول",
-        "installment" => "پرداخت اعتباری / اقساطی",
+        "online_gateway" => "درگاه بانکی آنلاین (IPG)",
+        "wallet" => "کیف پول دای‌تک",
+        "installment" => "پرداخت اقساطی (BNPL)",
         "offline" => "پرداخت در محل / کارت به کارت",
         _ => cat
     };
@@ -29,19 +31,48 @@
         "offline" => "badge-secondary",
         _ => "badge-light"
     };
+
+    string ResolveAdminLogoSrc(PaymentMethodConfig item)
+    {
+        if (item.LogoPictureId.HasValue && item.LogoPictureId.Value > 0)
+            return Url.Action("Logo", "Payment", new { area = "Admin", id = item.LogoPictureId.Value }) ?? string.Empty;
+        var raw = item.ResolveEffectiveLogoUrl();
+        if (!string.IsNullOrWhiteSpace(raw) && raw.StartsWith("/api/pictures/", StringComparison.OrdinalIgnoreCase))
+        {
+            if (int.TryParse(raw.Replace("/api/pictures/", "", StringComparison.OrdinalIgnoreCase), out var parsedId) && parsedId > 0)
+                return Url.Action("Logo", "Payment", new { area = "Admin", id = parsedId }) ?? string.Empty;
+        }
+        return raw;
+    }
 }
 
 <div class="content-header clearfix">
     <h1 class="float-left">
         <i class="fas fa-credit-card mr-1"></i>
-        روش‌های پرداخت و درگاه‌های بانکی
+        درگاه‌های پرداخت آنلاین و اقساطی دای‌تک
     </h1>
-    <div class="float-right">
-        <a asp-action="CreateMethod" class="btn btn-primary">
+    <div class="float-right d-flex flex-wrap" style="gap: 6px;">
+        <a asp-action="CreateMethod" asp-route-preset="online" class="btn btn-primary btn-sm">
             <i class="fas fa-plus-square"></i>
-            افزودن روش / درگاه پرداخت جدید
+            افزودن درگاه آنلاین جدید
         </a>
-        <a asp-action="MethodRestrictionStatePrevinces" class="btn btn-outline-secondary ml-1">
+        <div class="btn-group">
+            <a asp-action="CreateMethod" asp-route-preset="installment" class="btn btn-warning btn-sm font-weight-bold">
+                <i class="fas fa-layer-group"></i>
+                افزودن درگاه اقساطی (BNPL)
+            </a>
+            <button type="button" class="btn btn-warning btn-sm dropdown-toggle dropdown-toggle-split" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                <span class="sr-only">انتخاب سریع</span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-right">
+                <a class="dropdown-item" asp-action="CreateMethod" asp-route-preset="snapppay">افزودن اسنپ‌پی (SnappPay)</a>
+                <a class="dropdown-item" asp-action="CreateMethod" asp-route-preset="digipay">افزودن دیجی‌پی (DigiPay)</a>
+                <a class="dropdown-item" asp-action="CreateMethod" asp-route-preset="torobpay">افزودن ترب‌پی (TorobPay)</a>
+                <div class="dropdown-divider"></div>
+                <a class="dropdown-item" asp-action="CreateMethod" asp-route-preset="installment">درگاه اقساطی سفارشی</a>
+            </div>
+        </div>
+        <a asp-action="MethodRestrictionStatePrevinces" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-map-marked-alt"></i>
             محدودیت‌های پرداخت
         </a>
@@ -52,7 +83,7 @@
     <div class="container-fluid">
         <!-- KPI Summary Row -->
         <div class="row mb-3">
-            <div class="col-md-4">
+            <div class="col-md-3 col-sm-6 mb-2">
                 <div class="info-box mb-0">
                     <span class="info-box-icon bg-info"><i class="fas fa-wallet"></i></span>
                     <div class="info-box-content">
@@ -61,95 +92,91 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3 col-sm-6 mb-2">
                 <div class="info-box mb-0">
-                    <span class="info-box-icon bg-success"><i class="fas fa-check-circle"></i></span>
+                    <span class="info-box-icon bg-primary"><i class="fas fa-university"></i></span>
                     <div class="info-box-content">
-                        <span class="info-box-text">روش‌های فعال در سایت</span>
-                        <span class="info-box-number">@activeCount روش (@onlineActiveCount درگاه آنلاین)</span>
+                        <span class="info-box-text">درگاه‌های بانکی آنلاین</span>
+                        <span class="info-box-number">@onlineActiveCount فعال / @onlineTotalCount کل</span>
                     </div>
                 </div>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3 col-sm-6 mb-2">
                 <div class="info-box mb-0">
-                    <span class="info-box-icon @(sandboxActive ? "bg-warning" : "bg-secondary")"><i class="fas fa-flask"></i></span>
+                    <span class="info-box-icon bg-warning"><i class="fas fa-calendar-check"></i></span>
                     <div class="info-box-content">
-                        <span class="info-box-text">درگاه بانکی تست (سندباکس)</span>
-                        <span class="info-box-number">@(sandboxActive ? "فعال (آماده تست خرید)" : "غیرفعال")</span>
+                        <span class="info-box-text">درگاه‌های اقساطی (BNPL)</span>
+                        <span class="info-box-number">@bnplActiveCount فعال / @bnplTotalCount کل</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6 mb-2">
+                <div class="info-box mb-0">
+                    <span class="info-box-icon @(sandboxActive ? "bg-success" : "bg-secondary")"><i class="fas fa-flask"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">حالت سندباکس (تست)</span>
+                        <span class="info-box-number">@(sandboxActive ? "فعال و آماده تست" : "غیرفعال")</span>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Sandbox Quick-Control Banner -->
-        @if (sandboxMethod != null)
-        {
-            <div class="alert @(sandboxActive ? "alert-warning" : "alert-secondary") d-flex align-items-center justify-content-between flex-wrap" style="gap: 12px;">
-                <div>
-                    <h5 class="mb-1">
-                        <i class="fas fa-flask mr-1"></i>
-                        درگاه بانکی تست (سندباکس دایتک):
-                        @if (sandboxActive)
-                        {
-                            <span class="badge badge-success ml-1">فعال در فروشگاه</span>
-                        }
-                        else
-                        {
-                            <span class="badge badge-dark ml-1">غیرفعال</span>
-                        }
-                    </h5>
-                    <p class="mb-0" style="font-size: 13px;">
-                        این درگاه برای شبیه‌سازی پرداخت آنلاین (موفق / ناموفق) و صدور شماره تراکنش تستی طراحی شده است. هنگام راه‌اندازی نهایی سایت می‌توانید با یک کلیک آن را غیرفعال کرده و درگاه واقعی (زرین‌پال، به‌پرداخت ملت، سامان‌کیش و...) را فعال کنید.
-                    </p>
-                </div>
-                <div class="d-flex align-items-center" style="gap: 8px;">
-                    <form asp-action="ToggleMethod" method="post" class="d-inline">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@sandboxMethod.Id" />
-                        <button type="submit" class="btn @(sandboxActive ? "btn-dark" : "btn-success") btn-sm">
-                            <i class="fas @(sandboxActive ? "fa-power-off" : "fa-play")"></i>
-                            @(sandboxActive ? "غیرفعال کردن سندباکس" : "فعال کردن سندباکس")
-                        </button>
-                    </form>
-                    <a asp-action="EditMethod" asp-route-id="@sandboxMethod.Id" class="btn btn-outline-dark btn-sm">
-                        <i class="fas fa-sliders-h"></i>
-                        تنظیمات سندباکس
-                    </a>
-                </div>
+        <!-- BNPL & Multi-Gateway Guide Banner -->
+        <div class="alert alert-light border d-flex align-items-center justify-content-between flex-wrap mb-3" style="gap: 12px;">
+            <div>
+                <h6 class="mb-1 font-weight-bold text-dark">
+                    <i class="fas fa-shield-alt text-warning mr-1"></i>
+                    پشتیبانی از چند درگاه بانکی آنلاین + درگاه‌های پرداخت اقساطی (اسنپ‌پی، دیجی‌پی، ترب‌پی) با لوگوی اختصاصی
+                </h6>
+                <p class="mb-0 text-muted" style="font-size: 12.5px;">
+                    می‌توانید برای هر درگاه بانکی یا اقساطی لوگوی اختصاصی آپلود کرده، کلیدهای رسمی اتصال (MerchantId، OAuth2 ClientId/Secret، نام کاربری، سقف و کف سفارش و تعداد اقساط) را تنظیم کنید و به‌صورت زنده بین حالت <strong>سندباکس (تست)</strong> و <strong>واقعی (Production)</strong> جابه‌جا شوید.
+                </p>
             </div>
-        }
+            @if (sandboxMethod != null)
+            {
+                <form asp-action="ToggleMethod" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@sandboxMethod.Id" />
+                    <button type="submit" class="btn @(sandboxActive ? "btn-dark" : "btn-success") btn-sm">
+                        <i class="fas @(sandboxActive ? "fa-power-off" : "fa-play")"></i>
+                        @(sandboxActive ? "غیرفعال‌سازی سندباکس آنلاین" : "فعال‌سازی سندباکس آنلاین")
+                    </button>
+                </form>
+            }
+        </div>
 
         <!-- Methods Table -->
         <div class="card card-default">
-            <div class="card-header d-flex justify-content-between align-items-center">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
                 <h3 class="card-title mb-0">
                     <i class="fas fa-list mr-1"></i>
-                    لیست روش‌های پرداخت و درگاه‌ها (متصل زنده به API فروشگاه)
+                    لیست درگاه‌ها و روش‌های پرداخت (متصل زنده به چک‌اوت فروشگاه)
                 </h3>
-                <span class="text-muted" style="font-size: 12px;">
-                    API: <code>GET /api/checkout/payment-methods</code>
+                <span class="text-muted" style="font-size: 12px;" dir="ltr">
+                    <code>GET /api/checkout/payment-methods</code> &bull; <code>POST /api/checkout/bnpl/eligibility</code>
                 </span>
             </div>
             <div class="card-body p-0 table-responsive">
                 <table class="table table-hover table-striped mb-0">
                     <thead>
                         <tr>
-                            <th style="width: 65px;" class="text-center">ترتیب</th>
-                            <th>عنوان و توضیحات</th>
-                            <th style="width: 160px;">دسته‌بندی</th>
+                            <th style="width: 60px;" class="text-center">ترتیب</th>
+                            <th style="width: 90px;" class="text-center">لوگو</th>
+                            <th>عنوان، ارائه‌دهنده و توضیحات</th>
+                            <th style="width: 170px;">نوع پرداخت</th>
                             <th style="width: 145px;" class="text-center">حالت اجرا</th>
-                            <th style="width: 140px;" class="text-center">احراز هویت درگاه</th>
-                            <th style="width: 120px;" class="text-center">کارمزد اضافی</th>
-                            <th style="width: 120px;" class="text-center">وضعیت</th>
-                            <th style="width: 240px;" class="text-center">عملیات</th>
+                            <th style="width: 135px;" class="text-center">احراز هویت API</th>
+                            <th style="width: 130px;" class="text-center">کارمزد / محدوده</th>
+                            <th style="width: 110px;" class="text-center">وضعیت</th>
+                            <th style="width: 220px;" class="text-center">عملیات</th>
                         </tr>
                     </thead>
                     <tbody>
                         @if (Model == null || !Model.Any())
                         {
                             <tr>
-                                <td colspan="8" class="text-center text-muted py-4">
-                                    هیچ روش پرداختی تعریف نشده است. روی «افزودن روش / درگاه پرداخت جدید» کلیک کنید.
+                                <td colspan="9" class="text-center text-muted py-4">
+                                    هیچ روش پرداختی تعریف نشده است. روی «افزودن درگاه آنلاین جدید» یا «افزودن درگاه اقساطی» کلیک کنید.
                                 </td>
                             </tr>
                         }
@@ -157,10 +184,26 @@
                         {
                             @foreach (var item in Model)
                             {
-                                var hasCredentials = !string.IsNullOrWhiteSpace(item.MerchantId) || !string.IsNullOrWhiteSpace(item.Username);
+                                var hasCredentials = item.HasConfiguredCredentials();
+                                var logoSrc = ResolveAdminLogoSrc(item);
+                                var isGatewayOrBnpl = item.Category == "online_gateway" || item.Category == "installment";
                                 <tr>
                                     <td class="text-center align-middle">
                                         <span class="badge badge-light border">@item.DisplayOrder</span>
+                                    </td>
+                                    <td class="text-center align-middle">
+                                        @if (!string.IsNullOrWhiteSpace(logoSrc))
+                                        {
+                                            <div class="d-inline-flex align-items-center justify-content-center bg-white border rounded p-1" style="width: 64px; height: 36px;">
+                                                <img src="@logoSrc" alt="@item.Title" style="max-width: 56px; max-height: 28px; object-fit: contain;" />
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-light border text-muted" style="padding: 8px 10px;">
+                                                <i class="fas @(item.Category == "installment" ? "fa-layer-group" : item.Category == "wallet" ? "fa-wallet" : "fa-university")"></i>
+                                            </span>
+                                        }
                                     </td>
                                     <td class="align-middle">
                                         <div class="font-weight-bold">
@@ -169,20 +212,28 @@
                                             {
                                                 <span class="badge badge-success ml-1"><i class="fas fa-star"></i> پیش‌فرض</span>
                                             }
+                                            @if (item.Category == "installment")
+                                            {
+                                                <span class="badge badge-warning ml-1">@Math.Max(2, item.InstallmentCount) قسطه</span>
+                                            }
                                         </div>
                                         @if (!string.IsNullOrWhiteSpace(item.Description))
                                         {
                                             <div class="text-muted" style="font-size: 12px;">@item.Description</div>
                                         }
                                         <div class="text-muted mt-1" style="font-size: 11px;" dir="ltr">
-                                            <code>@item.SystemName</code> • id: <code>@item.Id</code>
+                                            <code>@item.SystemName</code> &bull; id: <code>@item.Id</code> &bull; provider: <code>@item.ProviderType</code>
                                         </div>
                                     </td>
                                     <td class="align-middle">
                                         <span class="badge @CategoryBadge(item.Category)">@CategoryLabel(item.Category)</span>
+                                        @if (item.Category == "installment" && !string.IsNullOrWhiteSpace(item.BnplPurchaseType))
+                                        {
+                                            <div class="text-muted mt-1" style="font-size: 11px;" dir="ltr">type: <code>@item.BnplPurchaseType</code></div>
+                                        }
                                     </td>
                                     <td class="text-center align-middle">
-                                        @if (item.Category == "online_gateway")
+                                        @if (isGatewayOrBnpl)
                                         {
                                             if (item.IsSandbox)
                                             {
@@ -209,7 +260,7 @@
                                         }
                                     </td>
                                     <td class="text-center align-middle">
-                                        @if (item.Category == "online_gateway")
+                                        @if (isGatewayOrBnpl)
                                         {
                                             if (hasCredentials)
                                             {
@@ -217,16 +268,23 @@
                                             }
                                             else
                                             {
-                                                <span class="badge badge-light border text-muted">نیاز به کلید</span>
+                                                <span class="badge badge-light border text-muted">نیاز به کلید API</span>
                                             }
                                         }
                                         else
                                         {
-                                            <span class="text-muted" style="font-size: 12px;">نیاز ندارد</span>
+                                            <span class="text-muted" style="font-size: 12px;">داخلی</span>
                                         }
                                     </td>
-                                    <td class="text-center align-middle">
-                                        @(item.AdditionalFee > 0 ? $"{item.AdditionalFee:N0} ریال" : "رایگان")
+                                    <td class="text-center align-middle" style="font-size: 12px;">
+                                        <div>@(item.AdditionalFee > 0 ? $"{item.AdditionalFee:N0} تومان" : "کارمزد ۰")</div>
+                                        @if (item.MinOrderAmount.HasValue || item.MaxOrderAmount.HasValue)
+                                        {
+                                            <div class="text-muted" style="font-size: 11px;">
+                                                @(item.MinOrderAmount.HasValue ? $"از {item.MinOrderAmount.Value:N0}" : "")
+                                                @(item.MaxOrderAmount.HasValue ? $" تا {item.MaxOrderAmount.Value:N0}" : "")
+                                            </div>
+                                        }
                                     </td>
                                     <td class="text-center align-middle">
                                         <form asp-action="ToggleMethod" method="post" class="d-inline">

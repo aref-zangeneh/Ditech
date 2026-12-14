@@ -3,11 +3,11 @@
 @model PaymentMethodConfig
 
 @{
-    ViewBag.PageTitle = "افزودن روش پرداخت جدید";
+    ViewBag.PageTitle = "افزودن روش / درگاه پرداخت جدید";
     Html.SetActiveMenuItemSystemName("Payment methods");
 }
 
-<form asp-action="CreateMethod" method="post">
+<form asp-action="CreateMethod" method="post" enctype="multipart/form-data">
     @Html.AntiForgeryToken()
     <div class="content-header clearfix">
         <h1 class="float-left">
@@ -20,7 +20,7 @@
         <div class="float-right">
             <button type="submit" class="btn btn-primary">
                 <i class="far fa-save"></i>
-                ذخیره
+                ذخیره درگاه
             </button>
         </div>
     </div>
