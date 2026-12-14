@@ -4075,9 +4075,16 @@ class Test36PreLaunchE2ERegressions(unittest.TestCase):
         self.assertIn("object-fit:contain", st_mfg_html)
 
         sa_ord = sa_opener.open(f"{ADMIN_NIMA}/Admin/Order/Edit/111", timeout=20)
-        sa_ord_html = sa_ord.read().decode("utf-8", "ignore")
+        sa_ord_html = html_lib.unescape(sa_ord.read().decode("utf-8", "ignore"))
         self.assertEqual(sa_ord.status, 200)
         self.assertNotIn("google-maps.gif", sa_ord_html)
+        self.assertNotIn("maps.google.com", sa_ord_html)
+        self.assertNotIn("گوگل‌مپ", sa_ord_html)
+        self.assertNotIn("گوگل مپ", sa_ord_html)
+        self.assertIn("https://neshan.org/maps/share/37.421,47.715", sa_ord_html)
+        self.assertIn("مشاهده آدرس در نقشه نشان", sa_ord_html)
+        self.assertIn("میانه", sa_ord_html)
+        self.assertIn("آذربایجان شرقی", sa_ord_html)
 
         # 4. Complete Persian localization across Admin forms & tables (0 dotted keys, 0 English col-form-labels)
         dotted_key_re = re.compile(

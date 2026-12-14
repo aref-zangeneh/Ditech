@@ -143,4 +143,92 @@ public sealed class NeshanMapConfig
     }
 
     public string Serialize() => System.Text.Json.JsonSerializer.Serialize(Sanitize(this), JsonOptions);
+
+    /// <summary>
+    /// Parses a stored Address GenericAttribute NeshanGeoLocation JSON ({"lat":..., "lng":...}).
+    /// </summary>
+    public static bool TryParseGeoJson(string? json, out double lat, out double lng)
+    {
+        lat = 0;
+        lng = 0;
+        if (string.IsNullOrWhiteSpace(json))
+            return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return false;
+
+            double? parsedLat = null;
+            double? parsedLng = null;
+
+            foreach (var prop in root.EnumerateObject())
+            {
+                if (prop.Name.Equals("lat", StringComparison.OrdinalIgnoreCase) ||
+                    prop.Name.Equals("latitude", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetDouble(out var v))
+                        parsedLat = v;
+                }
+                else if (prop.Name.Equals("lng", StringComparison.OrdinalIgnoreCase) ||
+                         prop.Name.Equals("lon", StringComparison.OrdinalIgnoreCase) ||
+                         prop.Name.Equals("longitude", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetDouble(out var v))
+                        parsedLng = v;
+                }
+            }
+
+            if (!parsedLat.HasValue || !parsedLng.HasValue)
+                return false;
+
+            if (parsedLat.Value is < -90 or > 90 || parsedLng.Value is < -180 or > 180)
+                return false;
+
+            if (parsedLat.Value == 0 && parsedLng.Value == 0)
+                return false;
+
+            lat = Math.Round(parsedLat.Value, 6);
+            lng = Math.Round(parsedLng.Value, 6);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Official Neshan Maps direct pin-share URL (HTTP 200 on web & mobile).
+    /// </summary>
+    public static string BuildShareUrl(double lat, double lng)
+    {
+        var latStr = Math.Round(lat, 6).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        var lngStr = Math.Round(lng, 6).ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        return $"https://neshan.org/maps/share/{latStr},{lngStr}";
+    }
+
+    /// <summary>
+    /// Builds a Neshan Maps URL: prefers exact user-picked coordinates when available,
+    /// otherwise opens Neshan Maps search for the text address (never Google Maps).
+    /// </summary>
+    public static string BuildMapUrl(double? lat, double? lng, string? fallbackAddressQuery = null, NeshanMapConfig? cfg = null)
+    {
+        if (lat.HasValue && lng.HasValue &&
+            lat.Value is >= -90 and <= 90 &&
+            lng.Value is >= -180 and <= 180 &&
+            !(lat.Value == 0 && lng.Value == 0))
+        {
+            return BuildShareUrl(lat.Value, lng.Value);
+        }
+
+        var trimmed = (fallbackAddressQuery ?? string.Empty).Trim();
+        if (!string.IsNullOrWhiteSpace(trimmed))
+            return $"https://neshan.org/maps/search/{Uri.EscapeDataString(trimmed)}";
+
+        var def = cfg ?? CreateDefault();
+        return BuildShareUrl(def.DefaultLat, def.DefaultLng);
+    }
 }

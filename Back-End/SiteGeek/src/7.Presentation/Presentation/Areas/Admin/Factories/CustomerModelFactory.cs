@@ -376,6 +376,18 @@ namespace Presentation.Areas.Admin.Factories
                 addressHtmlSb.AppendFormat("<br />{0}", customAttributesFormatted);
             }
 
+            if (address != null)
+            {
+                var geoRaw = await _genericAttributeService.GetAttributeAsync<string>(address, SharedKernel.Settings.Integrations.NeshanMapConfig.AddressGeoAttributeKey);
+                if (SharedKernel.Settings.Integrations.NeshanMapConfig.TryParseGeoJson(geoRaw, out var geoLat, out var geoLng))
+                {
+                    var neshanUrl = SharedKernel.Settings.Integrations.NeshanMapConfig.BuildShareUrl(geoLat, geoLng);
+                    addressHtmlSb.AppendFormat(
+                        "<br /><a href=\"{0}\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color:#F57313;font-weight:600;\"><i class=\"fas fa-map-marked-alt ml-1\"></i>مشاهده موقعیت در نقشه نشان</a>",
+                        WebUtility.HtmlEncode(neshanUrl));
+                }
+            }
+
             addressHtmlSb.Append("</div>");
 
             model.AddressHtml = addressHtmlSb.ToString();
@@ -982,8 +994,8 @@ namespace Presentation.Areas.Admin.Factories
                     //fill in model values from the entity        
                     var addressModel = address.ToModel<AddressModel>();
 
-                    addressModel.StateProvinceName = (await _stateProvinceService.GetStateProvinceByAddressAsync(address))?.Name;
-                    addressModel.CityName = (await _cityService.GetCityByAddressAsync(address))?.Name;
+                    addressModel.StateProvinceName = (await _stateProvinceService.GetStateProvinceByAddressAsync(address))?.Name ?? address.County;
+                    addressModel.CityName = (await _cityService.GetCityByAddressAsync(address))?.Name ?? address.City;
 
                     //fill in additional values (not existing in the entity)
                     await PrepareModelAddressHtmlAsync(addressModel, address);

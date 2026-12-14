@@ -83,6 +83,9 @@ public static partial class DaitechPersianLocalizationSeeder
                     var cur = existing.ResourceValue?.Trim() ?? string.Empty;
                     var needsUpgrade = string.IsNullOrEmpty(cur)
                         || cur.Contains("[**]", StringComparison.Ordinal)
+                        || cur.Contains("گوگل‌مپ", StringComparison.Ordinal)
+                        || cur.Contains("گوگل مپ", StringComparison.Ordinal)
+                        || cur.Contains("نقشه‌های گوگل", StringComparison.Ordinal)
                         || DottedKeyRegex.IsMatch(cur)
                         || (!PersianCharRegex.IsMatch(cur) && PersianCharRegex.IsMatch(val));
 
