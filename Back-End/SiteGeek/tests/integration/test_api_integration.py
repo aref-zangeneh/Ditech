@@ -4046,6 +4046,10 @@ class Test36PreLaunchE2ERegressions(unittest.TestCase):
         self.assertEqual(adm_html_resp.status, 200)
         self.assertIn("دای‌تک", adm_html)
         self.assertIn("قاسم سلیمانی", adm_html)
+        self.assertIn("جمع کل کالاها", adm_html)
+        self.assertIn("مجموع کل تخفیف", adm_html)
+        self.assertIn("۵,۰۵۰,۰۰۰", adm_html)
+        self.assertIn("جزئیات تخفیف", adm_html)
 
         adm_pdf = sa_opener.open(f"{ADMIN_NIMA}/Admin/Order/PdfInvoice?orderId=111", timeout=20)
         adm_pdf_bytes = adm_pdf.read()

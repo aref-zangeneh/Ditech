@@ -841,6 +841,23 @@ public static class DaiTechInvoicePdfGenerator
                                         });
                                     }
 
+                                    var discountBreakdownParts = new List<string>();
+                                    if (model.ItemsDiscountTotal > 0)
+                                        discountBreakdownParts.Add($"{FormatToman(model.ItemsDiscountTotal)} {model.CurrencyUnit} تخفیف کالا");
+                                    if (model.OrderDiscount > 0)
+                                        discountBreakdownParts.Add($"{FormatToman(model.OrderDiscount)} {model.CurrencyUnit} کد تخفیف");
+                                    if (model.ClubDiscount > 0)
+                                        discountBreakdownParts.Add($"{FormatToman(model.ClubDiscount)} {model.CurrencyUnit} تخفیف باشگاه مشتریان");
+
+                                    if (discountBreakdownParts.Count > 0)
+                                    {
+                                        payCol.Item().AlignRight().Text(t =>
+                                        {
+                                            t.Span("جزئیات تخفیف: ").FontFamily(fMed).FontSize(7.9f).FontColor(textMuted);
+                                            t.Span(string.Join(" + ", discountBreakdownParts)).FontFamily(fMed).FontSize(7.9f).FontColor("#374151");
+                                        });
+                                    }
+
                                     payCol.Item().PaddingTop(4).AlignRight().Text(t =>
                                     {
                                         t.Span("مبلغ قابل پرداخت به حروف: ").FontFamily(fMed).FontSize(8.1f).FontColor(textMuted);
@@ -848,19 +865,28 @@ public static class DaiTechInvoicePdfGenerator
                                     });
                                 });
 
-                                // Left side: Rounded pill summary boxes matching attached PDF exactly
+                                // Left side: Rounded pill summary boxes (100% mathematically reconciled: Gross - CombinedDiscount - GiftCard + Tax + Shipping + Fee = GrandTotal)
                                 summaryRow.RelativeItem(1.0f).Column(pills =>
                                 {
                                     pills.Spacing(7);
 
-                                    if (model.OrderDiscount + model.ClubDiscount > 0)
+                                    var combinedDiscount = model.ItemsDiscountTotal + model.OrderDiscount + model.ClubDiscount;
+
+                                    RenderSummaryPill(pills, $"جمع کل کالاها ({model.CurrencyUnit}) :", FormatToman(model.GrossItemsTotal), fMed, fBold, false, borderColor, textMuted, textPrimary);
+
+                                    if (combinedDiscount > 0)
                                     {
-                                        RenderSummaryPill(pills, $"تخفیف سفارش ({model.CurrencyUnit}) :", FormatToman(model.OrderDiscount + model.ClubDiscount), fMed, fBold, false, borderColor, textMuted, textPrimary);
+                                        RenderSummaryPill(pills, $"مجموع کل تخفیف ({model.CurrencyUnit}) :", FormatToman(combinedDiscount), fMed, fBold, false, borderColor, textMuted, textPrimary);
                                     }
 
                                     if (model.GiftCardDiscount > 0)
                                     {
                                         RenderSummaryPill(pills, $"کارت هدیه ({model.CurrencyUnit}) :", FormatToman(model.GiftCardDiscount), fMed, fBold, false, borderColor, textMuted, textPrimary);
+                                    }
+
+                                    if (model.TaxTotal > 0)
+                                    {
+                                        RenderSummaryPill(pills, $"مالیات و عوارض ({model.CurrencyUnit}) :", FormatToman(model.TaxTotal), fMed, fBold, false, borderColor, textMuted, textPrimary);
                                     }
 
                                     RenderSummaryPill(pills, $"هزینه ارسال ({model.CurrencyUnit}) :", FormatToman(model.ShippingCost), fMed, fBold, false, borderColor, textMuted, textPrimary);

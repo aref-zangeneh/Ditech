@@ -631,19 +631,40 @@
                             <span class="pm-lbl">روش ارسال:</span>
                             <span class="pm-val">@Model.ShippingMethod</span>
                         </div>
+                        @{
+                            var discParts = new List<string>();
+                            if (Model.ItemsDiscountTotal > 0)
+                                discParts.Add($"{Toman(Model.ItemsDiscountTotal)} {Model.CurrencyUnit} تخفیف کالا");
+                            if (Model.OrderDiscount > 0)
+                                discParts.Add($"{Toman(Model.OrderDiscount)} {Model.CurrencyUnit} کد تخفیف");
+                            if (Model.ClubDiscount > 0)
+                                discParts.Add($"{Toman(Model.ClubDiscount)} {Model.CurrencyUnit} تخفیف باشگاه مشتریان");
+                            var combinedDiscount = Model.ItemsDiscountTotal + Model.OrderDiscount + Model.ClubDiscount;
+                        }
+                        @if (discParts.Count > 0)
+                        {
+                            <div class="pm-row">
+                                <span class="pm-lbl">جزئیات تخفیف:</span>
+                                <span class="pm-val" style="font-weight:500;">@string.Join(" + ", discParts)</span>
+                            </div>
+                        }
                         <div class="pm-row amount-words">
                             <span class="pm-lbl">مبلغ قابل پرداخت به حروف:</span>
                             <span class="pm-val">@Model.GrandTotalInWords</span>
                         </div>
                     </div>
 
-                    <!-- Left Column: Rounded Summary Pills matching attached PDF -->
+                    <!-- Left Column: Rounded Summary Pills (100% mathematically reconciled) -->
                     <div class="summary-pills">
-                        @if (Model.OrderDiscount + Model.ClubDiscount > 0)
+                        <div class="pill-row">
+                            <span class="pill-label">جمع کل کالاها (@Model.CurrencyUnit) :</span>
+                            <div class="pill-box">@Toman(Model.GrossItemsTotal)</div>
+                        </div>
+                        @if (combinedDiscount > 0)
                         {
                             <div class="pill-row">
-                                <span class="pill-label">تخفیف سفارش (@Model.CurrencyUnit) :</span>
-                                <div class="pill-box">@Toman(Model.OrderDiscount + Model.ClubDiscount)</div>
+                                <span class="pill-label">مجموع کل تخفیف (@Model.CurrencyUnit) :</span>
+                                <div class="pill-box">@Toman(combinedDiscount)</div>
                             </div>
                         }
                         @if (Model.GiftCardDiscount > 0)
@@ -651,6 +672,13 @@
                             <div class="pill-row">
                                 <span class="pill-label">کارت هدیه (@Model.CurrencyUnit) :</span>
                                 <div class="pill-box">@Toman(Model.GiftCardDiscount)</div>
+                            </div>
+                        }
+                        @if (Model.TaxTotal > 0)
+                        {
+                            <div class="pill-row">
+                                <span class="pill-label">مالیات و عوارض (@Model.CurrencyUnit) :</span>
+                                <div class="pill-box">@Toman(Model.TaxTotal)</div>
                             </div>
                         }
                         <div class="pill-row">
