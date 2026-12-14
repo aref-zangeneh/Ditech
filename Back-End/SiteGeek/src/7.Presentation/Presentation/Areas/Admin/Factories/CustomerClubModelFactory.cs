@@ -172,7 +172,7 @@ namespace Presentation.Areas.Admin.Factories
                     ProductId = item.ProductId,
                     CustomCode = item.CustomCode,
                     ProductName = (await _productService.GetProductByIdAsync(item.ProductId)).Name,
-                    ImageUrl = (await _pictureService.GetPictureUrlAsync(productPicture)).Url,
+                    ImageUrl = (await _pictureService.GetPictureUrlAsync(productPicture, 100)).Url,
                 };
                 itemList.Add(ccItem);
                 model.RecievedPoints = items.Sum(i => i.ReceivedPoints);

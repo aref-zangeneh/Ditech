@@ -153,21 +153,75 @@ html[dir="rtl"] .btn i {
   padding: 8px 12px;
 }
 
-/* Constrain Product & Entity Picture Thumbnails in DataTables */
+/* Unified Aspect-Preserving Thumbnail Sizing Across ALL Admin Uploaders & Tables */
+.upload-picture-block {
+  margin-top: 8px;
+}
+
+.upload-picture-block .uploaded-image,
+.picture-container .uploaded-image,
+.daitech-thumb-box {
+  width: 116px !important;
+  height: 116px !important;
+  padding: 6px !important;
+  border-radius: 10px;
+  border: 1px solid #e6e7ef;
+  background: #f9f9fd;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.upload-picture-block .uploaded-image img,
+.picture-container .uploaded-image img,
+.daitech-thumb-box img {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  width: auto !important;
+  height: auto !important;
+  object-fit: contain !important;
+  display: block;
+}
+
+.filepond--root {
+  max-width: 460px;
+  margin-bottom: 10px;
+  font-family: yekanbakh, "Vazirmatn", Tahoma, sans-serif !important;
+}
+
 #productpictures-grid img,
 #productpictures-grid td.preview img,
 .dataTable td.preview img,
+table.dataTable td img:not(.daitech-flag-thumb):not([src*="/images/flags/"]),
+.content-wrapper .table td img:not(.daitech-flag-thumb):not([src*="/images/flags/"]),
 .dataTable td img[src*="/images/thumbs/"],
 .dataTable td img[src*="/api/pictures/"] {
-  max-width: 110px !important;
-  max-height: 85px !important;
+  max-width: 96px !important;
+  max-height: 76px !important;
   width: auto !important;
   height: auto !important;
-  object-fit: contain;
+  object-fit: contain !important;
   border-radius: 6px;
   border: 1px solid #e6e7ef;
   padding: 2px;
   background: #ffffff;
+}
+
+#productpictures-grid img {
+  max-width: 110px !important;
+  max-height: 85px !important;
+}
+
+.daitech-flag-thumb,
+table.dataTable td img[src*="/images/flags/"] {
+  max-width: 26px !important;
+  max-height: 20px !important;
+  width: auto !important;
+  height: auto !important;
+  border: none !important;
+  padding: 0 !important;
+  background: transparent !important;
 }
 
 /* Prevent Horizontal Clipping in Wide DataTables & ACL Matrix */

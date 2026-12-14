@@ -74,7 +74,7 @@ namespace Presentation.Areas.Admin.Factories
                      var guarantyModel = guaranty.ToModel<GuarantyModel>();
                      if (guaranty.LogoId != null)
                      {
-                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value);
+                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value, 100);
                      }
 
                      return guarantyModel;
@@ -110,7 +110,7 @@ namespace Presentation.Areas.Admin.Factories
                      var guarantyModel = guaranty.ToModel<GuarantyModel>();
                      if (guaranty.LogoId != null)
                      {
-                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value);
+                         guarantyModel.LogoUrl = await _pictureService.GetPictureUrlAsync(guaranty.LogoId.Value, 100);
                      }
 
                      return guarantyModel;
@@ -138,7 +138,7 @@ namespace Presentation.Areas.Admin.Factories
                 model ??= guaranty.ToModel<GuarantyModel>();
                 model.LogoId = guaranty.LogoId ?? 0;
                 if (model.LogoId > 0)
-                    model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId);
+                    model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId, 100);
             }
             //set default values for the new model
             //if (guaranty == null)
@@ -152,7 +152,7 @@ namespace Presentation.Areas.Admin.Factories
             var model = guaranty.ToModel<GuarantyModel>();
             model.LogoId = guaranty.LogoId ?? 0;
             if (model.LogoId > 0)
-                model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId);
+                model.LogoUrl = await _pictureService.GetPictureUrlAsync(model.LogoId, 100);
             return model;
         }
 

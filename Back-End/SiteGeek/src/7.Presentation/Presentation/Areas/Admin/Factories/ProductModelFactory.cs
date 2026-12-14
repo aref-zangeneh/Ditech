@@ -2035,7 +2035,7 @@ namespace Presentation.Areas.Admin.Factories
                     var picture = (await _pictureService.GetPictureByIdAsync(productPicture.PictureId))
                         ?? throw new Exception("Picture cannot be loaded");
 
-                    productPictureModel.PictureUrl = (await _pictureService.GetPictureUrlAsync(picture)).Url;
+                    productPictureModel.PictureUrl = (await _pictureService.GetPictureUrlAsync(picture, 150)).Url;
 
                     productPictureModel.OverrideAltAttribute = picture.AltAttribute;
                     productPictureModel.OverrideTitleAttribute = picture.TitleAttribute;
@@ -2793,7 +2793,7 @@ namespace Presentation.Areas.Admin.Factories
                 Id = productPicture.Id,
                 ProductId = productPicture.ProductId,
                 PictureId = productPicture.PictureId,
-                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId),
+                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId, 100),
                 DisplayOrder = productPicture.DisplayOrder
             }).ToListAsync();
 
@@ -3002,7 +3002,7 @@ namespace Presentation.Areas.Admin.Factories
                 Id = productPicture.Id,
                 ProductId = productPicture.ProductId,
                 PictureId = productPicture.PictureId,
-                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId),
+                PictureUrl = await _pictureService.GetPictureUrlAsync(productPicture.PictureId, 100),
                 DisplayOrder = productPicture.DisplayOrder
             }).ToListAsync();
 

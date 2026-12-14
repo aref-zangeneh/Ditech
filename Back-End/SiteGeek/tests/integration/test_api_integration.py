@@ -4062,7 +4062,22 @@ class Test36PreLaunchE2ERegressions(unittest.TestCase):
         self.assertEqual(st_status, 200)
         self.assertIn("/Admin", st_url, f"Staff user failed to reach /Admin: {st_url}")
         st_prod = st_opener.open(f"{ADMIN_NIMA}/Admin/Product/Edit/10", timeout=20)
+        st_prod_html = st_prod.read().decode("utf-8", "ignore")
         self.assertEqual(st_prod.status, 200)
+        self.assertIn("daitech-rtl.css?v=daitech3", st_prod_html)
+        self.assertIn("max-width:110px", st_prod_html)
+
+        # 3. Unified Admin picture upload preview box (Brand Edit + Guaranty Edit) & zero google-maps.gif 404
+        st_mfg = st_opener.open(f"{ADMIN_NIMA}/Admin/Manufacturer/Edit/7", timeout=20)
+        st_mfg_html = st_mfg.read().decode("utf-8", "ignore")
+        self.assertEqual(st_mfg.status, 200)
+        self.assertIn("daitech-thumb-box", st_mfg_html)
+        self.assertIn("object-fit:contain", st_mfg_html)
+
+        sa_ord = sa_opener.open(f"{ADMIN_NIMA}/Admin/Order/Edit/111", timeout=20)
+        sa_ord_html = sa_ord.read().decode("utf-8", "ignore")
+        self.assertEqual(sa_ord.status, 200)
+        self.assertNotIn("google-maps.gif", sa_ord_html)
 
 
 if __name__ == "__main__":
