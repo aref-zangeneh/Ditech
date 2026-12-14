@@ -357,9 +357,13 @@ namespace Presentation.Areas.Admin.Models.Catalog
         [SiteGeekResourceDisplayName("Admin.Catalog.Products.Fields.UpdatedOn")]
         public string UpdatedOn { get; set; }
 
+        [SiteGeekResourceDisplayName("Admin.Catalog.Products.Fields.CustomerClubPoint")]
         public int CustomerClubPoint { get; set; }
+        [SiteGeekResourceDisplayName("Admin.Catalog.Products.Fields.SearchRecommend")]
         public int SearchRecommend { get; set; }
+        [SiteGeekResourceDisplayName("Admin.Catalog.Products.Fields.TotalRecommendedCount")]
         public int TotalRecommendedCount { get; set; }
+        [SiteGeekResourceDisplayName("Admin.Catalog.Products.Fields.TotalNotRecommendedCount")]
         public int TotalNotRecommendedCount { get; set; }
     }
 

@@ -4079,6 +4079,69 @@ class Test36PreLaunchE2ERegressions(unittest.TestCase):
         self.assertEqual(sa_ord.status, 200)
         self.assertNotIn("google-maps.gif", sa_ord_html)
 
+        # 4. Complete Persian localization across Admin forms & tables (0 dotted keys, 0 English col-form-labels)
+        dotted_key_re = re.compile(
+            r"\b(?:admin|plugins|widgets|shipping|pickup|customerclub|activitylog|permission|enums|account|address|authentication|shoppingcart)\.[a-z0-9_]+(?:\.[a-z0-9_]+)+",
+            re.IGNORECASE,
+        )
+        col_label_re = re.compile(
+            r'<label[^>]*class="[^"]*col-form-label[^"]*"[^>]*>(.*?)</label>',
+            re.DOTALL | re.IGNORECASE,
+        )
+        persian_re = re.compile(r"[\u0600-\u06FF]")
+        strip_tags_re = re.compile(r"<[^>]+>")
+
+        localized_routes = [
+            "/Admin/Customer/Edit/298",
+            "/Admin/Customer/Create",
+            "/Admin/Product/Edit/10",
+            "/Admin/Order/Edit/111",
+            "/Admin/GiftCard/Create",
+            "/Admin/Discount/Create",
+            "/Admin/Festival/Create",
+            "/Admin/CustomerClub/Configure",
+            "/Admin/Wallet/List",
+            "/Admin/SMS/Create",
+            "/Admin/SMSTemplate/Create",
+            "/Admin/QueuedSMS/List",
+            "/Admin/UrlRedirect/List",
+            "/Admin/Security/Permissions",
+        ]
+        for route in localized_routes:
+            resp_loc = sa_opener.open(f"{ADMIN_NIMA}{route}", timeout=20)
+            self.assertEqual(resp_loc.status, 200, f"Route {route} failed")
+            page_html = html_lib.unescape(resp_loc.read().decode("utf-8", "ignore"))
+            no_scripts = re.sub(r"<script[^>]*>.*?</script>", " ", page_html, flags=re.DOTALL | re.IGNORECASE)
+            no_styles = re.sub(r"<style[^>]*>.*?</style>", " ", no_scripts, flags=re.DOTALL | re.IGNORECASE)
+            visible_txt = strip_tags_re.sub(" ", no_styles)
+            found_dotted = [
+                m.group(0)
+                for m in dotted_key_re.finditer(visible_txt)
+                if not m.group(0).lower().endswith((".js", ".css", ".png", ".jpg", ".svg", ".ico", ".cshtml", ".dll", ".ir", ".com", ".org"))
+            ]
+            self.assertEqual(found_dotted, [], f"Raw dotted resource keys leaked on {route}: {found_dotted[:5]}")
+            bad_labels = []
+            for lm in col_label_re.finditer(no_styles):
+                lbl = strip_tags_re.sub("", lm.group(1)).strip()
+                if lbl and not persian_re.search(lbl) and re.search(r"[A-Za-z]{2,}", lbl):
+                    bad_labels.append(lbl)
+            self.assertEqual(bad_labels, [], f"English form labels leaked on {route}: {bad_labels[:5]}")
+
+        # Spot-check Customer Edit/298 fields from user screenshot
+        cust_298 = html_lib.unescape(
+            sa_opener.open(f"{ADMIN_NIMA}/Admin/Customer/Edit/298", timeout=20).read().decode("utf-8", "ignore")
+        )
+        for expected_fa in (
+            "کد ملی",
+            "شناسه ملی",
+            "اتباع غیرایرانی",
+            "شماره شبا",
+            "شماره ثبت",
+            "امتیاز باشگاه مشتریان",
+            "سطح باشگاه مشتریان",
+        ):
+            self.assertIn(expected_fa, cust_298, f"Missing expected Persian label '{expected_fa}' on /Admin/Customer/Edit/298")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
