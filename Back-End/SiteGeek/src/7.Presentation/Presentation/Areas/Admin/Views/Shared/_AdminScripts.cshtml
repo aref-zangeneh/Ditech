@@ -73,7 +73,7 @@ else
 @SiteGeekHtml.GenerateCssFiles()
 @if (supportRtl)
 {
-    <!link rel="stylesheet" href="/css/admin/daitech-rtl.css?v=daitech7" />
+    <!link rel="stylesheet" href="/css/admin/daitech-rtl.css?v=daitech8" />
 }
 
 @{
@@ -90,7 +90,31 @@ else
 
 @* Core jQuery - MUST load first *@
 @Html.Raw($@"<script src=""{rootPath}lib_npm/jquery/jquery.min.js""></script>")
-@Html.Raw($@"<script>console.log('✓ jQuery loaded:', typeof $ !== 'undefined');</script>")
+@Html.Raw($@"<script>
+    console.log('✓ jQuery loaded:', typeof $ !== 'undefined');
+    if (typeof $ !== 'undefined') {{
+        function applyDaitechTableTooltips(scope) {{
+            var $cells = (scope && $(scope).is('table'))
+                ? $(scope).find('tbody td')
+                : $(scope || document).find('.content .card table.dataTable tbody td, .content .card table.table tbody td');
+            $cells.each(function () {{
+                var $td = $(this);
+                if ($td.attr('title') || $td.find('[title]').length || $td.hasClass('button-column')) return;
+                if ($td.find('input, button, select, textarea, img').length) return;
+                var txt = ($td.text() || '').replace(/\s+/g, ' ').trim();
+                if (txt.length > 20) {{
+                    $td.attr('title', txt);
+                }}
+            }});
+        }}
+        $(document).on('draw.dt', 'table.dataTable', function () {{
+            applyDaitechTableTooltips(this);
+        }});
+        $(function () {{
+            applyDaitechTableTooltips(document);
+        }});
+    }}
+</script>")
 
 @Html.Raw($@"<script src=""{rootPath}lib_npm/jquery-ui-dist/jquery-ui.min.js""></script>")
 @Html.Raw($@"<script src=""{rootPath}lib_npm/admin-lte/js/adminlte.min.js""></script>")

@@ -225,3 +225,9 @@
 - افزودن فیلدهای `amountInRials` (`OrderTotal × 10`) و `currency = "IRR"` در اندپوینت‌های درگاه پرداخت (`GetSandboxSession` و `VerifySandboxPayment`) در [CheckoutController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/CheckoutController.cs) و نمایش مبلغ قابل پرداخت در [page.js](Front-End/Daitech/src/app/payment/sandbox/page.js) به‌صورت **ریال** با معادل تومانی و جداسازی سه‌رقمی.
 - حذف فوتر حجیم و شلوغ `tfoot` جدول سفارشات (`/Admin/Order/List`) و جایگزینی آن با نوار خلاصه افقی، باریک و مینیمال (`#orders-summary-bar`) در [List.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Order/List.cshtml) و [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (`?v=daitech7`).
 - افزودن و اجرای تست‌های خودکار [test_currency_gateway_rials.py](Back-End/SiteGeek/tests/integration/test_currency_gateway_rials.py) و [test_admin_orders_table.py](Back-End/SiteGeek/tests/integration/test_admin_orders_table.py).
+
+
+## ۳۸. تعمیم طراحی مینیمال، شیک و برش سه‌نقطه‌ای (`...`) جدول سفارشات به تمام جداول پنل ادمین
+- تعمیم استایل مینیمال (هدر روشن، خطوط جداکننده ظریف، حذف خطوط عمودی شلوغ، برش تک‌خطی با `...` روی سلول‌های متنی طولانی، دکمه‌های مدرن و صفحه‌بندی نارنجی دایتک) به تمام جداول DataTables و `.table` در [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (`?v=daitech8`).
+- افزودن اسکریپت سراسری `applyDaitechTableTooltips` در [_AdminScripts.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Shared/_AdminScripts.cshtml) جهت افزودن خودکار `title` (نمایش متن کامل روی هاور) به تمام سلول‌های طولانی در همه جداول ادمین.
+- نوشتن و اجرای تست خودکار [test_admin_global_tables.py](Back-End/SiteGeek/tests/integration/test_admin_global_tables.py) روی ۷ صفحه اصلی جداول ادمین.
