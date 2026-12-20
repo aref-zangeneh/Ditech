@@ -60,12 +60,12 @@ def run():
     session = SimpleAdminSession()
 
     # 1. Verify daitech-rtl.css serves Font Awesome 5 spinner rules
-    status, _, css = session.request("GET", f"{ADMIN_BASE}/css/admin/daitech-rtl.css?v=daitech5")
+    status, _, css = session.request("GET", f"{ADMIN_BASE}/css/admin/daitech-rtl.css")
     assert status == 200, f"CSS returned {status}"
     assert "Font Awesome 5 Free" in css, "Missing Font Awesome 5 Free rule in daitech-rtl.css"
     assert r'content: "\f077"' in css and r'content: "\f078"' in css, "Missing up/down chevron icons"
     assert ".k-numerictextbox .k-numeric-wrap > .k-select" in css, "Missing .k-select layout rule"
-    print("[PASS] 1. /css/admin/daitech-rtl.css?v=daitech5 serves Font Awesome 5 spinner rules")
+    print("[PASS] 1. /css/admin/daitech-rtl.css serves Font Awesome 5 spinner rules")
 
     # 2. Login to Admin
     status, _, login_html = session.request("GET", f"{ADMIN_BASE}/login")
@@ -92,7 +92,7 @@ def run():
     # 3. Verify /Admin/Currency/Edit/12 loads v=daitech5 and kendoNumericTextBox #Rate
     status, _, edit_html = session.request("GET", f"{ADMIN_BASE}/Admin/Currency/Edit/12")
     assert status == 200
-    assert "daitech-rtl.css?v=daitech5" in edit_html, "Layout is not loading daitech-rtl.css?v=daitech5"
+    assert "daitech-rtl.css?v=daitech" in edit_html, "Layout is not loading daitech-rtl.css"
     assert 'id="Rate"' in edit_html and "kendoNumericTextBox" in edit_html, "Missing #Rate kendoNumericTextBox"
     print("[PASS] 3. /Admin/Currency/Edit/12 loads cache-busted CSS and #Rate kendoNumericTextBox")
     print("=== ALL ADMIN NUMERIC SPINNER CHECKS PASSED ===")

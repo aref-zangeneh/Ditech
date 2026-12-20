@@ -213,3 +213,8 @@
 ## ۳۵. اصلاح نمایش و طراحی فلش‌های افزایش/کاهش (Spinner) در تمام ورودی‌های عددی Kendo (`kendoNumericTextBox`) پنل ادمین
 - جایگزینی آیکون‌های خراب و حذف‌شده `Glyphicons Halflings` (`\e113` / `\e114`) با آیکون‌های استاندارد **Font Awesome 5 Free** (`\f077` / `\f078`) و بازطراحی کامل ظاهر `.k-numerictextbox` در [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (به‌همراه حذف سینتکس اضافی انتهای فایل و ارتقای نسخه کش در [_AdminScripts.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Shared/_AdminScripts.cshtml) به `?v=daitech5`).
 - افزودن تست خودکار [test_admin_numeric_spinners.py](Back-End/SiteGeek/tests/integration/test_admin_numeric_spinners.py) جهت تایید سرو شدن استایل‌های اصلاح‌شده و نسخه کش جدید در صفحات پنل ادمین.
+
+
+## ۳۶. بازطراحی مینیمال و شیک جدول سفارشات (`/Admin/Order/List`) با برش متون طولانی (`...`)
+- بازطراحی کامل رندررهای ستون‌های `#orders-grid` در [List.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Order/List.cshtml) با برش تک‌خطی (`text-overflow: ellipsis`) و نمایش متن کامل روی هاور (`title`) برای آدرس صورتحساب، آدرس و روش ارسال، نام مشتری و وضعیت پرداخت، نمایش pill مدرن برای وضعیت سفارش و پرداخت، نمایش نام فارسی روش پرداخت (`درگاه سندباکس`، `به‌پرداخت ملت`، `سامان‌کیش` و...) و لینک مستقیم شماره سفارش.
+- افزودن استایل مینیمال و مدرن `#orders-grid` در [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (`?v=daitech6`) و نوشتن تست خودکار [test_admin_orders_table.py](Back-End/SiteGeek/tests/integration/test_admin_orders_table.py).

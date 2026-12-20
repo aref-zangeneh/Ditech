@@ -480,3 +480,179 @@ html[dir="rtl"] .input-group > .k-widget.k-numerictextbox:first-child .k-numeric
   border-bottom-left-radius: 0 !important;
 }
 
+/* ============================================================================
+   Orders List Table (#orders-grid) — Minimal Modern SaaS Table + Ellipsis (...)
+   ============================================================================ */
+#orders-grid_wrapper {
+  overflow-x: auto;
+}
+
+#orders-grid {
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border: 1px solid #e9edf4 !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+  background: #ffffff;
+  font-size: 13px;
+}
+
+#orders-grid thead th {
+  background-color: #f8fafc !important;
+  color: #475569 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 12px 10px !important;
+  border: none !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+}
+
+#orders-grid tbody td {
+  padding: 11px 10px !important;
+  border: none !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  vertical-align: middle !important;
+  white-space: nowrap !important;
+  color: #334155;
+  background: #ffffff;
+}
+
+#orders-grid tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+#orders-grid tbody tr:hover td {
+  background-color: #fff9f5 !important;
+}
+
+#orders-grid tfoot td {
+  background-color: #f8fafc !important;
+  border: none !important;
+  border-top: 1px solid #e2e8f0 !important;
+  padding: 12px 10px !important;
+  font-size: 12.5px;
+  color: #1e293b;
+}
+
+.dt-cell-ellipsis {
+  display: inline-block;
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.dt-customer-link {
+  max-width: 140px;
+  color: #1e293b !important;
+  font-weight: 500;
+}
+
+.dt-customer-link:hover {
+  color: #F57313 !important;
+  text-decoration: none;
+}
+
+.dt-order-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a !important;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  direction: ltr;
+  display: inline-block;
+}
+
+.dt-order-num:hover {
+  color: #F57313 !important;
+  text-decoration: none;
+}
+
+.dt-order-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  max-width: 165px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.dt-pill-success {
+  background-color: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.dt-pill-info {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.dt-pill-warning {
+  background-color: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.dt-pill-danger {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.dt-pill-muted {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.dt-pill-dark {
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+
+.dt-order-total {
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.dt-payment-chip {
+  max-width: 115px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+#orders-grid .btn-default {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  border-radius: 6px !important;
+  background-color: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #334155 !important;
+  white-space: nowrap !important;
+  transition: all 0.15s ease;
+}
+
+#orders-grid .btn-default:hover {
+  border-color: #F57313 !important;
+  color: #F57313 !important;
+  background-color: #fff8f3 !important;
+}
+
+

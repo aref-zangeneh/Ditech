@@ -349,12 +349,13 @@
                                                         IsMasterCheckBox = true,
                                                         Render = new RenderCheckBox("checkbox_orders"),
                                                         ClassName =  SiteGeekColumnClassDefaults.CenterAll,
-                                                        Width = "50"
+                                                        Width = "38"
                                                         },
                                                         new ColumnProperty(nameof(OrderModel.CustomOrderNumber))
                                                         {
                                                         Title = T("Admin.Orders.Fields.CustomOrderNumber").Text,
-                                                        Width = "80"
+                                                        Width = "135",
+                                                        Render = new RenderCustom("renderColumnOrderNumber")
                                                         }
                                                         };
                                 //a vendor does not have access to this functionality
@@ -363,67 +364,49 @@
                                     gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.OrderStatus))
                                     {
                                         Title = T("Admin.Orders.Fields.OrderShippingStatus").Text,
-                                        Width = "100",
+                                        Width = "145",
                                         Render = new RenderCustom("renderColumnOrderStatus")
                                     });
                                 }
-                                //gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.PaymentStatus))
-                                //{
-                                //    Title = T("Admin.Orders.Fields.PaymentStatus").Text,
-                                //    Width = "150"
-                                //});
 
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.PaymentStatusTransactionCode))
                                 {
                                     Title = T("Admin.Orders.Fields.PaymentStatusTransactionCode").Text,
-                                    Width = "150"
+                                    Width = "155",
+                                    Render = new RenderCustom("renderColumnPaymentStatus")
                                 });
 
-                                //gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.AuthorizationTransactionId))
-                                //{
-                                //    Title = T("Admin.Orders.Fields.AuthorizationTransactionId").Text,
-                                //    Width = "150"
-                                //});
-
-
-                                //a vendor does not have access to this functionality
-                                //if (!Model.IsLoggedInAsVendor)
-                                //{
-                                //    gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.ShippingStatus))
-                                //    {
-                                //        Title = T("Admin.Orders.Fields.ShippingStatus").Text,
-                                //        Width = "150"
-                                //    });
-                                //}
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.CustomerFullName))
                                 {
                                     Title = T("Admin.Orders.Fields.Customer").Text,
-                                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
-                                    Render = new RenderLink(new DataUrl("~/Admin/Customer/Edit", nameof(OrderModel.CustomerId))),
+                                    Width = "145",
+                                    Render = new RenderCustom("renderColumnCustomer")
                                 });
 
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.BillingAddressPaymentMethod))
                                 {
                                     Title = T("Admin.Orders.Fields.BillingAddressPaymentMethod").Text,
-                                    Width = "150"
+                                    Width = "155",
+                                    Render = new RenderCustom("renderColumnTruncatedText")
                                 });
 
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.ShippingAddressMethod))
                                 {
                                     Title = T("Admin.Orders.Fields.ShippingAddressMethod").Text,
-                                    Width = "150"
+                                    Width = "165",
+                                    Render = new RenderCustom("renderColumnTruncatedText")
                                 });
 
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.StoreName))
                                 {
                                     Title = T("Admin.Orders.Fields.Store").Text,
-                                    Width = "100",
+                                    Width = "90",
                                     Visible = (await storeService.GetAllStoresAsync()).Count > 1
                                 });
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.CreatedOn))
                                 {
                                     Title = T("Admin.Orders.Fields.CreatedOn").Text,
-                                    Width = "120",
+                                    Width = "115",
                                     Render = new RenderDate()
                                 });
                                 //a vendor does not have access to this functionality
@@ -432,18 +415,20 @@
                                     gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.OrderTotal))
                                     {
                                         Title = T("Admin.Orders.Fields.OrderTotal").Text,
-                                        Width = "100",
+                                        Width = "125",
+                                        Render = new RenderCustom("renderColumnOrderTotal")
                                     });
                                 }
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.PaymentMethodSystemName))
                                 {
                                     Title = T("Admin.Orders.Fields.PaymentMethodSystemName").Text,
-                                    Width = "100",
+                                    Width = "115",
+                                    Render = new RenderCustom("renderColumnPaymentMethod")
                                 });
                                 gridModel.ColumnCollection.Add(new ColumnProperty(nameof(OrderModel.Id))
                                 {
                                     Title = T("Admin.Common.View").Text,
-                                    Width = "50",
+                                    Width = "72",
                                     ClassName = SiteGeekColumnClassDefaults.Button,
                                     Render = new RenderButtonView(new DataUrl("Edit"))
                                 });
@@ -453,30 +438,98 @@
                             @await Html.PartialAsync("Table", gridModel)
 
                             <script>
-                                function renderColumnOrderStatus(data, type, row, meta) {
-                                    var color;
+                                function dtEscapeHtml(str) {
+                                    if (str === null || str === undefined) return '';
+                                    return String(str)
+                                        .replace(/&/g, '&amp;')
+                                        .replace(/</g, '&lt;')
+                                        .replace(/>/g, '&gt;')
+                                        .replace(/"/g, '&quot;');
+                                }
+
+                                function dtCleanText(str) {
+                                    if (!str) return '';
+                                    return String(str).replace(/(\s*-\s*)+$/g, '').replace(/^(\s*-\s*)+/g, '').trim();
+                                }
+
+                                function renderColumnOrderNumber(data, type, row) {
+                                    var safe = dtEscapeHtml(data || ('#' + row.Id));
+                                    return '<a href="/Admin/Order/Edit/' + row.Id + '" class="dt-order-num" title="' + safe + '">' + safe + '</a>';
+                                }
+
+                                function renderColumnOrderStatus(data, type, row) {
+                                    var pillClass = 'dt-pill-muted';
                                     switch (row.OrderStatusId) {
-                                        case 10:
-                                            color = 'yellow';
-                                            break;
-                                        case 20:
-                                            color = 'blue';
-                                            break;
-                                        case 30:
-                                            color = 'green';
-                                            break;
+                                        case 10: pillClass = 'dt-pill-warning'; break;
+                                        case 20: pillClass = 'dt-pill-info'; break;
+                                        case 30: pillClass = 'dt-pill-success'; break;
                                         case 40:
-                                            color = 'red';
-                                            break;
-                                        case 50:
-                                            color = 'violet';
-                                            break;
+                                        case 50: pillClass = 'dt-pill-danger'; break;
                                     }
-                                    if (row.MergedOrderId !== null) {
-                                        color = 'black';
-                                        data = data + " - <a href='/Admin/Order/Edit/" + row.MergedOrderId + "' target='_blank'>@T("Admin.Orders.Fields.MergedOrder").Text</a>";
+                                    var clean = dtCleanText(data);
+                                    var safe = dtEscapeHtml(clean);
+                                    var extra = '';
+                                    if (row.MergedOrderId !== null && row.MergedOrderId !== '') {
+                                        pillClass = 'dt-pill-dark';
+                                        extra = ' <a href="/Admin/Order/Edit/' + row.MergedOrderId + '" target="_blank" class="dt-order-merge-link">(@T("Admin.Orders.Fields.MergedOrder").Text)</a>';
                                     }
-                                    return '<span class="grid-report-item ' + color + '">' + data + '</span >';
+                                    return '<span class="dt-order-pill ' + pillClass + '" title="' + safe + '">' + safe + '</span>' + extra;
+                                }
+
+                                function renderColumnPaymentStatus(data, type, row) {
+                                    var clean = dtCleanText(data);
+                                    var safe = dtEscapeHtml(clean);
+                                    var pillClass = 'dt-pill-muted';
+                                    switch (row.PaymentStatusId) {
+                                        case 10: pillClass = 'dt-pill-warning'; break;
+                                        case 20: pillClass = 'dt-pill-info'; break;
+                                        case 30: pillClass = 'dt-pill-success'; break;
+                                        case 35:
+                                        case 40:
+                                        case 50: pillClass = 'dt-pill-danger'; break;
+                                    }
+                                    return '<span class="dt-order-pill ' + pillClass + ' dt-pill-ellipsis" title="' + safe + '">' + safe + '</span>';
+                                }
+
+                                function renderColumnCustomer(data, type, row) {
+                                    var clean = dtCleanText(data);
+                                    var safe = dtEscapeHtml(clean);
+                                    return '<a href="/Admin/Customer/Edit/' + row.CustomerId + '" class="dt-cell-ellipsis dt-customer-link" title="' + safe + '">' + safe + '</a>';
+                                }
+
+                                function renderColumnTruncatedText(data) {
+                                    var clean = dtCleanText(data);
+                                    if (!clean) return '<span class="text-muted">—</span>';
+                                    var safe = dtEscapeHtml(clean);
+                                    return '<span class="dt-cell-ellipsis" title="' + safe + '">' + safe + '</span>';
+                                }
+
+                                function renderColumnOrderTotal(data) {
+                                    var safe = dtEscapeHtml(data);
+                                    return '<span class="dt-order-total" title="' + safe + '">' + safe + '</span>';
+                                }
+
+                                function renderColumnPaymentMethod(data) {
+                                    var map = {
+                                        'Payments.Sandbox': 'درگاه سندباکس',
+                                        'Payments.BehpardakhtMellat': 'به‌پرداخت ملت',
+                                        'Payments.SamanKish': 'سامان‌کیش',
+                                        'Payments.ZarinPal': 'زرین‌پال',
+                                        'Payments.Parsian': 'پارسیان',
+                                        'Payments.Pasargad': 'پاسارگاد',
+                                        'Payments.IDPay': 'آیدی‌پی',
+                                        'Payments.Wallet': 'کیف پول',
+                                        'Payments.SnappPay': 'اسنپ‌پی',
+                                        'Payments.DigiPay': 'دیجی‌پی',
+                                        'Payments.TorobPay': 'ترب‌پی',
+                                        'Payments.CashOnDelivery': 'پرداخت در محل',
+                                        'Payments.BankTransfer': 'کارت به کارت',
+                                        'Payments.OnlineGateway': 'درگاه آنلاین'
+                                    };
+                                    var label = map[data] || dtCleanText(data) || '—';
+                                    var safe = dtEscapeHtml(label);
+                                    var rawTitle = dtEscapeHtml(data || label);
+                                    return '<span class="dt-payment-chip dt-cell-ellipsis" title="' + rawTitle + '">' + safe + '</span>';
                                 }
 
                                 $(document).ready(function () {
