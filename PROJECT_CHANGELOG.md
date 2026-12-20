@@ -208,3 +208,8 @@
 - مرج بدون کانفلیکت (`--no-ff`) ۱۴ کامیت جدید `origin/NimaBackendChanges` (تا `c52dd89`) و ۱۰ کامیت جدید `origin/NimaChanges` (تا `43cba42`) روی `main`.
 - افزودن ستون `CreatedOnUtc` به ۱۵ جدول موجود در PostgreSQL (`Affiliate`, `Product`, `ProductReview`, `Address`, `CustomerClub`, `GdprLog`, `Campaign`, `NewsLetterSubscription`, `QueuedSMS`, `GiftCard`, `OrderNote`, `ShoppingCartItem`, `Shipment`, `VendorNote`, `WalletHistory`) مطابق EntityBuilderهای جدید بدون از دست رفتن هیچ داده‌ای.
 - بیلد و اجرای کامل هر ۵ کانتینر داکر (`daitech-db`، `daitech-backend`، `daitech-admin`، `daitech-frontend`، `daitech-adminer`)، تایید `200 OK` روی تمام اندپوینت‌ها و پاس شدن کامل تست یکپارچه [test_product_review_moderation.py](Back-End/SiteGeek/tests/integration/test_product_review_moderation.py).
+
+
+## ۳۵. اصلاح نمایش و طراحی فلش‌های افزایش/کاهش (Spinner) در تمام ورودی‌های عددی Kendo (`kendoNumericTextBox`) پنل ادمین
+- جایگزینی آیکون‌های خراب و حذف‌شده `Glyphicons Halflings` (`\e113` / `\e114`) با آیکون‌های استاندارد **Font Awesome 5 Free** (`\f077` / `\f078`) و بازطراحی کامل ظاهر `.k-numerictextbox` در [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (به‌همراه حذف سینتکس اضافی انتهای فایل و ارتقای نسخه کش در [_AdminScripts.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Shared/_AdminScripts.cshtml) به `?v=daitech5`).
+- افزودن تست خودکار [test_admin_numeric_spinners.py](Back-End/SiteGeek/tests/integration/test_admin_numeric_spinners.py) جهت تایید سرو شدن استایل‌های اصلاح‌شده و نسخه کش جدید در صفحات پنل ادمین.

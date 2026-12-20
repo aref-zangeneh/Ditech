@@ -294,5 +294,189 @@ html[dir="rtl"] select.form-control {
 .modal-dialog {
   margin-top: 72px;
 }
-  padding-bottom: 6px;
+
+/* ============================================================================
+   Kendo UI NumericTextBox — Modern Spinner Arrows (Font Awesome 5) & RTL Polish
+   Replaces broken Bootstrap 3 Glyphicons Halflings (\e113/\e114) globally
+   ============================================================================ */
+.k-widget.k-numerictextbox {
+  width: 100%;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
+
+.k-numerictextbox .k-numeric-wrap {
+  position: relative !important;
+  display: flex !important;
+  align-items: stretch !important;
+  height: 38px !important;
+  padding: 0 !important;
+  background-color: #ffffff !important;
+  border: 1px solid #ced4da !important;
+  border-radius: 6px !important;
+  overflow: hidden !important;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out !important;
+  box-sizing: border-box !important;
+}
+
+.k-numerictextbox .k-numeric-wrap.k-state-hover {
+  border-color: #adb5bd !important;
+}
+
+.k-numerictextbox .k-numeric-wrap.k-state-focused {
+  border-color: #F57313 !important;
+  box-shadow: 0 0 0 0.2rem rgba(245, 115, 19, 0.2) !important;
+  outline: 0 !important;
+}
+
+.k-numerictextbox .k-numeric-wrap.k-state-disabled {
+  background-color: #e9ecef !important;
+  opacity: 0.85 !important;
+  height: 38px !important;
+}
+
+.k-numerictextbox .k-numeric-wrap .k-input {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 6px 12px !important;
+  text-indent: 0 !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+  color: #343a40 !important;
+  box-sizing: border-box !important;
+}
+
+.k-numerictextbox .k-numeric-wrap > .k-select {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background-color: #f8f9fa !important;
+  border: none !important;
+  border-right: 1px solid #dee2e6 !important;
+  opacity: 1 !important;
+  box-sizing: border-box !important;
+}
+
+html:not([dir="rtl"]) .k-numerictextbox .k-numeric-wrap > .k-select {
+  border-right: none !important;
+  border-left: 1px solid #dee2e6 !important;
+}
+
+.k-numerictextbox .k-numeric-wrap > .k-select > .k-link {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 1 1 50% !important;
+  width: 100% !important;
+  height: 50% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  transition: background-color 0.12s ease, color 0.12s ease !important;
+  text-decoration: none !important;
+}
+
+.k-numerictextbox .k-numeric-wrap > .k-select > .k-link + .k-link {
+  margin-top: 0 !important;
+  height: 50% !important;
+  border-top: 1px solid #dee2e6 !important;
+}
+
+.k-numerictextbox .k-numeric-wrap > .k-select > .k-link:hover {
+  background-color: #FFF3EB !important;
+}
+
+.k-numerictextbox .k-numeric-wrap > .k-select > .k-link:active,
+.k-numerictextbox .k-numeric-wrap > .k-select > .k-link.k-state-selected {
+  background-color: #F57313 !important;
+  box-shadow: none !important;
+}
+
+.k-numerictextbox .k-i-arrow-n,
+.k-numerictextbox .k-i-arrow-s,
+.k-numerictextbox .k-i-arrow-60-up,
+.k-numerictextbox .k-i-arrow-60-down,
+.k-numerictextbox .k-i-arrow-up,
+.k-numerictextbox .k-i-arrow-down {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  background-image: none !important;
+  text-indent: 0 !important;
+  overflow: visible !important;
+  font-size: 0 !important;
+  line-height: 1 !important;
+  opacity: 1 !important;
+}
+
+.k-numerictextbox .k-i-arrow-n:before,
+.k-numerictextbox .k-i-arrow-s:before,
+.k-numerictextbox .k-i-arrow-60-up:before,
+.k-numerictextbox .k-i-arrow-60-down:before,
+.k-numerictextbox .k-i-arrow-up:before,
+.k-numerictextbox .k-i-arrow-down:before {
+  font-family: "Font Awesome 5 Free" !important;
+  font-weight: 900 !important;
+  font-style: normal !important;
+  font-size: 10px !important;
+  line-height: 1 !important;
+  height: auto !important;
+  color: #495057 !important;
+  display: inline-block !important;
+}
+
+.k-numerictextbox .k-link .k-i-arrow-n:before,
+.k-numerictextbox .k-link .k-i-arrow-60-up:before,
+.k-numerictextbox .k-link .k-i-arrow-up:before {
+  content: "\f077" !important;
+}
+
+.k-numerictextbox .k-link .k-i-arrow-s:before,
+.k-numerictextbox .k-link .k-i-arrow-60-down:before,
+.k-numerictextbox .k-link .k-i-arrow-down:before {
+  content: "\f078" !important;
+}
+
+.k-numerictextbox .k-link:hover .k-icon:before {
+  color: #F57313 !important;
+}
+
+.k-numerictextbox .k-link:active .k-icon:before,
+.k-numerictextbox .k-link.k-state-selected .k-icon:before {
+  color: #ffffff !important;
+}
+
+/* Keep rounded corners clean when paired with Bootstrap input-group-append */
+.input-group > .k-widget.k-numerictextbox {
+  flex: 1 1 auto !important;
+  width: 1% !important;
+}
+
+html[dir="rtl"] .input-group > .k-widget.k-numerictextbox:first-child .k-numeric-wrap {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+
