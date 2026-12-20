@@ -202,3 +202,9 @@
 - رفع خطای DataTables Ajax (`LinqException: Expression 'pr.CreatedOnUtc' is not a Field`) در `ProductService.GetAllProductReviewsAsync` ([ProductService.cs](Back-End/SiteGeek/src/2.Application/Application/Catalog/ProductService.cs)) جهت بارگذاری بدون خطای صفحه `/Admin/ProductReview/List`.
 - رفع خطای `PostgresException: 23502 (null value in column "ReplyText")` هنگام ویرایش/تایید دیدگاه در [ProductReviewController.cs](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Controllers/ProductReviewController.cs) و [ProductService.cs](Back-End/SiteGeek/src/2.Application/Application/Catalog/ProductService.cs) با مقداردهی پیش‌فرض `string.Empty` برای `Title`، `ReviewText` و `ReplyText`.
 - نوشتن و اجرای تست یکپارچه خودکار [test_product_review_moderation.py](Back-End/SiteGeek/tests/integration/test_product_review_moderation.py) جهت بررسی کامل چرخه ثبت دیدگاه، پنهان بودن قبل از تایید، جدول ادمین، ویرایش و تایید با `ReplyText` خالی، عدم تایید، تایید گروهی و حذف.
+
+
+## ۳۴. مرج مجدد آخرین تغییرات `NimaBackendChanges` و `NimaChanges` روی `main` و همگام‌سازی اسکیمای دیتابیس + اجرای کامل داکر
+- مرج بدون کانفلیکت (`--no-ff`) ۱۴ کامیت جدید `origin/NimaBackendChanges` (تا `c52dd89`) و ۱۰ کامیت جدید `origin/NimaChanges` (تا `43cba42`) روی `main`.
+- افزودن ستون `CreatedOnUtc` به ۱۵ جدول موجود در PostgreSQL (`Affiliate`, `Product`, `ProductReview`, `Address`, `CustomerClub`, `GdprLog`, `Campaign`, `NewsLetterSubscription`, `QueuedSMS`, `GiftCard`, `OrderNote`, `ShoppingCartItem`, `Shipment`, `VendorNote`, `WalletHistory`) مطابق EntityBuilderهای جدید بدون از دست رفتن هیچ داده‌ای.
+- بیلد و اجرای کامل هر ۵ کانتینر داکر (`daitech-db`، `daitech-backend`، `daitech-admin`، `daitech-frontend`، `daitech-adminer`)، تایید `200 OK` روی تمام اندپوینت‌ها و پاس شدن کامل تست یکپارچه [test_product_review_moderation.py](Back-End/SiteGeek/tests/integration/test_product_review_moderation.py).
