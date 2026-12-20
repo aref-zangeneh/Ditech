@@ -218,3 +218,10 @@
 ## ۳۶. بازطراحی مینیمال و شیک جدول سفارشات (`/Admin/Order/List`) با برش متون طولانی (`...`)
 - بازطراحی کامل رندررهای ستون‌های `#orders-grid` در [List.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Order/List.cshtml) با برش تک‌خطی (`text-overflow: ellipsis`) و نمایش متن کامل روی هاور (`title`) برای آدرس صورتحساب، آدرس و روش ارسال، نام مشتری و وضعیت پرداخت، نمایش pill مدرن برای وضعیت سفارش و پرداخت، نمایش نام فارسی روش پرداخت (`درگاه سندباکس`، `به‌پرداخت ملت`، `سامان‌کیش` و...) و لینک مستقیم شماره سفارش.
 - افزودن استایل مینیمال و مدرن `#orders-grid` در [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (`?v=daitech6`) و نوشتن تست خودکار [test_admin_orders_table.py](Back-End/SiteGeek/tests/integration/test_admin_orders_table.py).
+
+
+## ۳۷. یکسان‌سازی واحد پولی (نمایش تومان در سایت، ارسال ریال ×۱۰ به درگاه پرداخت و جداسازی سه‌رقمی) + اصلاح فوتر جدول سفارشات
+- افزودن توابع `toRials` و `formatRials` و تضمین جداسازی سه‌رقمی (`useGrouping: true`) در [formatPrice.js](Front-End/Daitech/src/lib/formatPrice.js).
+- افزودن فیلدهای `amountInRials` (`OrderTotal × 10`) و `currency = "IRR"` در اندپوینت‌های درگاه پرداخت (`GetSandboxSession` و `VerifySandboxPayment`) در [CheckoutController.cs](Back-End/SiteGeek/src/6.API/API/Controllers/CheckoutController.cs) و نمایش مبلغ قابل پرداخت در [page.js](Front-End/Daitech/src/app/payment/sandbox/page.js) به‌صورت **ریال** با معادل تومانی و جداسازی سه‌رقمی.
+- حذف فوتر حجیم و شلوغ `tfoot` جدول سفارشات (`/Admin/Order/List`) و جایگزینی آن با نوار خلاصه افقی، باریک و مینیمال (`#orders-summary-bar`) در [List.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Order/List.cshtml) و [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (`?v=daitech7`).
+- افزودن و اجرای تست‌های خودکار [test_currency_gateway_rials.py](Back-End/SiteGeek/tests/integration/test_currency_gateway_rials.py) و [test_admin_orders_table.py](Back-End/SiteGeek/tests/integration/test_admin_orders_table.py).

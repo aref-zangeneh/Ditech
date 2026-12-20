@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import axiosInstance from "@/lib/axios";
-import { formatPrice, toPersianDigits } from "@/lib/formatPrice";
+import { formatPrice, toRials, toPersianDigits } from "@/lib/formatPrice";
 import OrderResponseView from "../../../../components/checkout/OrderResponseView";
 
 function SandboxGatewayContent() {
@@ -294,7 +294,10 @@ function SandboxGatewayContent() {
                           <span className="text-[#292A33] font-[500]">{row.dueLabel}</span>
                         </div>
                         <span className="font-[700] text-[#292A33]">
-                          {formatPrice(row.amount)} تومان
+                          {formatPrice(toRials(row.amount))} ریال
+                          <span className="text-[11px] font-normal text-[#6F7285] mr-1">
+                            ({formatPrice(row.amount)} تومان)
+                          </span>
                         </span>
                       </div>
                     ))}
@@ -441,16 +444,26 @@ function SandboxGatewayContent() {
             {isBnpl && (
               <div className="flex justify-between gap-2 pt-2 border-t border-[#E6E7EF]">
                 <span className="text-[#6F7285]">قسط اول (هم‌اکنون):</span>
-                <span className="font-[700] text-[#14C753]">
-                  {formatPrice(installmentSchedule[0]?.amount || 0)} تومان
-                </span>
+                <div className="text-left">
+                  <div className="font-[700] text-[#14C753]">
+                    {formatPrice(toRials(installmentSchedule[0]?.amount || 0))} ریال
+                  </div>
+                  <div className="text-[11px] text-[#6F7285]">
+                    معادل {formatPrice(installmentSchedule[0]?.amount || 0)} تومان
+                  </div>
+                </div>
               </div>
             )}
             <div className="pt-3 border-t border-[#E6E7EF] flex items-center justify-between">
-              <span className="font-[600] text-[#292A33]">مبلغ کل سفارش:</span>
-              <span className="text-[16px] font-[800] text-[#F57313]">
-                {formatPrice(totalAmount)} تومان
-              </span>
+              <span className="font-[600] text-[#292A33]">مبلغ قابل پرداخت (ریال):</span>
+              <div className="text-left">
+                <div className="text-[16px] font-[800] text-[#F57313]">
+                  {formatPrice(session?.amountInRials ?? toRials(totalAmount))} ریال
+                </div>
+                <div className="text-[11px] text-[#6F7285]">
+                  معادل {formatPrice(totalAmount)} تومان
+                </div>
+              </div>
             </div>
           </div>
         </div>

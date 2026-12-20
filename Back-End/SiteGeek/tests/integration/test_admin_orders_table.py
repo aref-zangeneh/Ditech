@@ -65,7 +65,8 @@ def run():
     assert status == 200
     assert "#orders-grid" in css and ".dt-cell-ellipsis" in css and "text-overflow: ellipsis" in css
     assert ".dt-order-pill" in css and ".dt-payment-chip" in css
-    print("[PASS] 1. Minimal #orders-grid & ellipsis CSS rules served")
+    assert ".dt-orders-summary-bar" in css and ".dt-summary-chip" in css
+    print("[PASS] 1. Minimal #orders-grid, ellipsis & compact summary-bar CSS rules served")
 
     # 2. Admin login
     _, _, login_html = session.request("GET", f"{ADMIN_BASE}/login")
@@ -101,7 +102,8 @@ def run():
         "renderColumnPaymentMethod",
     ]:
         assert fn in html, f"Missing renderer {fn} in /Admin/Order/List"
-    print("[PASS] 3. /Admin/Order/List renders all custom minimal/ellipsis renderers")
+    assert 'id="orders-summary-bar"' in html, "Missing compact #orders-summary-bar"
+    print("[PASS] 3. /Admin/Order/List renders all custom minimal/ellipsis renderers & compact summary bar")
 
     # 4. POST /Admin/Order/OrderList DataTables JSON
     m2 = re.search(r'name="__RequestVerificationToken"[^>]*value="([^"]+)"', html)

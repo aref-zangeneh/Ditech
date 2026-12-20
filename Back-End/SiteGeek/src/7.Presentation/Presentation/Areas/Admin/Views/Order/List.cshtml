@@ -319,7 +319,7 @@
                                     Length = Model.PageSize,
                                     LengthMenu = Model.AvailablePageSizes,
                                     FooterCallback = !Model.IsLoggedInAsVendor ? "ordersfootercallback" : null,
-                                    FooterColumns = !Model.IsLoggedInAsVendor ? 10 : 0,
+                                    FooterColumns = 0,
                                     Filters = new List<FilterParameter>
                                                         {
                                                         new FilterParameter(nameof(Model.StartDate), typeof(DateTime?)),
@@ -436,6 +436,31 @@
                             }
 
                             @await Html.PartialAsync("Table", gridModel)
+
+                            @if (!Model.IsLoggedInAsVendor)
+                            {
+                                <div id="orders-summary-bar" class="dt-orders-summary-bar" style="display:none;">
+                                    <span class="dt-summary-title"><i class="fas fa-chart-pie"></i> @T("Admin.Orders.Report.Summary").Text:</span>
+                                    <div class="dt-summary-items">
+                                        <span class="dt-summary-chip dt-summary-total">
+                                            <span class="dt-summary-label">@T("Admin.Orders.Report.Total").Text</span>
+                                            <strong id="dt-agg-total">—</strong>
+                                        </span>
+                                        <span class="dt-summary-chip">
+                                            <span class="dt-summary-label">@T("Admin.Orders.Report.Profit").Text</span>
+                                            <strong id="dt-agg-profit">—</strong>
+                                        </span>
+                                        <span class="dt-summary-chip">
+                                            <span class="dt-summary-label">@T("Admin.Orders.Report.Shipping").Text</span>
+                                            <strong id="dt-agg-shipping">—</strong>
+                                        </span>
+                                        <span class="dt-summary-chip">
+                                            <span class="dt-summary-label">@T("Admin.Orders.Report.Tax").Text</span>
+                                            <strong id="dt-agg-tax">—</strong>
+                                        </span>
+                                    </div>
+                                </div>
+                            }
 
                             <script>
                                 function dtEscapeHtml(str) {
@@ -576,15 +601,11 @@
                                         data: postData,
                                         success: function (data, textStatus, jqXHR) {
                                             if (data) {
-                                                for (var key in data) {
-                                                    var reportSummary = '<div><strong>@T("Admin.Orders.Report.Summary").Text</strong></div>' +
-                                                        '<div>@T("Admin.Orders.Report.Profit").Text <span>' + data['aggregatorprofit'] + '</span></div>' +
-                                                        '<div>@T("Admin.Orders.Report.Shipping").Text <span>' + data['aggregatorshipping'] + '</span></div>' +
-                                                        '<div>@T("Admin.Orders.Report.Tax").Text <span>' + data['aggregatortax'] + '</span></div>' +
-                                                        '<div>@T("Admin.Orders.Report.Total").Text <span>' + data['aggregatortotal'] + '</span></div>'
-                                                    var orderTotalsColumn = $('#orders-grid').DataTable().column(@(orderSummaryColumnNumber));
-                                                    $(orderTotalsColumn.footer()).html(reportSummary);
-                                                }
+                                                $('#dt-agg-total').text(data['aggregatortotal'] || '—');
+                                                $('#dt-agg-profit').text(data['aggregatorprofit'] || '—');
+                                                $('#dt-agg-shipping').text(data['aggregatorshipping'] || '—');
+                                                $('#dt-agg-tax').text(data['aggregatortax'] || '—');
+                                                $('#orders-summary-bar').show();
                                             }
                                         }
                                     });

@@ -655,4 +655,70 @@ html[dir="rtl"] .input-group > .k-widget.k-numerictextbox:first-child .k-numeric
   background-color: #fff8f3 !important;
 }
 
+#orders-grid tfoot {
+  display: none !important;
+}
+
+.dt-orders-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+.dt-summary-title {
+  font-weight: 700;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.dt-summary-title i {
+  color: #F57313;
+}
+
+.dt-summary-items {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dt-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.dt-summary-chip .dt-summary-label {
+  color: #64748b;
+  font-size: 11.5px;
+}
+
+.dt-summary-chip.dt-summary-total {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #c2410c;
+}
+
+.dt-summary-chip.dt-summary-total .dt-summary-label {
+  color: #ea580c;
+}
+
+
 
