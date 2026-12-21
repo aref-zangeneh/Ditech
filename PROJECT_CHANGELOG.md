@@ -231,3 +231,8 @@
 - تعمیم استایل مینیمال (هدر روشن، خطوط جداکننده ظریف، حذف خطوط عمودی شلوغ، برش تک‌خطی با `...` روی سلول‌های متنی طولانی، دکمه‌های مدرن و صفحه‌بندی نارنجی دایتک) به تمام جداول DataTables و `.table` در [daitech-rtl.css](Back-End/SiteGeek/src/7.Presentation/Presentation/wwwroot/css/admin/daitech-rtl.css) (`?v=daitech8`).
 - افزودن اسکریپت سراسری `applyDaitechTableTooltips` در [_AdminScripts.cshtml](Back-End/SiteGeek/src/7.Presentation/Presentation/Areas/Admin/Views/Shared/_AdminScripts.cshtml) جهت افزودن خودکار `title` (نمایش متن کامل روی هاور) به تمام سلول‌های طولانی در همه جداول ادمین.
 - نوشتن و اجرای تست خودکار [test_admin_global_tables.py](Back-End/SiteGeek/tests/integration/test_admin_global_tables.py) روی ۷ صفحه اصلی جداول ادمین.
+
+
+## ۳۹. تدوین راهنمای جامع راه‌اندازی سریع با Docker (`GETTING_STARTED.md`) و به‌روزرسانی `README.md`
+- تست عملی کلون تمیز از گیت‌هاب (`https://github.com/aref-zangeneh/Ditech.git`) با دستور `cp .env.example .env && docker compose up -d --build` و تایید بالا آمدن سالم هر ۵ کانتینر (`db`، `backend`، `admin`، `frontend`، `adminer`) و پاسخ `200 OK` تمام اندپوینت‌ها در حدود ۳ دقیقه.
+- تدوین راهنمای کامل و قدم‌به‌قدم فارسی در [GETTING_STARTED.md](GETTING_STARTED.md) (پیش‌نیازها، راه‌اندازی تک‌دستوری، آدرس‌ها و اطلاعات ورود، دستورات روزمره داکر، تغییر پورت، ساختار پروژه، واحد پول، تست خرید سندباکس، عیب‌یابی و قوانین همکاری تیمی) و افزودن بخش Quick Start در [README.md](README.md).

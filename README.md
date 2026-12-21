@@ -12,7 +12,19 @@ Daitech-Proj/
     └── Daitech/       # Next.js 15 (App Router) Persian RTL storefront (Tailwind CSS v4, MUI v7)
 ```
 
-## Getting Started
+## 🚀 Quick Start (Docker, one command)
+
+```bash
+git clone https://github.com/aref-zangeneh/Ditech.git && cd Ditech
+cp .env.example .env
+docker compose up -d --build
+```
+
+Storefront: http://localhost:3000 · Admin: http://localhost:5002/Admin · API: http://localhost:5001/api/health
+
+📖 **Full step-by-step guide (Persian): [GETTING_STARTED.md](GETTING_STARTED.md)**
+
+## Getting Started (without Docker)
 
 ### Back-End (`Back-End/SiteGeek`)
 - Requires **.NET 9 SDK**.
