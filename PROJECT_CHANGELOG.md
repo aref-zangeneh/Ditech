@@ -242,3 +242,8 @@
 - جایگزینی آیکون‌های ثابت `<Image src={arrowDown} />` در منوهای «برندها» و «سایر» با `<NavArrowDownSvg />` (`currentColor`) در [Navbar.js](Front-End/Daitech/layout/Navbar.js) تا مانند «دسته‌بندی محصولات»، فلش کنار همه آیتم‌های منو هنگام هاور به رنگ نارنجی دایتک (`#F57313`) تغییر رنگ دهد.
 - افزودن ماژول `Mousewheel` (`forceToAxis: true, releaseOnEdges: true`) و `grabCursor={true}` به تمام ۹ کامپوننت اسلایدر Swiper فروشگاه (`categorySlider`, `discountSlider`, `productSlider`, `Brands`, `blogs`, `MainBanner`, `RelatedProductsSlider`, `QuickAccessoriesSection`, `RecommendedProductsSlider`) جهت اسکرول روان با ترک‌پد (سوایپ افقی دو انگشتی) و ماوس (درگ و Shift+Wheel).
 - افزودن و اجرای تست خودکار [navbar_and_sliders.test.mjs](Front-End/Daitech/tests/navbar_and_sliders.test.mjs).
+
+
+## ۴۱. یکنواخت‌سازی رنگ و رفتار هاور ۴ کارت بخش «با توجه به نیازت انتخاب کن!»
+- جایگزینی ۴ آیکون SVG استاتیک ناهماهنگ (که در آن `projector-application.svg` به‌صورت ثابت دایره نارنجی و ۳ آیکون دیگر دایره کرم بودند) با کامپوننت SVG یکپارچه `TabIcon` در [projector.js](Front-End/Daitech/components/projectorCategory/projector.js) تا هر ۴ کارت در حالت غیرفعال (پس‌زمینه سفید، دایره `#FFF3EB` و آیکون نارنجی) و در حالت فعال/هاور (پس‌زمینه نارنجی `#F57313`، دایره سفید نیمه‌شفاف و آیکون سفید) کاملاً یکدست عمل کنند.
+- افزودن و اجرای تست خودکار [projector_tabs_hover.test.mjs](Front-End/Daitech/tests/projector_tabs_hover.test.mjs).
