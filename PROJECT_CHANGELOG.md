@@ -236,3 +236,9 @@
 ## ۳۹. تدوین راهنمای جامع راه‌اندازی سریع با Docker (`GETTING_STARTED.md`) و به‌روزرسانی `README.md`
 - تست عملی کلون تمیز از گیت‌هاب (`https://github.com/aref-zangeneh/Ditech.git`) با دستور `cp .env.example .env && docker compose up -d --build` و تایید بالا آمدن سالم هر ۵ کانتینر (`db`، `backend`، `admin`، `frontend`، `adminer`) و پاسخ `200 OK` تمام اندپوینت‌ها در حدود ۳ دقیقه.
 - تدوین راهنمای کامل و قدم‌به‌قدم فارسی در [GETTING_STARTED.md](GETTING_STARTED.md) (پیش‌نیازها، راه‌اندازی تک‌دستوری، آدرس‌ها و اطلاعات ورود، دستورات روزمره داکر، تغییر پورت، ساختار پروژه، واحد پول، تست خرید سندباکس، عیب‌یابی و قوانین همکاری تیمی) و افزودن بخش Quick Start در [README.md](README.md).
+
+
+## ۴۰. هماهنگ‌سازی هاور نارنجی فلش‌های منوی Navbar و فعال‌سازی اسکرول با ماوس و ترک‌پد روی تمام اسلایدرهای فروشگاه
+- جایگزینی آیکون‌های ثابت `<Image src={arrowDown} />` در منوهای «برندها» و «سایر» با `<NavArrowDownSvg />` (`currentColor`) در [Navbar.js](Front-End/Daitech/layout/Navbar.js) تا مانند «دسته‌بندی محصولات»، فلش کنار همه آیتم‌های منو هنگام هاور به رنگ نارنجی دایتک (`#F57313`) تغییر رنگ دهد.
+- افزودن ماژول `Mousewheel` (`forceToAxis: true, releaseOnEdges: true`) و `grabCursor={true}` به تمام ۹ کامپوننت اسلایدر Swiper فروشگاه (`categorySlider`, `discountSlider`, `productSlider`, `Brands`, `blogs`, `MainBanner`, `RelatedProductsSlider`, `QuickAccessoriesSection`, `RecommendedProductsSlider`) جهت اسکرول روان با ترک‌پد (سوایپ افقی دو انگشتی) و ماوس (درگ و Shift+Wheel).
+- افزودن و اجرای تست خودکار [navbar_and_sliders.test.mjs](Front-End/Daitech/tests/navbar_and_sliders.test.mjs).

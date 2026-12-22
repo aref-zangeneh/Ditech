@@ -6,7 +6,7 @@ import Image from "next/image";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
-import { Navigation } from "swiper/modules";
+import { Navigation, Mousewheel } from "swiper/modules";
 
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
@@ -104,7 +104,9 @@ export default function QuickAccessoriesSection({ products = [] }) {
         <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-4 sm:p-6 lg:p-[30px] space-y-6 lg:space-y-7">
           {/* Borderless 4-Column Product Slider */}
           <Swiper
-            modules={[Navigation]}
+            modules={[Navigation, Mousewheel]}
+            mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+            grabCursor={true}
             navigation={{ prevEl: prevBtn, nextEl: nextBtn }}
             slidesPerView={1.35}
             spaceBetween={16}

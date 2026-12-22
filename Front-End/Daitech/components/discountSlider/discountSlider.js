@@ -7,7 +7,7 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/pagination";
-import { Navigation, Pagination } from "swiper/modules";
+import { Navigation, Pagination, Mousewheel } from "swiper/modules";
 
 import discount from "../../public/images/icon/discount.svg";
 import leftArrow from "../../public/images/icon/left-arrow-orange.svg";
@@ -55,7 +55,9 @@ const DiscountSlider = () => {
         ) : (
           <div>
             <Swiper
-              modules={[Navigation, Pagination]}
+              modules={[Navigation, Pagination, Mousewheel]}
+              mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+              grabCursor={true}
               navigation={{
                 nextEl: ".custom-prev-discount",
                 prevEl: ".custom-next-discount",

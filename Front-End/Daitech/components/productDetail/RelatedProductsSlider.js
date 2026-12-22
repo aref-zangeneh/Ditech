@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
-import { Navigation } from "swiper/modules";
+import { Navigation, Mousewheel } from "swiper/modules";
 
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
@@ -42,7 +42,9 @@ export default function RelatedProductsSlider({ products = [] }) {
 
         <div className="flex-1 min-w-0">
           <Swiper
-            modules={[Navigation]}
+            modules={[Navigation, Mousewheel]}
+            mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+            grabCursor={true}
             navigation={{ prevEl: prevBtn, nextEl: nextBtn }}
             slidesPerView={4}
             spaceBetween={16}
@@ -74,6 +76,9 @@ export default function RelatedProductsSlider({ products = [] }) {
       {/* Mobile & Tablet (< lg): Smooth Horizontal Cards */}
       <div className="block lg:hidden">
         <Swiper
+          modules={[Mousewheel]}
+          mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+          grabCursor={true}
           slidesPerView="auto"
           spaceBetween={12}
           className="productSwiper w-full"

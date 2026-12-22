@@ -711,7 +711,7 @@ const Navbar = () => {
                 >
                   <Image src={widget2} alt="برندها" width={24} height={24} />
                   <span className="text-[13px] font-[400]">برندها</span>
-                  <Image src={arrowDown} alt="" />
+                  <NavArrowDownSvg />
                 </Link>
                 {activeMenu === "brand" && (
                   <div className="absolute top-full right-0 pt-0 z-50">
@@ -766,7 +766,7 @@ const Navbar = () => {
                 >
                   <Image src={dot} alt="سایر" />
                   <span className="text-[13px] font-[400]">سایر</span>
-                  <Image src={arrowDown} alt="" />
+                  <NavArrowDownSvg />
                 </div>
                 {activeMenu === "more" && (
                   <div className="absolute top-full right-0 pt-0 z-50">

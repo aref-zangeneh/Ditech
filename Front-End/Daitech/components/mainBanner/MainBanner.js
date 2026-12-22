@@ -6,7 +6,7 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/pagination";
 import "swiper/css/navigation";
-import { Autoplay, Navigation, Pagination } from "swiper/modules";
+import { Autoplay, Navigation, Pagination, Mousewheel } from "swiper/modules";
 import Image from "next/image";
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
@@ -64,7 +64,9 @@ const MainBanner = () => {
       {/* Desktop Hero Slider */}
       <div className="hidden lg:block w-full max-w-[1340px] mx-auto px-4">
         <Swiper
-          modules={[Pagination, Navigation, Autoplay]}
+          modules={[Pagination, Navigation, Autoplay, Mousewheel]}
+          mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+          grabCursor={true}
           navigation={{
             prevEl: prevBtn,
             nextEl: nextBtn,
@@ -163,7 +165,9 @@ const MainBanner = () => {
       {/* Mobile Hero Slider */}
       <div className="block lg:hidden w-full px-4">
         <Swiper
-          modules={[Pagination, Autoplay]}
+          modules={[Pagination, Autoplay, Mousewheel]}
+          mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+          grabCursor={true}
           pagination={{
             el: mobilePaginationEl,
             clickable: true,

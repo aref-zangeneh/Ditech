@@ -6,7 +6,7 @@ import Image from "next/image";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
-import { Navigation, Autoplay } from "swiper/modules";
+import { Navigation, Autoplay, Mousewheel } from "swiper/modules";
 
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
@@ -146,7 +146,9 @@ const Brands = () => {
 
               <div className="flex-1 min-w-0">
                 <Swiper
-                  modules={[Navigation, Autoplay]}
+                  modules={[Navigation, Autoplay, Mousewheel]}
+                  mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+                  grabCursor={true}
                   navigation={{
                     prevEl: ".custom-next-brand",
                     nextEl: ".custom-prev-brand",
@@ -184,7 +186,9 @@ const Brands = () => {
             {/* Mobile & Tablet (< lg) — Matches Figma 972:8641 (160x88 horizontal cards) */}
             <div className="block lg:hidden">
               <Swiper
-                modules={[Autoplay]}
+                modules={[Autoplay, Mousewheel]}
+                mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+                grabCursor={true}
                 spaceBetween={10}
                 slidesPerView="auto"
                 autoplay={{

@@ -6,7 +6,7 @@ import Image from "next/image";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import "swiper/css/navigation";
-import { Navigation } from "swiper/modules";
+import { Navigation, Mousewheel } from "swiper/modules";
 import arrowLeft from "../../public/images/icon/arrow-left-swiper.svg";
 import arrowRight from "../../public/images/icon/arrow-right-swiper.svg";
 import { useCategories, flattenCategories } from "@/hooks/useCategories";
@@ -59,7 +59,9 @@ const CategorySlider = () => {
             </button>
 
             <Swiper
-              modules={[Navigation]}
+              modules={[Navigation, Mousewheel]}
+              mousewheel={{ forceToAxis: true, releaseOnEdges: true }}
+              grabCursor={true}
               navigation={{
                 prevEl: ".custom-next-category",
                 nextEl: ".custom-prev-category",
