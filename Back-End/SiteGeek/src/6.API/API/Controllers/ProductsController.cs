@@ -926,6 +926,13 @@ public class ProductsController : ControllerBase
             dto.Highlights = BuildDefaultHighlights(dto);
         }
 
+        dto.Weight = product.Weight;
+        dto.Length = product.Length;
+        dto.Width = product.Width;
+        dto.Height = product.Height;
+        dto.WeightUnit = "کیلوگرم";
+        dto.DimensionUnit = "سانتی‌متر";
+
         // Load real GiftProducts mapped to this product (ProductId1 == current product X -> ProductId2 == gift product Y)
         var giftMappings = (await _giftProductRepository.GetAllAsync(
             q => q.Where(gp => gp.ProductId1 == id).OrderBy(gp => gp.DisplayOrder).ThenBy(gp => gp.Id))).ToList();
@@ -2029,6 +2036,18 @@ public class ProductsController : ControllerBase
         public DateTime? SpecialPriceEndDateUtc { get; set; }
         [JsonProperty("discountEndDateUtc")]
         public DateTime? DiscountEndDateUtc { get; set; }
+        [JsonProperty("weight")]
+        public decimal Weight { get; set; }
+        [JsonProperty("length")]
+        public decimal Length { get; set; }
+        [JsonProperty("width")]
+        public decimal Width { get; set; }
+        [JsonProperty("height")]
+        public decimal Height { get; set; }
+        [JsonProperty("weightUnit")]
+        public string WeightUnit { get; set; } = "کیلوگرم";
+        [JsonProperty("dimensionUnit")]
+        public string DimensionUnit { get; set; } = "سانتی‌متر";
         [JsonProperty("hasGift")]
         public bool HasGift { get; set; }
         [JsonProperty("giftProductId")]

@@ -125,6 +125,7 @@ public static partial class DaitechPersianLocalizationSeeder
             await EnsureCreatedOnUtcColumnsAsync(scope.ServiceProvider);
             await EnsureIranProvincesSeededAsync(scope.ServiceProvider, cacheManager);
             await EnsureSuperAdminPermissionsAsync(scope.ServiceProvider, cacheManager);
+            await EnsureMetricMeasuresAsync(scope.ServiceProvider, cacheManager);
         }
         catch (Exception ex)
         {
@@ -345,6 +346,148 @@ public static partial class DaitechPersianLocalizationSeeder
         catch (Exception ex)
         {
             Console.WriteLine($"[DaitechPersianLocalizationSeeder] Permission sync warning: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Enforces a pure Metric measurement system across the entire platform:
+    /// Weights: کیلوگرم (kg, base ratio 1) and گرم (grams, ratio 1000).
+    /// Dimensions: سانتی‌متر (centimetres, base ratio 1), میلی‌متر (millimetres, ratio 10), متر (meters, ratio 0.01).
+    /// Removes imperial units (ounce, lb, inches, feet) and sets MeasureSettings BaseWeightId & BaseDimensionId.
+    /// </summary>
+    private static async Task EnsureMetricMeasuresAsync(IServiceProvider sp, IStaticCacheManager? cacheManager)
+    {
+        try
+        {
+            var weightRepo = sp.GetService<IRepository<MeasureWeight>>();
+            var dimRepo = sp.GetService<IRepository<MeasureDimension>>();
+            var settingService = sp.GetService<Application.Configuration.ISettingService>();
+            var dataProvider = sp.GetService<ISiteGeekDataProvider>();
+            if (weightRepo == null || dimRepo == null || settingService == null)
+                return;
+
+            var weights = (await weightRepo.GetAllAsync(q => q)).ToList();
+            var kg = weights.FirstOrDefault(w => string.Equals(w.SystemKeyword, "kg", StringComparison.OrdinalIgnoreCase));
+            if (kg == null)
+            {
+                kg = new MeasureWeight { Name = "کیلوگرم", SystemKeyword = "kg", Ratio = 1m, DisplayOrder = 1 };
+                await weightRepo.InsertAsync(kg, publishEvent: false);
+            }
+            else if (kg.Name != "کیلوگرم" || kg.Ratio != 1m || kg.DisplayOrder != 1)
+            {
+                kg.Name = "کیلوگرم";
+                kg.Ratio = 1m;
+                kg.DisplayOrder = 1;
+                await weightRepo.UpdateAsync(kg, publishEvent: false);
+            }
+
+            var grams = weights.FirstOrDefault(w => string.Equals(w.SystemKeyword, "grams", StringComparison.OrdinalIgnoreCase));
+            if (grams == null)
+            {
+                grams = new MeasureWeight { Name = "گرم", SystemKeyword = "grams", Ratio = 1000m, DisplayOrder = 2 };
+                await weightRepo.InsertAsync(grams, publishEvent: false);
+            }
+            else if (grams.Name != "گرم" || grams.Ratio != 1000m || grams.DisplayOrder != 2)
+            {
+                grams.Name = "گرم";
+                grams.Ratio = 1000m;
+                grams.DisplayOrder = 2;
+                await weightRepo.UpdateAsync(grams, publishEvent: false);
+            }
+
+            var imperialWeights = weights.Where(w =>
+                string.Equals(w.SystemKeyword, "ounce", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(w.SystemKeyword, "lb", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (imperialWeights.Count > 0)
+            {
+                if (dataProvider != null)
+                {
+                    var impIds = string.Join(",", imperialWeights.Select(w => w.Id));
+                    await dataProvider.ExecuteNonQueryAsync(
+                        $"UPDATE \"Product\" SET \"BasepriceUnitId\" = {kg.Id} WHERE \"BasepriceUnitId\" IN ({impIds}); " +
+                        $"UPDATE \"Product\" SET \"BasepriceBaseUnitId\" = {kg.Id} WHERE \"BasepriceBaseUnitId\" IN ({impIds});");
+                }
+                foreach (var iw in imperialWeights)
+                    await weightRepo.DeleteAsync(iw, publishEvent: false);
+            }
+
+            var dims = (await dimRepo.GetAllAsync(q => q)).ToList();
+            var cm = dims.FirstOrDefault(d => string.Equals(d.SystemKeyword, "centimetres", StringComparison.OrdinalIgnoreCase));
+            var inch = dims.FirstOrDefault(d => string.Equals(d.SystemKeyword, "inches", StringComparison.OrdinalIgnoreCase));
+            if (cm == null && inch != null)
+            {
+                inch.Name = "سانتی‌متر";
+                inch.SystemKeyword = "centimetres";
+                inch.Ratio = 1m;
+                inch.DisplayOrder = 1;
+                await dimRepo.UpdateAsync(inch, publishEvent: false);
+                cm = inch;
+            }
+            else if (cm == null)
+            {
+                cm = new MeasureDimension { Name = "سانتی‌متر", SystemKeyword = "centimetres", Ratio = 1m, DisplayOrder = 1 };
+                await dimRepo.InsertAsync(cm, publishEvent: false);
+            }
+            else if (cm.Name != "سانتی‌متر" || cm.Ratio != 1m || cm.DisplayOrder != 1)
+            {
+                cm.Name = "سانتی‌متر";
+                cm.Ratio = 1m;
+                cm.DisplayOrder = 1;
+                await dimRepo.UpdateAsync(cm, publishEvent: false);
+            }
+
+            var mm = dims.FirstOrDefault(d => string.Equals(d.SystemKeyword, "millimetres", StringComparison.OrdinalIgnoreCase));
+            if (mm == null)
+            {
+                mm = new MeasureDimension { Name = "میلی‌متر", SystemKeyword = "millimetres", Ratio = 10m, DisplayOrder = 2 };
+                await dimRepo.InsertAsync(mm, publishEvent: false);
+            }
+            else if (mm.Name != "میلی‌متر" || mm.Ratio != 10m || mm.DisplayOrder != 2)
+            {
+                mm.Name = "میلی‌متر";
+                mm.Ratio = 10m;
+                mm.DisplayOrder = 2;
+                await dimRepo.UpdateAsync(mm, publishEvent: false);
+            }
+
+            var meters = dims.FirstOrDefault(d => string.Equals(d.SystemKeyword, "meters", StringComparison.OrdinalIgnoreCase));
+            if (meters == null)
+            {
+                meters = new MeasureDimension { Name = "متر", SystemKeyword = "meters", Ratio = 0.01m, DisplayOrder = 3 };
+                await dimRepo.InsertAsync(meters, publishEvent: false);
+            }
+            else if (meters.Name != "متر" || meters.Ratio != 0.01m || meters.DisplayOrder != 3)
+            {
+                meters.Name = "متر";
+                meters.Ratio = 0.01m;
+                meters.DisplayOrder = 3;
+                await dimRepo.UpdateAsync(meters, publishEvent: false);
+            }
+
+            var imperialDims = dims.Where(d =>
+                d.Id != cm.Id &&
+                (string.Equals(d.SystemKeyword, "inches", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(d.SystemKeyword, "feet", StringComparison.OrdinalIgnoreCase))).ToList();
+            foreach (var idim in imperialDims)
+                await dimRepo.DeleteAsync(idim, publishEvent: false);
+
+            var measureSettings = await settingService.LoadSettingAsync<SharedKernel.Settings.Directory.MeasureSettings>();
+            if (measureSettings.BaseWeightId != kg.Id || measureSettings.BaseDimensionId != cm.Id)
+            {
+                measureSettings.BaseWeightId = kg.Id;
+                measureSettings.BaseDimensionId = cm.Id;
+                await settingService.SaveSettingAsync(measureSettings);
+            }
+
+            if (cacheManager != null)
+            {
+                await cacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<MeasureWeight>.Prefix);
+                await cacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<MeasureDimension>.Prefix);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DaitechPersianLocalizationSeeder] Metric measures sync warning: {ex.Message}");
         }
     }
 }

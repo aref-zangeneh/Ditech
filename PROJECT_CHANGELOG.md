@@ -330,3 +330,20 @@
 - **فرانت‌اند (`CartItem.js` و `cartMenu.js`):**
   - کارت اختصاصی برای آیتم‌های `isGift` در صفحهٔ `/cart` و منوی کشویی سبد خرید طراحی شد: بج **«هدیه رایگان»**، زیرعنوان **«هدیه همراه با خرید: {نام محصول اصلی}»**، تعداد همگام با محصول اصلی، قیمت خط‌خوردهٔ کالا و نشان سبز **«✓ رایگان (بدون هزینه)»**.
 - **تست خودکار:** فایل `Front-End/Daitech/tests/cart_gift_item.test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۴۹. یکپارچه‌سازی کامل سیستم اندازه‌گیری متریک در کل سایت (دیتابیس، پنل ادمین و فروشگاه)
+
+- **دیتابیس و تنظیمات پایه (`MeasureWeight`, `MeasureDimension`, `MeasureSettings`):**
+  - واحدهای امپریال (`ounce`، `lb`، `inch`، `feet`) حذف و واحدهای متریک فارسی جایگزین شدند:
+    - **وزن:** **کیلوگرم** (`kg`، ضریب `1`، واحد پایه `BaseWeightId`) و **گرم** (`grams`، ضریب `1000`).
+    - **ابعاد:** **سانتی‌متر** (`centimetres`، ضریب `1`، واحد پایه `BaseDimensionId`)، **میلی‌متر** (`millimetres`، ضریب `10`) و **متر** (`meters`، ضریب `0.01`).
+- **بک‌اند و نصب اولیه:**
+  - `InstallRequiredData.cs` به‌گونه‌ای اصلاح شد که در نصب‌های تازه نیز صرفاً واحدهای متریک ایجاد شوند.
+  - متد `EnsureMetricMeasuresAsync` به `DaitechPersianLocalizationSeeder.cs` اضافه شد تا در هر بار بالا آمدن سرور، واحدهای متریک و تنظیمات پایه تضمین شوند.
+  - در `Decimal.cshtml`، `DecimalNullable.cshtml`، `Int32.cshtml` و `Int32Nullable.cshtml` (EditorTemplates مربوط به Kendo NumericTextBox) انکودینگ پسوندهای فارسی به `JsonSerializer.Serialize` با `UnsafeRelaxedJsonEscaping` اصلاح شد تا پسوندهای فارسی مانند `کیلوگرم` و `سانتی‌متر` بدون خراب‌شدن HTML Entity (`&0x644`) نمایش داده شوند.
+  - در `ProductsController.cs` (`GET /api/products/{id}`) فیلدهای `weight`، `length`، `width`، `height` به همراه `weightUnit = "کیلوگرم"` و `dimensionUnit = "سانتی‌متر"` برگردانده می‌شوند.
+- **فرانت‌اند (`Front-End/Daitech/src/app/store/[id]/page.js`):**
+  - در جدول مشخصات فنی صفحهٔ محصول، وزن و ابعاد ثبت‌شده در ادمین با واحدهای **کیلوگرم** و **سانتی‌متر** نمایش داده می‌شوند.
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/metric_system_test.mjs` اضافه و اجرا شد.

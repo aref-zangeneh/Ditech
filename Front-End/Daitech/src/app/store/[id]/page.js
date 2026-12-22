@@ -372,12 +372,37 @@ export default function ProductDetailPage() {
       ? adminSpecs.map((s) => ({ label: s.name, value: s.value }))
       : defaultHeroCards.map((c) => ({ label: c.label, value: c.value }));
 
+  const metricSpecRows = [];
+  if (Number(product.weight) > 0) {
+    metricSpecRows.push({
+      label: "وزن",
+      value: `${toPersianDigits(Number(product.weight))} ${product.weightUnit || "کیلوگرم"}`,
+    });
+  }
+  if (
+    Number(product.length) > 0 ||
+    Number(product.width) > 0 ||
+    Number(product.height) > 0
+  ) {
+    const dims = [product.length, product.width, product.height]
+      .filter((v) => Number(v) > 0)
+      .map((v) => toPersianDigits(Number(v)))
+      .join(" × ");
+    if (dims) {
+      metricSpecRows.push({
+        label: "ابعاد",
+        value: `${dims} ${product.dimensionUnit || "سانتی‌متر"}`,
+      });
+    }
+  }
+
   const specRows = [
     { label: "نام محصول", value: product.title },
     { label: "برند سازنده", value: product.brand || "دای‌تک" },
     { label: "دسته‌بندی", value: product.category || "ویدئو پروژکتور" },
     { label: "شناسه کالا (SKU)", value: activeSku },
     ...fallbackOpticalSpecs,
+    ...metricSpecRows,
     { label: "گارانتی", value: product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک" },
     {
       label: "وضعیت موجودی",

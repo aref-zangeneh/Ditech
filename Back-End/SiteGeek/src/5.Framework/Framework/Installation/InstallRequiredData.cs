@@ -90,33 +90,26 @@ public partial class InstallationService
     /// </returns>
     protected virtual async Task InstallMeasuresAsync(RegionInfo regionInfo)
     {
-        var isMetric = regionInfo?.IsMetric ?? false;
-
+        // DaiTech standard: strictly Metric system (centimetres / millimetres / meters; kg / grams)
         var measureDimensions = new List<MeasureDimension>
         {
             new() {
-                Name = "inch(es)",
-                SystemKeyword = "inches",
-                Ratio = isMetric ? 39.3701M : 1M,
-                DisplayOrder = isMetric ? 1 : 0
+                Name = "سانتی‌متر",
+                SystemKeyword = "centimetres",
+                Ratio = 1M,
+                DisplayOrder = 1
             },
             new() {
-                Name = "feet",
-                SystemKeyword = "feet",
-                Ratio = isMetric ? 3.28084M : 0.08333333M,
-                DisplayOrder = isMetric ? 1 : 0
-            },
-            new() {
-                Name = "meter(s)",
-                SystemKeyword = "meters",
-                Ratio = isMetric ? 1M : 0.0254M,
-                DisplayOrder = isMetric ? 0 : 1
-            },
-            new() {
-                Name = "millimetre(s)",
+                Name = "میلی‌متر",
                 SystemKeyword = "millimetres",
-                Ratio = isMetric ? 1000M : 25.4M,
-                DisplayOrder = isMetric ? 0 : 1
+                Ratio = 10M,
+                DisplayOrder = 2
+            },
+            new() {
+                Name = "متر",
+                SystemKeyword = "meters",
+                Ratio = 0.01M,
+                DisplayOrder = 3
             }
         };
 
@@ -125,28 +118,16 @@ public partial class InstallationService
         var measureWeights = new List<MeasureWeight>
         {
             new() {
-                Name = "ounce(s)",
-                SystemKeyword = "ounce",
-                Ratio = isMetric ? 35.274M : 16M,
-                DisplayOrder = isMetric ? 1 : 0
-            },
-            new() {
-                Name = "lb(s)",
-                SystemKeyword = "lb",
-                Ratio = isMetric ? 2.20462M : 1M,
-                DisplayOrder = isMetric ? 1 : 0
-            },
-            new() {
-                Name = "kg(s)",
+                Name = "کیلوگرم",
                 SystemKeyword = "kg",
-                Ratio = isMetric ? 1M : 0.45359237M,
-                DisplayOrder = isMetric ? 0 : 1
+                Ratio = 1M,
+                DisplayOrder = 1
             },
             new() {
-                Name = "gram(s)",
+                Name = "گرم",
                 SystemKeyword = "grams",
-                Ratio = isMetric ? 1000M : 453.59237M,
-                DisplayOrder = isMetric ? 0 : 1
+                Ratio = 1000M,
+                DisplayOrder = 2
             }
         };
 
@@ -1394,8 +1375,8 @@ public partial class InstallationService
             AutoUpdateEnabled = false
         });
 
-        var baseDimension = isMetric ? "meters" : "inches";
-        var baseWeight = isMetric ? "kg" : "lb";
+        var baseDimension = "centimetres";
+        var baseWeight = "kg";
 
         await settingService.SaveSettingAsync(new MeasureSettings
         {

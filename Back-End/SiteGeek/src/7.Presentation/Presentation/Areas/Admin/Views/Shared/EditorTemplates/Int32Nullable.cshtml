@@ -4,8 +4,13 @@
     var postfix = "";
     if (ViewData.ContainsKey("postfix") && ViewData["postfix"] != null)
     {
-        postfix = ViewData["postfix"].ToString();
+        postfix = ViewData["postfix"].ToString() ?? "";
     }
+    var safePostfix = postfix.Replace("'", "");
+    var kendoFormat = string.IsNullOrWhiteSpace(safePostfix) ? "#" : $"# '{safePostfix}'";
+    var kendoFormatJson = System.Text.Json.JsonSerializer.Serialize(
+        kendoFormat,
+        new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 }
 <script>
     $(document).ready(function() {
@@ -14,7 +19,7 @@
             max: @Html.Raw(int.MaxValue),
             decimals: 0,
             restrictDecimals: true,
-            format: "# @postfix"
+            format: @Html.Raw(kendoFormatJson)
         });
     });
 </script>

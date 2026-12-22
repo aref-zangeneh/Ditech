@@ -4,8 +4,14 @@
     var postfix = "";
     if (ViewData.ContainsKey("postfix") && ViewData["postfix"] != null)
     {
-        postfix = ViewData["postfix"].ToString();
+        postfix = ViewData["postfix"].ToString() ?? "";
     }
+    var resolvedPostfix = postfix.Contains("IRR") ? T("Admin.ProductPrice.Postfix").Text : postfix;
+    var safePostfix = (resolvedPostfix ?? "").Replace("'", "");
+    var kendoFormat = string.IsNullOrWhiteSpace(safePostfix) ? "#.####" : $"#.#### '{safePostfix}'";
+    var kendoFormatJson = System.Text.Json.JsonSerializer.Serialize(
+        kendoFormat,
+        new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 }
 <script>
     $(document).ready(function () {
@@ -14,7 +20,7 @@
         max: @Html.Raw(decimal.MaxValue),
         decimals: 4,
         restrictDecimals: true,
-        format: "#. @(postfix.Contains("IRR") ? T("Admin.ProductPrice.Postfix") : postfix)"
+        format: @Html.Raw(kendoFormatJson)
         });
     });
 </script>
