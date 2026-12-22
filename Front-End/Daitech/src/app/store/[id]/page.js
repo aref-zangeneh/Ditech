@@ -278,10 +278,10 @@ export default function ProductDetailPage() {
           "پایه قابل تنظیم داخلی",
         ];
 
-  const showGiftBox =
-    typeof product.hasGift === "boolean" ? product.hasGift : Boolean(product.hasWarranty);
-  const giftTitle = product.giftTitle || "به‌همراه هدیه";
-  const giftImage = product.giftImage || "/images/portable-projector.png";
+  const showGiftBox = Boolean(product.hasGift);
+  const giftProductId = product.giftProductId || product.giftProducts?.[0]?.id || null;
+  const giftTitle = product.giftTitle || product.giftProducts?.[0]?.title || "به‌همراه هدیه";
+  const giftImage = product.giftImage || product.giftProducts?.[0]?.image || "/images/portable-projector.png";
 
   const quickAccessoryProducts =
     Array.isArray(product.quickAccessories) && product.quickAccessories.length > 0
@@ -892,22 +892,26 @@ export default function ProductDetailPage() {
                 </div>
 
                 {showGiftBox && (
-                  <div
-                    title={giftTitle}
-                    className="bg-white border border-[#E6E7EF] rounded-[14px] p-2 w-[92px] shrink-0 text-center space-y-2 shadow-[0_2px_8px_rgba(41,42,51,0.03)]"
+                  <Link
+                    href={giftProductId ? `/store/${giftProductId}` : "#"}
+                    title={`هدیه این محصول: ${giftTitle}`}
+                    className="bg-white border border-[#E6E7EF] hover:border-[#F57313] rounded-[14px] p-2 w-[108px] shrink-0 text-center space-y-1.5 shadow-[0_2px_8px_rgba(41,42,51,0.03)] transition-colors block"
                   >
                     <div className="bg-[#FFF3EB] text-[#F57313] rounded-[8px] py-1.5 px-1 flex flex-col items-center gap-1">
                       <img src="/images/icon/gift.svg" alt="gift" className="w-4 h-4" />
-                      <span className="text-[10px] font-[500]">به‌همراه هدیه</span>
+                      <span className="text-[10px] font-[600]">به‌همراه هدیه</span>
                     </div>
                     <div className="h-[46px] flex items-center justify-center px-1">
                       <img
                         src={giftImage}
                         alt={giftTitle}
-                        className="max-h-full max-w-full object-contain"
+                        className="max-h-full max-w-full object-contain rounded-[4px]"
                       />
                     </div>
-                  </div>
+                    <p className="text-[10px] font-[500] text-[#292A33] leading-[15px] line-clamp-2 px-0.5">
+                      {giftTitle}
+                    </p>
+                  </Link>
                 )}
               </div>
 

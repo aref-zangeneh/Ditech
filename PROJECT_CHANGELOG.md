@@ -306,3 +306,16 @@
   - در `SecurityController.cs` تزریق `ILogger` به `ILogger<SecurityController>` اصلاح شد و ریدایرکت‌های هاردکد شده به `https://sitegeek.com` در `AccessDenied` به نمایش View محلی تغییر یافتند.
   - در `StandardPermissionProvider.cs` مجوزهای جاافتادهٔ ادمین (`ManageCustomerClub`، `DeleteCustomerClub`، `ManageFestivals`، `ManageSMSAccounts`، `SendMarketingSMS`، `ManageSMSTemplates`، `ManageUrlRedirect`، `SellerInsertToCustomerClub`، `SellerApproveCustomerClub`) به لیست پیش‌فرض نقش `Administrators` اضافه شدند.
 - **تست خودکار:** فایل `Back-End/SiteGeek/tests/acl_and_gift_product_test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۴۷. اصلاح جهت نمایش محصول هدیه (`X -> Y`) و اتصال واقعی جدول `GiftProduct` به صفحهٔ محصول
+
+- **علت مشکل:**
+  - در `ProductService.cs` متد `HasGiftProductByProductId` به اشتباه `x.ProductId2 == productId` را چک می‌کرد (برعکس: روی محصول هدیه Y مقدار `true` می‌داد به‌جای محصول اصلی X).
+  - در `ProductsController.cs` (`6.API`) جدول `GiftProduct` اصلاً خوانده نمی‌شد و به جای آن یک هدیهٔ پیش‌فرض ساختگی («به‌همراه هدیه ویژه دای‌تک») برای همهٔ کالاهای دارای گارانتی برگردانده می‌شد.
+- **راه‌حل:**
+  - در `ProductService.cs` شرط `HasGiftProductByProductId` به `x.ProductId1 == productId` اصلاح شد.
+  - در `ProductsController.cs` (`GET /api/products/{id}`) مخزن `IRepository<GiftProduct>` تزریق شد تا برای محصول X (`ProductId1 == id`)، محصول(های) هدیهٔ واقعی Y (`ProductId2`) همراه با `id`، نام واقعی و تصویر واقعی آن‌ها برگردانده شود و برای محصولاتی که هدیه ندارند `hasGift = false` باشد.
+  - در `Front-End/Daitech/src/app/store/[id]/page.js` باکس «به‌همراه هدیه» فقط بر اساس `Boolean(product.hasGift)` نمایش داده می‌شود و تصویر، نام واقعی محصول هدیه (Y) و لینک مستقیم به صفحهٔ Y را نشان می‌دهد.
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/gift_product_direction_test.mjs` اضافه و اجرا شد.

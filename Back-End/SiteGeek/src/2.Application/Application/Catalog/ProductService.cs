@@ -4079,7 +4079,7 @@ public partial class ProductService : IProductService
 
     public async Task<bool> HasGiftProductByProductId(int productId, bool showHidden = false)
     {
-        return await _giftProductRepository.Table.AnyAsync(x => x.ProductId2 == productId);
+        return await _giftProductRepository.Table.AnyAsync(x => x.ProductId1 == productId);
     }
 
     public async Task<GiftProduct> GetGiftProductByIdAsync(int giftProductId)

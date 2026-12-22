@@ -30,6 +30,7 @@ public class ProductsController : ControllerBase
     private readonly IRepository<SpecificationAttributeOption> _specOptionRepository;
     private readonly IRepository<SpecificationAttribute> _specAttributeRepository;
     private readonly IRepository<RelatedProduct> _relatedProductRepository;
+    private readonly IRepository<GiftProduct> _giftProductRepository;
     private readonly IRepository<Guaranty> _guarantyRepository;
     private readonly IRepository<ProductAttribute> _productAttributeRepository;
     private readonly IRepository<ProductAttributeMapping> _productAttributeMappingRepository;
@@ -57,6 +58,7 @@ public class ProductsController : ControllerBase
         IRepository<SpecificationAttributeOption> specOptionRepository,
         IRepository<SpecificationAttribute> specAttributeRepository,
         IRepository<RelatedProduct> relatedProductRepository,
+        IRepository<GiftProduct> giftProductRepository,
         IRepository<Guaranty> guarantyRepository,
         IRepository<ProductAttribute> productAttributeRepository,
         IRepository<ProductAttributeMapping> productAttributeMappingRepository,
@@ -83,6 +85,7 @@ public class ProductsController : ControllerBase
         _specOptionRepository = specOptionRepository;
         _specAttributeRepository = specAttributeRepository;
         _relatedProductRepository = relatedProductRepository;
+        _giftProductRepository = giftProductRepository;
         _guarantyRepository = guarantyRepository;
         _productAttributeRepository = productAttributeRepository;
         _productAttributeMappingRepository = productAttributeMappingRepository;
@@ -923,26 +926,64 @@ public class ProductsController : ControllerBase
             dto.Highlights = BuildDefaultHighlights(dto);
         }
 
-        var giftAttr = productMetaAttrs.FirstOrDefault(a => a.Key == "GiftInfo");
-        if (giftAttr != null && !string.IsNullOrWhiteSpace(giftAttr.Value))
+        // Load real GiftProducts mapped to this product (ProductId1 == current product X -> ProductId2 == gift product Y)
+        var giftMappings = (await _giftProductRepository.GetAllAsync(
+            q => q.Where(gp => gp.ProductId1 == id).OrderBy(gp => gp.DisplayOrder).ThenBy(gp => gp.Id))).ToList();
+
+        if (giftMappings.Count > 0)
         {
-            try
+            var giftIds = giftMappings.Select(gp => gp.ProductId2).Distinct().ToList();
+            var giftEntities = (await _productRepository.GetAllAsync(
+                q => q.Where(p => giftIds.Contains(p.Id) && !p.Deleted && p.Published),
+                includeDeleted: false)).ToDictionary(p => p.Id);
+
+            var giftPicMap = (await _productPictureRepository.GetAllAsync(
+                q => q.Where(pp => giftIds.Contains(pp.ProductId))))
+                .GroupBy(pp => pp.ProductId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderBy(pp => pp.DisplayOrder).Select(pp => $"/api/pictures/{pp.PictureId}").FirstOrDefault() ?? string.Empty);
+
+            foreach (var gm in giftMappings)
             {
-                var giftObj = JsonConvert.DeserializeObject<ProductGiftInfo>(giftAttr.Value);
-                if (giftObj != null)
+                if (!giftEntities.TryGetValue(gm.ProductId2, out var gp))
+                    continue;
+                var gpImg = giftPicMap.TryGetValue(gp.Id, out var picUrl) && !string.IsNullOrWhiteSpace(picUrl)
+                    ? picUrl
+                    : (!string.IsNullOrWhiteSpace(gp.AdminComment) && gp.AdminComment.StartsWith("/") ? gp.AdminComment : "/images/portable-projector.png");
+                dto.GiftProducts.Add(new ProductGiftItemDto
                 {
-                    dto.HasGift = giftObj.HasGift;
-                    dto.GiftTitle = giftObj.Title ?? string.Empty;
-                    dto.GiftImage = giftObj.Image ?? string.Empty;
-                }
+                    Id = gp.Id,
+                    Title = gp.Name,
+                    Image = gpImg
+                });
             }
-            catch { }
+
+            if (dto.GiftProducts.Count > 0)
+            {
+                dto.HasGift = true;
+                dto.GiftProductId = dto.GiftProducts[0].Id;
+                dto.GiftTitle = dto.GiftProducts[0].Title;
+                dto.GiftImage = dto.GiftProducts[0].Image;
+            }
         }
-        else if (dto.HasWarranty && !dto.IsBundle)
+        else
         {
-            dto.HasGift = true;
-            dto.GiftTitle = "به‌همراه هدیه ویژه دای‌تک";
-            dto.GiftImage = "/images/portable-projector.png";
+            var giftAttr = productMetaAttrs.FirstOrDefault(a => a.Key == "GiftInfo");
+            if (giftAttr != null && !string.IsNullOrWhiteSpace(giftAttr.Value))
+            {
+                try
+                {
+                    var giftObj = JsonConvert.DeserializeObject<ProductGiftInfo>(giftAttr.Value);
+                    if (giftObj != null)
+                    {
+                        dto.HasGift = giftObj.HasGift;
+                        dto.GiftTitle = giftObj.Title ?? string.Empty;
+                        dto.GiftImage = giftObj.Image ?? string.Empty;
+                    }
+                }
+                catch { }
+            }
         }
 
         // Load Satisfaction Counts (GenericAttribute votes + baseline approved reviews)
@@ -1990,10 +2031,14 @@ public class ProductsController : ControllerBase
         public DateTime? DiscountEndDateUtc { get; set; }
         [JsonProperty("hasGift")]
         public bool HasGift { get; set; }
+        [JsonProperty("giftProductId")]
+        public int? GiftProductId { get; set; }
         [JsonProperty("giftTitle")]
         public string GiftTitle { get; set; } = string.Empty;
         [JsonProperty("giftImage")]
         public string GiftImage { get; set; } = string.Empty;
+        [JsonProperty("giftProducts")]
+        public List<ProductGiftItemDto> GiftProducts { get; set; } = new();
         [JsonProperty("highlights")]
         public List<string> Highlights { get; set; } = new();
         [JsonProperty("quickAccessories")]
@@ -2060,6 +2105,16 @@ public class ProductsController : ControllerBase
         public int? OffPercent { get; set; }
         [JsonProperty("isOutOfStock")]
         public bool IsOutOfStock { get; set; }
+    }
+
+    public sealed class ProductGiftItemDto
+    {
+        [JsonProperty("id")]
+        public int Id { get; set; }
+        [JsonProperty("title")]
+        public string Title { get; set; } = string.Empty;
+        [JsonProperty("image")]
+        public string Image { get; set; } = string.Empty;
     }
 
     private sealed class ProductGiftInfo
