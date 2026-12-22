@@ -284,7 +284,7 @@ public partial class PictureService : IPictureService
         //    return url = await _arvanService.GetServiceBucketUrl() + thumbFileName.Split('.')[0] + ".webp";
         //}
 
-        //url = "https://file.faresbazar.com/thumbs/";
+        //url = "https://file.ditech.ir/thumbs/";
         url = await GetImagesPathUrlAsync(storeLocation) + "thumbs/";
         if (_mediaSettings.MultipleThumbDirectories)
         {

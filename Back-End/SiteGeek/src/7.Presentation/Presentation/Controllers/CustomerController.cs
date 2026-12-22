@@ -1266,7 +1266,7 @@ namespace Presentation.Controllers
                 Job = customer.JobName,
                 NationalCode = customer.NationalCode,
                 Sheba = customer.IBANNumber,
-                Email = (customer.Email.Contains("@faresbazar.com") || customer.Email.Contains("@tikakala.com"))
+                Email = (customer.Email.Contains("@ditech.ir") || customer.Email.Contains("@tikakala.com"))
                     ? ""
                     : customer.Email
             };
@@ -1310,7 +1310,7 @@ namespace Presentation.Controllers
                 customer.IBANNumber = model.Sheba;
                 customer.JobName = model.Job;
                 customer.Email = string.IsNullOrEmpty(model.Email)
-                    ? customer.Username + "@faresbazar.com"
+                    ? customer.Username + "@ditech.ir"
                     : model.Email;
                 await _customerService.UpdateCustomerAsync(customer);
                 return Ok();

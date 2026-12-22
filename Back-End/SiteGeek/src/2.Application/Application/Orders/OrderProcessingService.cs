@@ -511,7 +511,7 @@ namespace Application.Orders
                 if (!string.IsNullOrEmpty(details.Customer.Username))
                 {
                     var customer = details.Customer;
-                    customer.Email = $"{customer.Username}@faresbazar.com";
+                    customer.Email = $"{customer.Username}@ditech.ir";
                     await _customerService.UpdateCustomerAsync(customer);
                 }
                 else
@@ -2895,7 +2895,7 @@ namespace Application.Orders
             }
 
             var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
-            string orderUrl = "https://faresbazar.com/Admin/Order/Edit/";
+            string orderUrl = "https://ditech.ir/Admin/Order/Edit/";
             var createdOn = await _dateTimeHelper.ConvertToUserTimeAsync(order.CreatedOnUtc, DateTimeKind.Utc);
             //createdOn = createdOn.AddHours(-1);
             string localTimeString = createdOn.ToString("yyyy-MM-dd | HH:mm");
