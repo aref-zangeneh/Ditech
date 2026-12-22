@@ -100,7 +100,7 @@ function CartPageContent() {
     filters: {},
   });
 
-  const { data: currentUser } = useCurrentUser();
+  const { data: currentUser, isLoading: checkingUser } = useCurrentUser();
   const isLoggedIn = Boolean(currentUser);
   const updateProfile = useUpdateProfile();
   const { data: liveAddresses = [] } = useAddresses();
@@ -141,6 +141,24 @@ function CartPageContent() {
       setStep(stepParam);
     }
   }, [stepParam]);
+
+  // Require login/register before accessing checkout steps (shipping / payment)
+  const redirectToLoginForCheckout = (targetStep = "shipping") => {
+    const callbackUrl = `/cart?step=${targetStep}`;
+    router.push(`/login?redirect=${encodeURIComponent(callbackUrl)}`);
+  };
+
+  useEffect(() => {
+    if (
+      !checkingUser &&
+      !isLoggedIn &&
+      !isDemoCheckout &&
+      (step === "shipping" || step === "payment")
+    ) {
+      const callbackUrl = `/cart?step=${step}`;
+      router.replace(`/login?redirect=${encodeURIComponent(callbackUrl)}`);
+    }
+  }, [checkingUser, isLoggedIn, isDemoCheckout, step, router]);
 
   // Buyer info state (Bill To — Single Buyer's Individual & Legal tax identities)
   const [buyerType, setBuyerType] = useState(
@@ -860,6 +878,23 @@ function CartPageContent() {
     );
   }
 
+  // Prevent flashing checkout steps while auth is loading or redirecting guest to /login
+  if (
+    !isDemoCheckout &&
+    (step === "shipping" || step === "payment") &&
+    (checkingUser || !isLoggedIn)
+  ) {
+    return (
+      <div className="max-w-[1340px] mx-auto px-4 py-12 yekanImp">
+        <div className="bg-white border border-[#E6E7EF] rounded-[20px] py-20 text-center text-[#6F7285] text-[14px]">
+          {checkingUser
+            ? "در حال بررسی وضعیت حساب کاربری..."
+            : "در حال انتقال به صفحه ورود و ثبت‌نام..."}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-[1340px] mx-auto px-4 py-6 sm:py-8 space-y-[32px] lg:space-y-[40px] yekanImp">
       {/* 3-Step Stepper — Hidden when cart is empty (Figma 603:1882) */}
@@ -867,6 +902,14 @@ function CartPageContent() {
         <CartStepIndicator
           currentStep={step}
           onStepChange={(nextStep) => {
+            if (
+              (nextStep === "shipping" || nextStep === "payment") &&
+              !isLoggedIn &&
+              !isDemoCheckout
+            ) {
+              redirectToLoginForCheckout(nextStep);
+              return;
+            }
             setErrorMsg("");
             setStep(nextStep);
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1031,10 +1074,18 @@ function CartPageContent() {
                 isSubmitting={placeOrder.isPending}
                 onNextStep={() => {
                   if (step === "basket") {
+                    if (!isLoggedIn && !isDemoCheckout) {
+                      redirectToLoginForCheckout("shipping");
+                      return;
+                    }
                     setErrorMsg("");
                     setStep("shipping");
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   } else if (step === "shipping") {
+                    if (!isLoggedIn && !isDemoCheckout) {
+                      redirectToLoginForCheckout("shipping");
+                      return;
+                    }
                     handleProceedFromShipping();
                   }
                 }}

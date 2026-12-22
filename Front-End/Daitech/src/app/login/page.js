@@ -175,7 +175,12 @@ function PasswordStrengthMeter({ password }) {
 function AuthPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirect") || "/";
+  const rawRedirect = searchParams.get("redirect") || "/";
+  const redirectTo =
+    rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
+      ? rawRedirect
+      : "/";
+  const isCheckoutRedirect = redirectTo.startsWith("/cart");
 
   const { data: currentUser, isLoading: checkingUser } = useCurrentUser();
   const { data: socialLinksData } = useSocialLinks({ placement: "login" });
@@ -222,6 +227,15 @@ function AuthPageContent() {
       router.replace(redirectTo);
     }
   }, [checkingUser, currentUser, step, router, redirectTo]);
+
+  // Auto-return to checkout shortly after signup/reset success when coming from /cart
+  useEffect(() => {
+    if (step !== "success" || !isCheckoutRedirect) return;
+    const id = setTimeout(() => {
+      router.replace(redirectTo);
+    }, 1200);
+    return () => clearTimeout(id);
+  }, [step, isCheckoutRedirect, redirectTo, router]);
 
   useEffect(() => {
     if (!isOtpStep || timer <= 0) return;
@@ -909,6 +923,11 @@ function AuthPageContent() {
                     ? "رمز عبور شما با موفقیت تغییر یافت!"
                     : "ثبت‌نام شما با موفقیت کامل شد!"}
                 </p>
+                {isCheckoutRedirect && (
+                  <p className="text-[12px] text-[#6F7285]">
+                    در حال بازگشت به ادامه فرآیند خرید...
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -919,10 +938,14 @@ function AuthPageContent() {
                   ورود به سایت
                 </Link>
                 <Link
-                  href="/profile"
+                  href={redirectTo !== "/" ? redirectTo : "/profile"}
                   className="h-[46px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650a] text-white text-[13px] font-[600] flex items-center justify-center transition-colors"
                 >
-                  تکمیل اطلاعات کاربری
+                  {isCheckoutRedirect
+                    ? "ادامه فرآیند خرید"
+                    : redirectTo !== "/"
+                    ? "ادامه"
+                    : "تکمیل اطلاعات کاربری"}
                 </Link>
               </div>
             </div>
