@@ -37,12 +37,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <QueryClientProvider client={queryClient}>
-          {!isAuthPage && (
-            <>
-              <Navbar />
-              <div className="border-b-[1px] border-solid border-[#E6E7EF]" />
-            </>
-          )}
+          {!isAuthPage && <Navbar />}
           <div className={needsBottomClearance ? "pb-[88px] lg:pb-0" : ""}>
             {children}
             {!isAuthPage && <Footer />}

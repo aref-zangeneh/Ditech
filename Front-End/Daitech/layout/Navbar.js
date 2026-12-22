@@ -193,10 +193,46 @@ const Navbar = () => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [headerVisible, setHeaderVisible] = useState(true);
+  const [isScrolled, setIsScrolled] = useState(false);
 
   const searchBoxRef = useRef(null);
   const searchInputRef = useRef(null);
   const mobileSearchInputRef = useRef(null);
+  const lastScrollYRef = useRef(0);
+
+  // Smart sticky header: hide on scroll down past header, reveal immediately on scroll up from anywhere
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    lastScrollYRef.current = Math.max(0, window.scrollY || 0);
+
+    const handleScroll = () => {
+      const currentY = Math.max(0, window.scrollY || 0);
+      const delta = currentY - lastScrollYRef.current;
+
+      setIsScrolled(currentY > 12);
+
+      if (currentY <= 120) {
+        setHeaderVisible(true);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      if (delta > 6) {
+        setHeaderVisible(false);
+        lastScrollYRef.current = currentY;
+      } else if (delta < -4) {
+        setHeaderVisible(true);
+        lastScrollYRef.current = currentY;
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  const shouldShowHeader =
+    headerVisible || focused || Boolean(activeMenu) || sideBarMenu || mobileSearchOpen;
 
   // Debounce search query for live suggestions API
   useEffect(() => {
@@ -507,8 +543,16 @@ const Navbar = () => {
   return (
     <>
       {/* ==================== DESKTOP HEADER ==================== */}
-      <div
-        className="relative lg:block hidden border-b border-[#E6E7EF]/70 bg-white z-40 yekanImp"
+      <header
+        data-testid="desktop-site-header"
+        data-header-visible={shouldShowHeader ? "true" : "false"}
+        className={`sticky top-0 lg:block hidden border-b border-[#E6E7EF] bg-white z-40 yekanImp transition-transform duration-300 ease-out will-change-transform ${
+          shouldShowHeader
+            ? isScrolled
+              ? "translate-y-0 shadow-[0_6px_24px_rgba(41,42,51,0.08)]"
+              : "translate-y-0"
+            : "-translate-y-full pointer-events-none"
+        }`}
         onMouseLeave={() => setActiveMenu(null)}
       >
         <nav className="relative max-w-[1340px] flex flex-col gap-[10px] mx-auto px-4 pt-5 pb-1">
@@ -814,10 +858,20 @@ const Navbar = () => {
             </div>
           )}
         </nav>
-      </div>
+      </header>
 
       {/* ==================== MOBILE / TABLET HEADER ==================== */}
-      <div className="lg:hidden flex flex-col px-4 py-3 w-full bg-white yekanImp">
+      <header
+        data-testid="mobile-site-header"
+        data-header-visible={shouldShowHeader ? "true" : "false"}
+        className={`sticky top-0 z-40 lg:hidden flex flex-col px-4 py-3 w-full bg-white border-b border-[#E6E7EF] yekanImp transition-transform duration-300 ease-out will-change-transform ${
+          shouldShowHeader
+            ? isScrolled
+              ? "translate-y-0 shadow-[0_6px_24px_rgba(41,42,51,0.08)]"
+              : "translate-y-0"
+            : "-translate-y-full pointer-events-none"
+        }`}
+      >
         <div className="flex justify-between items-center gap-2 w-full h-[52px]">
           {/* Right: Menu Drawer + Search Trigger (44×44 touch targets per Figma 1447:11580) */}
           <div className="flex items-center gap-2 shrink-0">
@@ -877,6 +931,7 @@ const Navbar = () => {
             </Link>
           </div>
         </div>
+      </header>
 
         {/* ==================== MOBILE FULL-SCREEN SEARCH OVERLAY (Figma 1118:7684 & 1118:7326) ==================== */}
         {mobileSearchOpen && (
@@ -1165,7 +1220,6 @@ const Navbar = () => {
             </div>
           </div>
         )}
-      </div>
     </>
   );
 };
