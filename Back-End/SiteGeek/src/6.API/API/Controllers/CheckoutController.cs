@@ -43,6 +43,7 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
     private readonly IRepository<WalletHistory> _walletHistoryRepository;
     private readonly IRepository<CrossSellProduct> _crossSellRepository;
+    private readonly IRepository<GiftProduct> _giftProductRepository;
     private readonly IRepository<Setting> _settingRepository;
     private readonly IRepository<GenericAttribute> _genericAttributeRepository;
     private readonly IConfiguration _configuration;
@@ -86,6 +87,7 @@ public class CheckoutController : ControllerBase
         IRepository<RewardPointsHistory> rewardPointsRepository,
         IRepository<WalletHistory> walletHistoryRepository,
         IRepository<CrossSellProduct> crossSellRepository,
+        IRepository<GiftProduct> giftProductRepository,
         IRepository<Setting> settingRepository,
         IRepository<GenericAttribute> genericAttributeRepository,
         IConfiguration configuration)
@@ -108,6 +110,7 @@ public class CheckoutController : ControllerBase
         _rewardPointsRepository = rewardPointsRepository;
         _walletHistoryRepository = walletHistoryRepository;
         _crossSellRepository = crossSellRepository;
+        _giftProductRepository = giftProductRepository;
         _settingRepository = settingRepository;
         _genericAttributeRepository = genericAttributeRepository;
         _configuration = configuration;
@@ -1471,8 +1474,60 @@ public class CheckoutController : ControllerBase
                 quantity = entry.Cart.Quantity,
                 unitPrice = entry.UnitPrice,
                 lineTotal = entry.UnitPrice * entry.Cart.Quantity,
-                image = await ResolveProductImageAsync(entry.Product)
+                image = await ResolveProductImageAsync(entry.Product),
+                isGift = false
             });
+
+            // Attach free GiftProduct OrderItems linked to this main product (ProductId1 -> ProductId2)
+            var giftMappingsForEntry = (await _giftProductRepository.GetAllAsync(
+                q => q.Where(gp => gp.ProductId1 == entry.Product.Id).OrderBy(gp => gp.DisplayOrder).ThenBy(gp => gp.Id)))
+                .ToList();
+            if (giftMappingsForEntry.Count > 0)
+            {
+                var giftProdIds = giftMappingsForEntry.Select(g => g.ProductId2).Distinct().ToList();
+                var giftProdLookup = (await _productRepository.GetAllAsync(
+                    q => q.Where(p => giftProdIds.Contains(p.Id) && !p.Deleted && p.Published),
+                    includeDeleted: false)).ToDictionary(p => p.Id);
+
+                foreach (var gm in giftMappingsForEntry)
+                {
+                    if (!giftProdLookup.TryGetValue(gm.ProductId2, out var gp))
+                        continue;
+
+                    var giftOi = new OrderItem
+                    {
+                        OrderItemGuid = Guid.NewGuid(),
+                        OrderId = order.Id,
+                        ProductId = gp.Id,
+                        Quantity = entry.Cart.Quantity,
+                        UnitPriceInclTax = 0m,
+                        UnitPriceExclTax = 0m,
+                        PriceInclTax = 0m,
+                        PriceExclTax = 0m,
+                        DiscountAmountInclTax = gp.Price * entry.Cart.Quantity,
+                        DiscountAmountExclTax = gp.Price * entry.Cart.Quantity,
+                        OriginalProductCost = gp.ProductCost,
+                        AttributeDescription = $"هدیه رایگان همراه با {entry.Product.Name}",
+                        AttributesXml = string.Empty,
+                        DownloadCount = 0,
+                        IsDownloadActivated = false
+                    };
+                    await _orderItemRepository.InsertAsync(giftOi, publishEvent: false);
+
+                    responseItems.Add(new
+                    {
+                        productId = gp.Id,
+                        title = gp.Name,
+                        sku = gp.Sku ?? string.Empty,
+                        variantLabel = $"هدیه رایگان همراه با {entry.Product.Name}",
+                        quantity = entry.Cart.Quantity,
+                        unitPrice = 0m,
+                        lineTotal = 0m,
+                        image = await ResolveProductImageAsync(gp),
+                        isGift = true
+                    });
+                }
+            }
         }
 
         customer.HasShoppingCartItems = false;

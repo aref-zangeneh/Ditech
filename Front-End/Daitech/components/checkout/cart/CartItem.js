@@ -176,12 +176,13 @@ export default function CartItem({
     setImgSrc(initialImg);
   }, [initialImg]);
 
+  const isGift = Boolean(item?.isGift);
   const quantity = Math.max(1, Number(item.quantity || 1));
   const unitOriginal = Number(item.price || 0);
-  const unitEffective = Number(item.effectivePrice ?? unitOriginal);
-  const lineTotal = Number(item.lineTotal ?? unitEffective * quantity);
+  const unitEffective = isGift ? 0 : Number(item.effectivePrice ?? unitOriginal);
+  const lineTotal = isGift ? 0 : Number(item.lineTotal ?? unitEffective * quantity);
   const oldLineTotal = unitOriginal * quantity;
-  const hasOff = unitOriginal > unitEffective && oldLineTotal > lineTotal;
+  const hasOff = !isGift && unitOriginal > unitEffective && oldLineTotal > lineTotal;
   const canIncrement =
     !item.stockQuantity || Number(item.stockQuantity) <= 0
       ? true
@@ -189,6 +190,86 @@ export default function CartItem({
 
   const productHref = `/store/${item.productId}`;
   const warrantyText = item.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک";
+
+  if (isGift) {
+    return (
+      <article
+        data-testid="cart-gift-item"
+        className="bg-[#FAFDFB] border border-[#BBF7D0] rounded-[20px] p-[16px] md:p-[20px] lg:p-[24px] yekanImp transition-colors"
+      >
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-[16px] md:gap-[20px]">
+          {/* Right: Compact Gift Product Image */}
+          <Link
+            href={productHref}
+            className="w-[96px] h-[96px] md:w-[120px] md:h-[120px] shrink-0 self-start md:self-center flex items-center justify-center rounded-[12px] bg-white border border-[#E6E7EF] p-2 overflow-hidden"
+          >
+            <img
+              src={imgSrc}
+              alt={item.title}
+              onError={() => {
+                if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
+              }}
+              className="max-w-full max-h-full w-auto h-auto object-contain"
+            />
+          </Link>
+
+          {/* Center: Gift Badge + Title + Linked Main Product + Quantity */}
+          <div className="flex-1 min-w-0 flex flex-col gap-[10px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 bg-[#FFF3EB] border border-[#F57313]/30 text-[#F57313] px-2.5 py-1 rounded-full text-[11px] font-[600]">
+                <img src="/images/icon/gift.svg" alt="" className="w-3.5 h-3.5 shrink-0" />
+                <span>هدیه رایگان</span>
+              </span>
+              <span className="inline-flex items-center bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] px-2.5 py-1 rounded-full text-[11px] font-[600]">
+                تعداد: {formatPrice(quantity)} عدد
+              </span>
+            </div>
+
+            <Link
+              href={productHref}
+              className="text-[14px] font-[600] text-[#292A33] hover:text-[#F57313] leading-[24px] line-clamp-2 transition-colors"
+            >
+              {item.title}
+            </Link>
+
+            {item.giftForTitle && (
+              <p className="text-[12px] text-[#6F7285] leading-[20px]">
+                هدیه همراه با خرید:{" "}
+                <span className="font-[500] text-[#292A33]">{item.giftForTitle}</span>
+              </p>
+            )}
+          </div>
+
+          {/* Left: Crossed-out Original Value + Bold Free Badge */}
+          <div className="flex md:flex-col items-center md:items-end justify-between md:justify-center gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-[#E6E7EF]">
+            {oldLineTotal > 0 && (
+              <span className="text-[12px] font-[400] text-[#6F7285] line-through decoration-[#6F7285] whitespace-nowrap">
+                {formatPrice(oldLineTotal)} تومان
+              </span>
+            )}
+            <div className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#ECFDF3] border border-[#BBF7D0] px-3.5 py-2 text-[#15803D] whitespace-nowrap">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <span className="text-[14px] font-[700]">رایگان</span>
+              <span className="text-[11px] font-[500] text-[#15803D]/80">(بدون هزینه)</span>
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className="bg-white border border-[#E6E7EF] rounded-[20px] p-[16px] md:p-[24px] lg:p-[30px] yekanImp transition-colors">

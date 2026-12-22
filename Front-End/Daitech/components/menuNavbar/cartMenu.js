@@ -86,10 +86,15 @@ const CartMenu = ({ setCartHover }) => {
                     />
                   </Link>
                   <div className="min-w-0 flex-1 text-right">
+                    {item.isGift && (
+                      <span className="inline-flex items-center gap-1 bg-[#FFF3EB] text-[#F57313] text-[10px] font-[600] px-2 py-0.5 rounded-full mb-1">
+                        هدیه رایگان
+                      </span>
+                    )}
                     <Link
                       href={`/store/${item.productId}`}
                       onClick={() => setCartHover(false)}
-                      className="text-[12px] text-[#292A33] hover:text-[#F57313] font-[500] line-clamp-2 leading-[1.6]"
+                      className="text-[12px] text-[#292A33] hover:text-[#F57313] font-[500] line-clamp-2 leading-[1.6] block"
                     >
                       {item.title}
                     </Link>
@@ -103,52 +108,65 @@ const CartMenu = ({ setCartHover }) => {
 
                 {/* Bottom Row: Price on Right + Stepper on Left */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] text-[#F57313] font-[600] faNum">
-                    {formatPrice(item.effectivePrice || 0)}{" "}
-                    <span className="text-[11px] font-[400]">تومان</span>
-                  </span>
+                  {item.isGift ? (
+                    <>
+                      <span className="text-[12px] text-[#15803D] bg-[#ECFDF3] border border-[#BBF7D0] px-2 py-0.5 rounded-[6px] font-[700]">
+                        رایگان (بدون هزینه)
+                      </span>
+                      <span className="text-[11px] text-[#6F7285] faNum">
+                        تعداد: {toPersianDigits(item.quantity)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-[13px] text-[#F57313] font-[600] faNum">
+                        {formatPrice(item.effectivePrice || 0)}{" "}
+                        <span className="text-[11px] font-[400]">تومان</span>
+                      </span>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={updateItem.isPending || removeItem.isPending}
-                      onClick={() =>
-                        item.quantity <= 1
-                          ? removeItem.mutate(item.id)
-                          : updateItem.mutate({
-                              id: item.id,
-                              quantity: item.quantity - 1,
-                            })
-                      }
-                      className="w-[32px] h-[32px] border border-[#E6E7EF] hover:border-red-300 bg-[#F1F1FB] rounded-[8px] flex items-center justify-center cursor-pointer"
-                      title={item.quantity <= 1 ? "حذف" : "کاهش تعداد"}
-                    >
-                      {item.quantity <= 1 ? (
-                        <Image src={Trash} alt="حذف" width={15} height={15} />
-                      ) : (
-                        <span className="text-[#292A33] font-bold text-xs">
-                          −
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={updateItem.isPending || removeItem.isPending}
+                          onClick={() =>
+                            item.quantity <= 1
+                              ? removeItem.mutate(item.id)
+                              : updateItem.mutate({
+                                  id: item.id,
+                                  quantity: item.quantity - 1,
+                                })
+                          }
+                          className="w-[32px] h-[32px] border border-[#E6E7EF] hover:border-red-300 bg-[#F1F1FB] rounded-[8px] flex items-center justify-center cursor-pointer"
+                          title={item.quantity <= 1 ? "حذف" : "کاهش تعداد"}
+                        >
+                          {item.quantity <= 1 ? (
+                            <Image src={Trash} alt="حذف" width={15} height={15} />
+                          ) : (
+                            <span className="text-[#292A33] font-bold text-xs">
+                              −
+                            </span>
+                          )}
+                        </button>
+                        <span className="min-w-[32px] h-[32px] px-2 border border-[#E6E7EF] rounded-[8px] text-[#292A33] text-[12px] font-[600] flex items-center justify-center faNum">
+                          {toPersianDigits(item.quantity)}
                         </span>
-                      )}
-                    </button>
-                    <span className="min-w-[32px] h-[32px] px-2 border border-[#E6E7EF] rounded-[8px] text-[#292A33] text-[12px] font-[600] flex items-center justify-center faNum">
-                      {toPersianDigits(item.quantity)}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={updateItem.isPending}
-                      onClick={() =>
-                        updateItem.mutate({
-                          id: item.id,
-                          quantity: item.quantity + 1,
-                        })
-                      }
-                      className="w-[32px] h-[32px] border border-[#E6E7EF] hover:border-[#F57313] bg-[#F1F1FB] rounded-[8px] flex items-center justify-center cursor-pointer"
-                      title="افزایش تعداد"
-                    >
-                      <Image src={Plus} alt="افزایش" width={15} height={15} />
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          disabled={updateItem.isPending}
+                          onClick={() =>
+                            updateItem.mutate({
+                              id: item.id,
+                              quantity: item.quantity + 1,
+                            })
+                          }
+                          className="w-[32px] h-[32px] border border-[#E6E7EF] hover:border-[#F57313] bg-[#F1F1FB] rounded-[8px] flex items-center justify-center cursor-pointer"
+                          title="افزایش تعداد"
+                        >
+                          <Image src={Plus} alt="افزایش" width={15} height={15} />
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

@@ -33,6 +33,7 @@ public class StorefrontController : ControllerBase
     private readonly IRepository<ProductReviewHelpfulness> _reviewHelpfulnessRepository;
     private readonly IRepository<Guaranty> _guarantyRepository;
     private readonly IRepository<CrossSellProduct> _crossSellRepository;
+    private readonly IRepository<GiftProduct> _giftProductRepository;
     private readonly IRepository<Setting> _settingRepository;
     private readonly IRepository<Discount> _discountRepository;
     private readonly IRepository<DiscountProductMapping> _discountProductMappingRepository;
@@ -52,6 +53,7 @@ public class StorefrontController : ControllerBase
         IRepository<ProductReviewHelpfulness> reviewHelpfulnessRepository,
         IRepository<Guaranty> guarantyRepository,
         IRepository<CrossSellProduct> crossSellRepository,
+        IRepository<GiftProduct> giftProductRepository,
         IRepository<Setting> settingRepository,
         IRepository<Discount> discountRepository,
         IRepository<DiscountProductMapping> discountProductMappingRepository,
@@ -70,6 +72,7 @@ public class StorefrontController : ControllerBase
         _reviewHelpfulnessRepository = reviewHelpfulnessRepository;
         _guarantyRepository = guarantyRepository;
         _crossSellRepository = crossSellRepository;
+        _giftProductRepository = giftProductRepository;
         _settingRepository = settingRepository;
         _discountRepository = discountRepository;
         _discountProductMappingRepository = discountProductMappingRepository;
@@ -356,6 +359,33 @@ public class StorefrontController : ControllerBase
         }
         var activeProdDiscounts = await LoadActiveProductDiscountMapAsync(products.Values);
 
+        // Load linked GiftProducts for all cart products (ProductId1 == main product -> ProductId2 == free gift)
+        var giftMappingsByMainProduct = new Dictionary<int, List<GiftProduct>>();
+        var giftProductsMap = new Dictionary<int, Product>();
+        if (productIds.Count > 0)
+        {
+            var giftMappings = (await _giftProductRepository.GetAllAsync(
+                q => q.Where(gp => productIds.Contains(gp.ProductId1)).OrderBy(gp => gp.DisplayOrder).ThenBy(gp => gp.Id)))
+                .ToList();
+            foreach (var gm in giftMappings)
+            {
+                if (!giftMappingsByMainProduct.TryGetValue(gm.ProductId1, out var list))
+                {
+                    list = new List<GiftProduct>();
+                    giftMappingsByMainProduct[gm.ProductId1] = list;
+                }
+                list.Add(gm);
+            }
+
+            var giftProductIds = giftMappings.Select(gm => gm.ProductId2).Distinct().ToList();
+            if (giftProductIds.Count > 0)
+            {
+                giftProductsMap = (await _productRepository.GetAllAsync(
+                    q => q.Where(p => giftProductIds.Contains(p.Id) && !p.Deleted && p.Published),
+                    includeDeleted: false)).ToDictionary(p => p.Id);
+            }
+        }
+
         var items = new List<object>();
         var lineTotalsByProduct = new List<(int ProductId, decimal LineTotal)>();
         decimal totalPrice = 0;
@@ -430,8 +460,40 @@ public class StorefrontController : ControllerBase
                 stockQuantity = stockQty,
                 isBundle = p.ProductTypeId == (int)ProductType.GroupedProduct,
                 warrantyTitle,
-                lineTotal
+                lineTotal,
+                isGift = false
             });
+
+            if (giftMappingsByMainProduct.TryGetValue(p.Id, out var linkedGifts))
+            {
+                foreach (var gm in linkedGifts)
+                {
+                    if (!giftProductsMap.TryGetValue(gm.ProductId2, out var gp))
+                        continue;
+
+                    var giftUnitOriginal = gp.OldPrice > gp.Price ? gp.OldPrice : gp.Price;
+                    items.Add(new
+                    {
+                        id = $"gift-{item.Id}-{gp.Id}",
+                        productId = gp.Id,
+                        title = gp.Name,
+                        sku = gp.Sku ?? string.Empty,
+                        variantLabel = string.Empty,
+                        attributesXml = string.Empty,
+                        image = await ResolveProductImageAsync(gp),
+                        price = giftUnitOriginal,
+                        effectivePrice = 0m,
+                        quantity = item.Quantity,
+                        stockQuantity = gp.StockQuantity,
+                        isBundle = false,
+                        warrantyTitle = "هدیه رایگان همراه با خرید محصول اصلی",
+                        lineTotal = 0m,
+                        isGift = true,
+                        giftForProductId = p.Id,
+                        giftForTitle = p.Name
+                    });
+                }
+            }
         }
 
         // Cross-sell / multi-product 5% extra discount on the complementary (lower-priced) line item
