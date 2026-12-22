@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useProduct } from "@/hooks/useProduct";
@@ -8,6 +8,7 @@ import { useProducts } from "@/hooks/useProducts";
 import { useBrands } from "@/hooks/useBrands";
 import { useCurrentUser } from "@/hooks/useAuth";
 import {
+  useCart,
   useWishlist,
   useToggleWishlist,
   useAddToCart,
@@ -130,6 +131,14 @@ export default function ProductDetailPage() {
     sort: "latest",
     filters: {},
   });
+
+  const { data: cartData } = useCart();
+  const inCartQty = useMemo(() => {
+    const items = Array.isArray(cartData?.items) ? cartData.items : [];
+    return items
+      .filter((item) => Number(item.productId) === Number(product?.id))
+      .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  }, [cartData, product?.id]);
 
   if (isLoading) {
     return (
@@ -1245,6 +1254,8 @@ export default function ProductDetailPage() {
         buyDisabled={buyDisabled}
         addToCartPending={addToCart.isPending}
         onAddToCart={handleAddToCart}
+        cartFeedback={cartFeedback}
+        inCartQty={inCartQty}
         specRows={specRows}
         bundleItems={bundleItems}
         reviews={reviews}

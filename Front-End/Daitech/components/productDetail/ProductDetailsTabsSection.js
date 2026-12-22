@@ -116,6 +116,8 @@ export default function ProductDetailsTabsSection({
   buyDisabled,
   addToCartPending,
   onAddToCart,
+  cartFeedback = null,
+  inCartQty = 0,
   specRows = [],
   bundleItems = [],
   reviews = [],
@@ -327,6 +329,7 @@ export default function ProductDetailsTabsSection({
     }
   };
 
+  const sidebarJustAdded = Boolean(cartFeedback?.ok);
   const sidebarBuyLabel = product.callForPrice
     ? "تماس برای قیمت"
     : product.disableBuyButton
@@ -335,6 +338,10 @@ export default function ProductDetailsTabsSection({
     ? "ناموجود"
     : addToCartPending
     ? "در حال افزودن..."
+    : sidebarJustAdded
+    ? "به سبد خرید اضافه شد"
+    : inCartQty > 0
+    ? "افزودن یک عدد دیگر"
     : "افزودن به سبد";
 
   const sortLabels = {
@@ -464,14 +471,84 @@ export default function ProductDetailsTabsSection({
               </div>
             </div>
 
-            <button
-              type="button"
-              disabled={buyDisabled || addToCartPending}
-              onClick={onAddToCart}
-              className="w-full h-[50px] bg-[#F57313] hover:bg-[#e2650c] disabled:bg-gray-300 text-white rounded-[10px] text-[13px] font-[600] cursor-pointer transition-colors"
-            >
-              {sidebarBuyLabel}
-            </button>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={buyDisabled || addToCartPending}
+                onClick={onAddToCart}
+                className={`w-full h-[50px] disabled:bg-gray-300 text-white rounded-[10px] text-[13px] font-[600] cursor-pointer transition-all duration-200 flex items-center justify-center gap-2 ${
+                  sidebarJustAdded
+                    ? "bg-[#14C753] hover:bg-[#12b34a]"
+                    : "bg-[#F57313] hover:bg-[#e2650c]"
+                }`}
+              >
+                {sidebarJustAdded && (
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                )}
+                <span>{sidebarBuyLabel}</span>
+              </button>
+
+              {inCartQty > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[#ECFDF3] border border-[#BBF7D0] px-3 py-2.5 text-[12px]">
+                  <span className="inline-flex items-center gap-1.5 font-[500] text-[#15803D]">
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="shrink-0"
+                      aria-hidden="true"
+                    >
+                      <path d="M20 6 9 17l-5-5" />
+                    </svg>
+                    <span>در سبد شما ({formatPrice(inCartQty)} عدد)</span>
+                  </span>
+                  <Link
+                    href="/cart"
+                    className="inline-flex items-center gap-0.5 font-[600] text-[#F57313] hover:underline whitespace-nowrap"
+                  >
+                    <span>مشاهده سبد</span>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="shrink-0"
+                      aria-hidden="true"
+                    >
+                      <path d="m15 18-6-6 6-6" />
+                    </svg>
+                  </Link>
+                </div>
+              )}
+
+              {cartFeedback && !cartFeedback.ok && (
+                <div className="text-center text-[12px] rounded-[10px] py-2 px-2.5 border text-red-600 bg-red-50 border-red-200">
+                  {cartFeedback.msg}
+                </div>
+              )}
+            </div>
           </div>
         </aside>
 
