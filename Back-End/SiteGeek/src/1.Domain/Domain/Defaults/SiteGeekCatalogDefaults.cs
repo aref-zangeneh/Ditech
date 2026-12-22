@@ -224,9 +224,9 @@ public static partial class SiteGeekCatalogDefaults
 
 
     /// <summary>
-    /// 
+    /// Gets a key for caching gift products by product identifier
     /// </summary>
-    public static CacheKey GiftProductsCacheKey => new CacheKey("SiteGeek.relatedproduct.byproduct.{0}-{1}", GiftProductsPrefix);
+    public static CacheKey GiftProductsCacheKey => new CacheKey("SiteGeek.giftproduct.byproduct.{0}-{1}", GiftProductsPrefix);
 
     /// <summary>
     /// 
@@ -251,7 +251,7 @@ public static partial class SiteGeekCatalogDefaults
     /// <summary>
     ///
     /// </summary>
-    public static string FestivalProductsPrefix => "SiteGeek.efstivalproduct.byproduct.{0}";
+    public static string FestivalProductsPrefix => "SiteGeek.festivalproduct.byproduct.{0}";
 
     /// <summary>
     /// Key for "related" product identifiers displayed on the product details page

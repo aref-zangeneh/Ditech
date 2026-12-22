@@ -17,9 +17,9 @@ public partial class GiftProductBuilder : EntityBuilder<GiftProduct>
     public override void MapEntity(CreateTableExpressionBuilder table)
     {
         table
-            .WithColumn(nameof(GiftProduct.ProductId1)).AsString(400).NotNullable()
-            .WithColumn(nameof(GiftProduct.ProductId2)).AsString(400).Nullable()
-            .WithColumn(nameof(GiftProduct.DisplayOrder)).AsString(400).Nullable();
+            .WithColumn(nameof(GiftProduct.ProductId1)).AsInt32().NotNullable()
+            .WithColumn(nameof(GiftProduct.ProductId2)).AsInt32().NotNullable()
+            .WithColumn(nameof(GiftProduct.DisplayOrder)).AsInt32().NotNullable();
     }
 
     #endregion

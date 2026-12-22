@@ -250,6 +250,7 @@ namespace Application.Security
         public virtual async Task UpdatePermissionRecordAsync(PermissionRecord permission)
         {
             await _permissionRecordRepository.UpdateAsync(permission);
+            await ClearPermissionCacheAsync();
         }
 
         /// <summary>
@@ -260,6 +261,14 @@ namespace Application.Security
         public virtual async Task DeletePermissionRecordAsync(PermissionRecord permission)
         {
             await _permissionRecordRepository.DeleteAsync(permission);
+            await ClearPermissionCacheAsync();
+        }
+
+        private async Task ClearPermissionCacheAsync()
+        {
+            await _staticCacheManager.RemoveByPrefixAsync("SiteGeek.permissionrecord.");
+            await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<PermissionRecord>.AllPrefix);
+            await _staticCacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<PermissionRecordCustomerRoleMapping>.Prefix);
         }
 
         /// <summary>
@@ -405,6 +414,7 @@ namespace Application.Security
                 return;
 
             await _permissionRecordCustomerRoleMappingRepository.DeleteAsync(mapping);
+            await ClearPermissionCacheAsync();
         }
 
         /// <summary>
@@ -415,6 +425,7 @@ namespace Application.Security
         public virtual async Task InsertPermissionRecordCustomerRoleMappingAsync(PermissionRecordCustomerRoleMapping permissionRecordCustomerRoleMapping)
         {
             await _permissionRecordCustomerRoleMappingRepository.InsertAsync(permissionRecordCustomerRoleMapping);
+            await ClearPermissionCacheAsync();
         }
 
         /// <summary>

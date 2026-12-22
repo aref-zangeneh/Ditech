@@ -291,3 +291,18 @@
   - از هر جای صفحه به محض اسکرول به سمت بالا، هدر بلافاصله با سایهٔ ظریف به پایین می‌آید و در دسترس قرار می‌گیرد (`translate-y-0`).
   - هنگام باز بودن منوها، باکس جستجو یا منوی کشویی موبایل، هدر مخفی نمی‌شود و مودال‌های تمام‌صفحهٔ موبایل از والد `transform` جدا شدند تا `position: fixed` بدون اختلال عمل کند.
 - **تست خودکار:** فایل `Front-End/Daitech/tests/sticky_reveal_header.test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۴۶. رفع کامل باگ مجوز «محصول هدیه» (GiftProduct) و اصلاح سیستم ACL پنل ادمین
+
+- **علت اصلی خطای «شما مجوز لازم جهت اجرای عملیات انتخابی را ندارید» هنگام افزودن محصول هدیه:**
+  - در `ProductController.cs` متد `[HttpPost] GiftProductAddPopup(AddGiftProductModel model)` یک خط `return AccessDeniedView();` بدون شرط در ابتدای متد (قبل از بررسی مجوز `ManageProducts`) هاردکد شده بود!
+  - علاوه بر آن، در `GiftProductBuilder.cs` و جدول PostgreSQL `"GiftProduct"` ستون‌های `ProductId1`، `ProductId2` و `DisplayOrder` به اشتباه از نوع `AsString(400)` / `citext` تعریف شده بودند که با مدل `int` در C# ناسازگار بود (خطای `NpgsqlDbType 'Varchar'`) و به `AsInt32().NotNullable()` / `integer NOT NULL` اصلاح شدند.
+  - همچنین در `SiteGeekCatalogDefaults.cs` کلید کش `GiftProductsCacheKey` به اشتباه با `RelatedProductsCacheKey` یکسان بود (`SiteGeek.relatedproduct.byproduct.{0}-{1}`) که هم باعث نمایش‌ندادن هدیهٔ جدید و هم خطای `InvalidCastException` در لیست محصولات مرتبط می‌شد؛ به `SiteGeek.giftproduct.byproduct.{0}-{1}` اصلاح شد.
+  - در `ProductModelFactory.cs` خط `return new GiftProductListModel();` زودهنگام از ابتدای `PrepareGiftProductListModelAsync` حذف شد و در `ProductService.cs` ابطال کش `GiftProduct` در `Insert/Update/Delete` اضافه شد.
+- **اصلاحات کامل سیستم ACL (`PermissionService`, `SecurityController`, `StandardPermissionProvider`):**
+  - در `PermissionService.cs` متد `ClearPermissionCacheAsync()` به `InsertPermissionRecordCustomerRoleMappingAsync`، `DeletePermissionRecordCustomerRoleMappingAsync`، `UpdatePermissionRecordAsync` و `DeletePermissionRecordAsync` اضافه شد تا هرگونه تغییر مجوز در `/Admin/Security/Permissions` بلافاصله بدون کشِ قدیمی اعمال شود.
+  - در `SecurityController.cs` تزریق `ILogger` به `ILogger<SecurityController>` اصلاح شد و ریدایرکت‌های هاردکد شده به `https://sitegeek.com` در `AccessDenied` به نمایش View محلی تغییر یافتند.
+  - در `StandardPermissionProvider.cs` مجوزهای جاافتادهٔ ادمین (`ManageCustomerClub`، `DeleteCustomerClub`، `ManageFestivals`، `ManageSMSAccounts`، `SendMarketingSMS`، `ManageSMSTemplates`، `ManageUrlRedirect`، `SellerInsertToCustomerClub`، `SellerApproveCustomerClub`) به لیست پیش‌فرض نقش `Administrators` اضافه شدند.
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/acl_and_gift_product_test.mjs` اضافه و اجرا شد.

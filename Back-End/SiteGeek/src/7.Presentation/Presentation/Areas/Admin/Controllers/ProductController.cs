@@ -1886,23 +1886,26 @@ namespace Presentation.Areas.Admin.Controllers
         [FormValueRequired("save")]
         public virtual async Task<IActionResult> GiftProductAddPopup(AddGiftProductModel model)
         {
-            return AccessDeniedView();
-
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
                 return AccessDeniedView();
 
-            var selectedProducts = await _productService.GetProductsByIdsAsync(model.SelectedProductIds.ToArray());
+            var selectedIds = model.SelectedProductIds?.ToArray() ?? Array.Empty<int>();
+            var selectedProducts = selectedIds.Length > 0
+                ? await _productService.GetProductsByIdsAsync(selectedIds)
+                : new List<Product>();
             if (selectedProducts.Any())
             {
-                //var existingGiftProducts = await _productService.GetGiftProductsByProductId1Async(model.ProductId, showHidden: true);
+                var existingGiftProducts = await _productService.GetGiftProductsByProductId1Async(model.ProductId, showHidden: true);
+                var productName1 = await _productService.GetProductByIdAsync(model.ProductId);
+                var activityTemplate = await _localizationService.GetResourceAsync("ActivityLog.AddGiftToProduct");
                 foreach (var product in selectedProducts)
                 {
                     //a vendor should have access only to his products
                     if (await _workContext.GetCurrentVendorAsync() != null && product.VendorId != (await _workContext.GetCurrentVendorAsync()).Id)
                         continue;
 
-                    //if (_productService.FindGiftProduct(existingGiftProducts, model.ProductId, product.Id) != null)
-                    //    continue;
+                    if (_productService.FindGiftProduct(existingGiftProducts, model.ProductId, product.Id) != null)
+                        continue;
 
                     await _productService.InsertGiftProductAsync(new GiftProduct
                     {
@@ -1911,12 +1914,10 @@ namespace Presentation.Areas.Admin.Controllers
                         DisplayOrder = 1
                     });
 
-                    var productName1 = await _productService.GetProductByIdAsync(model.ProductId);
-                    //var productName2 = await _productService.GetProductByIdAsync(product.Id);
-                    await _customerActivityService.InsertActivityAsync("AddGiftToProduct",
-                        string.Format(await _localizationService.GetResourceAsync
-                        ("ActivityLog.AddGiftToProduct"), product.Name), productName1);
-
+                    var comment = !string.IsNullOrEmpty(activityTemplate) && activityTemplate.Contains("{0}")
+                        ? string.Format(activityTemplate, product.Name)
+                        : $"محصول هدیه '{product.Name}' اضافه شد";
+                    await _customerActivityService.InsertActivityAsync("AddGiftToProduct", comment, productName1);
                 }
             }
 

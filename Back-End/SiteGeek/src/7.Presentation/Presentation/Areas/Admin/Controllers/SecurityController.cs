@@ -17,7 +17,7 @@ namespace Presentation.Areas.Admin.Controllers
 
         private readonly ICustomerService _customerService;
         private readonly ILocalizationService _localizationService;
-        private readonly ILogger _logger;
+        private readonly ILogger<SecurityController> _logger;
         private readonly INotificationService _notificationService;
         private readonly IPermissionService _permissionService;
         private readonly ISecurityModelFactory _securityModelFactory;
@@ -29,7 +29,7 @@ namespace Presentation.Areas.Admin.Controllers
 
         public SecurityController(ICustomerService customerService,
             ILocalizationService localizationService,
-            ILogger logger,
+            ILogger<SecurityController> logger,
             INotificationService notificationService,
             IPermissionService permissionService,
             ISecurityModelFactory securityModelFactory,
@@ -53,20 +53,18 @@ namespace Presentation.Areas.Admin.Controllers
             var currentCustomer = await _workContext.GetCurrentCustomerAsync();
             if (currentCustomer == null || await _customerService.IsGuestAsync(currentCustomer))
             {
-                _logger.Log(LogLevel.Information, $"Access denied to anonymous request on {pageUrl}");
-                return Redirect("https://sitegeek.com?access=no&user=guest");
-                //return View();
+                _logger.LogInformation("Access denied to anonymous request on {PageUrl}", pageUrl);
+                return View();
             }
 
             if (await _permissionService.AuthorizeAsync(StandardPermissionProvider.AccessAdminPanel))
             {
-                _logger.Log(LogLevel.Information, $"Access denied to anonymous request on {pageUrl}");
+                _logger.LogInformation("Access denied to admin user '{Email}' on {PageUrl}", currentCustomer.Email, pageUrl);
                 return View();
             }
 
-            _logger.Log(LogLevel.Information, $"Access denied to user #{currentCustomer.Email} '{currentCustomer.Email}' on {pageUrl}");
-            return Redirect("https://sitegeek.com?access=no&user=r");
-            //return View();
+            _logger.LogInformation("Access denied to user '{Email}' on {PageUrl}", currentCustomer.Email, pageUrl);
+            return View();
         }
 
         public virtual async Task<IActionResult> Permissions()

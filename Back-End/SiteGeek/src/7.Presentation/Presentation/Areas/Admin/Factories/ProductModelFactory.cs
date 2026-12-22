@@ -1569,9 +1569,6 @@ namespace Presentation.Areas.Admin.Factories
         /// </returns>
         public virtual async Task<GiftProductListModel> PrepareGiftProductListModelAsync(GiftProductSearchModel searchModel, Product product)
         {
-            //throw new ArgumentNullException(nameof(searchModel));
-            return new GiftProductListModel();
-
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 

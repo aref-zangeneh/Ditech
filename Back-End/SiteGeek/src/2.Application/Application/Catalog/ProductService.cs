@@ -4044,6 +4044,7 @@ public partial class ProductService : IProductService
     public async Task DeleteGiftProductAsync(GiftProduct giftProduct)
     {
         await _giftProductRepository.DeleteAsync(giftProduct);
+        await _staticCacheManager.RemoveByPrefixAsync("SiteGeek.giftproduct.byproduct.");
     }
 
     public async Task<IList<GiftProduct>> GetGiftProductsByProductId1Async(int productId, bool showHidden = false)
@@ -4078,11 +4079,7 @@ public partial class ProductService : IProductService
 
     public async Task<bool> HasGiftProductByProductId(int productId, bool showHidden = false)
     {
-        var query = _giftProductRepository.Table.AnyAsync(x => x.ProductId2 == productId);
-
-        var giftProducts = await _staticCacheManager.GetAsync(_staticCacheManager.PrepareKeyForDefaultCache(SiteGeekCatalogDefaults.GiftProductsCacheKey, productId, showHidden), async () => await query);
-
-        return giftProducts;
+        return await _giftProductRepository.Table.AnyAsync(x => x.ProductId2 == productId);
     }
 
     public async Task<GiftProduct> GetGiftProductByIdAsync(int giftProductId)
@@ -4093,11 +4090,13 @@ public partial class ProductService : IProductService
     public async Task InsertGiftProductAsync(GiftProduct giftProduct)
     {
         await _giftProductRepository.InsertAsync(giftProduct);
+        await _staticCacheManager.RemoveByPrefixAsync("SiteGeek.giftproduct.byproduct.");
     }
 
     public async Task UpdateGiftProductAsync(GiftProduct giftProduct)
     {
         await _giftProductRepository.UpdateAsync(giftProduct);
+        await _staticCacheManager.RemoveByPrefixAsync("SiteGeek.giftproduct.byproduct.");
     }
 
     public GiftProduct FindGiftProduct(IList<GiftProduct> source, int productId1, int productId2)
