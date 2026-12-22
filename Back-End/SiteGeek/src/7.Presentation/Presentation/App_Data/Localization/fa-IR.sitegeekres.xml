@@ -18350,7 +18350,7 @@
     <Value>غیرفعال کردن دکمه خرید</Value>
   </LocaleResource>
   <LocaleResource Name="Enums.SiteGeek.Domain.Catalog.LowStockActivity.Nothing">
-    <Value>هیچ‌کام</Value>
+    <Value>هیچ‌کدام</Value>
   </LocaleResource>
   <LocaleResource Name="Enums.SiteGeek.Domain.Catalog.LowStockActivity.Unpublish">
     <Value>عدم انتشار</Value>

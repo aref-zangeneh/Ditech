@@ -833,3 +833,118 @@ html[dir="rtl"] .input-group > .k-widget.k-numerictextbox:first-child .k-numeric
 
 
 
+/* ============================================================================
+   Product Create/Edit Minimalist Form Controls (#product-form & #product-inventory-area)
+   ============================================================================ */
+#product-form .form-group.row {
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+#product-inventory-area .form-group.row,
+#product-shipping .form-group.row {
+  padding: 8px 0;
+  margin-bottom: 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+#product-inventory-area .form-group.row:last-child,
+#product-shipping .form-group.row:last-child {
+  border-bottom: none;
+}
+
+#product-form .label-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  margin-bottom: 0;
+}
+
+#product-form .label-wrapper label.col-form-label {
+  padding-top: 0;
+  padding-bottom: 0;
+  font-weight: 500;
+  color: #334155;
+}
+
+#product-form select.form-control,
+#product-form input.form-control:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+  height: 40px !important;
+  min-height: 40px !important;
+  max-width: 440px;
+  border: 1px solid #dde3ec !important;
+  border-radius: 10px !important;
+  background-color: #ffffff !important;
+  color: #1e293b !important;
+  font-size: 13px !important;
+  padding: 6px 14px !important;
+  box-shadow: none !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#product-form select.form-control {
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  padding: 0 14px 0 36px !important;
+  line-height: 38px !important;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: left 12px center !important;
+  background-size: 14px 14px !important;
+}
+
+#product-form select.form-control:focus,
+#product-form input.form-control:not([type="checkbox"]):not([type="radio"]):focus {
+  border-color: #F57313 !important;
+  box-shadow: 0 0 0 3px rgba(245, 115, 19, 0.12) !important;
+  outline: none !important;
+}
+
+#product-form .k-widget.k-numerictextbox {
+  max-width: 440px !important;
+  width: 100% !important;
+}
+
+#product-form .k-numerictextbox .k-numeric-wrap {
+  height: 40px !important;
+  border: 1px solid #dde3ec !important;
+  border-radius: 10px !important;
+  background-color: #ffffff !important;
+  box-shadow: none !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#product-form .k-numerictextbox .k-numeric-wrap.k-state-focused {
+  border-color: #F57313 !important;
+  box-shadow: 0 0 0 3px rgba(245, 115, 19, 0.12) !important;
+}
+
+#product-form .k-numerictextbox .k-numeric-wrap > .k-input {
+  height: 38px !important;
+  line-height: 38px !important;
+  font-size: 13px !important;
+  color: #1e293b !important;
+  padding: 0 12px !important;
+}
+
+#product-form input[type="checkbox"].check-box,
+#product-inventory-area input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #F57313;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+#product-inventory-area .nested-setting {
+  background: #f8fafc;
+  border: 1px solid #e9edf4;
+  border-radius: 12px;
+  padding: 6px 16px;
+  margin: 8px 0 12px;
+}

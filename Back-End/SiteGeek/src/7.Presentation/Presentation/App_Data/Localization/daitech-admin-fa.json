@@ -921,7 +921,7 @@
   "enums.domain.entities.catalog.enums.giftcardtype.physical": "فیزیکی",
   "enums.domain.entities.catalog.enums.giftcardtype.virtual": "مجازی",
   "enums.domain.entities.catalog.enums.lowstockactivity.disablebuybutton": "غیرفعال کردن دکمه خرید",
-  "enums.domain.entities.catalog.enums.lowstockactivity.nothing": "هیچ‌کام",
+  "enums.domain.entities.catalog.enums.lowstockactivity.nothing": "هیچ‌کدام",
   "enums.domain.entities.catalog.enums.lowstockactivity.unpublish": "عدم انتشار",
   "enums.domain.entities.catalog.enums.manageinventorymethod.dontmanagestock": "ردیابی نکردن موجودی انبار",
   "enums.domain.entities.catalog.enums.manageinventorymethod.managestock": "ردیابی موجودی انبار",
