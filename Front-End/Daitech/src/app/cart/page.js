@@ -101,6 +101,7 @@ function CartPageContent() {
   });
 
   const { data: currentUser } = useCurrentUser();
+  const isLoggedIn = Boolean(currentUser);
   const updateProfile = useUpdateProfile();
   const { data: liveAddresses = [] } = useAddresses();
   const createAddress = useCreateAddress();
@@ -388,6 +389,9 @@ function CartPageContent() {
     : wishlistData?.productIds || [];
 
   const loyalty = useMemo(() => {
+    if (!isLoggedIn) {
+      return null;
+    }
     if (isFilledPreviewMode) {
       return {
         tierName: extrasData?.loyalty?.tierName || "سطح برنزی",
@@ -404,7 +408,7 @@ function CartPageContent() {
         tierDiscount: subtotal >= 1000000 ? 50000 : 0,
       }
     );
-  }, [isFilledPreviewMode, extrasData, subtotal]);
+  }, [isLoggedIn, isFilledPreviewMode, extrasData, subtotal]);
 
   const upsells = useMemo(() => {
     const inCartProductIds = new Set(items.map((it) => Number(it.productId)));
@@ -514,7 +518,7 @@ function CartPageContent() {
 
   const shippingCost =
     step === "basket" || !selectedAddress ? 0 : Number(activeShippingMethod.cost || 0);
-  const clubDiscount = Number(loyalty.tierDiscount || 0);
+  const clubDiscount = isLoggedIn ? Number(loyalty?.tierDiscount || 0) : 0;
   const upsellExtraDiscount = useMemo(() => {
     if (isFilledPreviewMode) {
       const distinctIds = new Set(items.map((it) => Number(it.productId)));
@@ -1046,8 +1050,8 @@ function CartPageContent() {
                 onPlaceOrder={handlePlaceOrder}
               />
 
-              {/* Customer Club / Loyalty Card — shown on Basket & Shipping (Figma 555:3838 & 621:3856), hidden on Payment (669:2980) */}
-              {step !== "payment" && (
+              {/* Customer Club / Loyalty Card — only shown when user is logged in, on Basket & Shipping steps */}
+              {isLoggedIn && loyalty && step !== "payment" && (
                 <CartRankingBox
                   tierName={loyalty.tierName}
                   pointsBalance={loyalty.pointsBalance}
