@@ -75,6 +75,17 @@ else
 {
     <!link rel="stylesheet" href="/css/admin/daitech-rtl.css?v=daitech10" />
     <script>
+        window.formatDaitechNumber = function (val) {
+            if (val === null || val === undefined || val === '') return '';
+            var str = String(val).trim();
+            if (!str) return '';
+            // If already contains thousands separator or non-numeric currency text (e.g., "439,000,000 ریال"), return as-is
+            if (/[,٬]/.test(str)) return str;
+            var num = Number(str);
+            if (!Number.isFinite(num)) return str;
+            return num.toLocaleString('en-US', { maximumFractionDigits: 4 });
+        };
+
         (function () {
             function normalizePersianString(str) {
                 if (!str) return str;

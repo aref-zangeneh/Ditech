@@ -103,7 +103,8 @@
 
             <script>
                 function renderProductAttributesCombinationsColumnPrice(data, type, row, meta) {
-                    return (data) ? Number.parseFloat(data).toFixed(2) : '';
+                    if (data === null || data === undefined || data === '') return '';
+                    return '<span dir="ltr" style="display:inline-block;font-variant-numeric:tabular-nums;">' + window.formatDaitechNumber(data) + '</span>';
                 }
 
                 function renderProductAttributesCombinationsColumnAttributesXml(data, type, row, meta) {
@@ -115,10 +116,14 @@
                     return '<button type="button" onclick=\"javascript:OpenWindow(\'@Url.Content("~/Admin/Product/ProductAttributeCombinationEditPopup/")' + data + '?btnId=btnRefreshCombinations&formId=product-form\', 800, 700, true); return false;\" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</button>';
                 }
                 function renderColumnPrice(data, type, row, meta) {
-                    return (row.ProductTypeId != @((int)ProductType.GroupedProduct) ) ? data : null;
+                    if (row.ProductTypeId == @((int)ProductType.GroupedProduct)) return null;
+                    if (data === null || data === undefined || data === '') return '';
+                    return '<span dir="ltr" style="display:inline-block;font-variant-numeric:tabular-nums;font-weight:600;color:#1e293b;">' + window.formatDaitechNumber(data) + '</span>';
                 }
 				function renderColumnOldPrice(data, type, row, meta) {
-                    return (row.ProductTypeId != @((int)ProductType.GroupedProduct) ) ? data : null;
+                    if (row.ProductTypeId == @((int)ProductType.GroupedProduct)) return null;
+                    if (data === null || data === undefined || data === '') return '';
+                    return '<span dir="ltr" style="display:inline-block;font-variant-numeric:tabular-nums;color:#64748b;">' + window.formatDaitechNumber(data) + '</span>';
                 }
             </script>
 

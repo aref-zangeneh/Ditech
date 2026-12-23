@@ -396,3 +396,16 @@
     - همگام‌سازی خودکار با فیلد مخفی `name="Color"` جهت ثبت دقیق در دیتابیس.
   - باگ معکوس بودن شرط `Selected` در `ProductModelFactory.cs` برای رنگ انتخاب‌شده نیز اصلاح شد.
 - **تست خودکار:** فایل `Back-End/SiteGeek/tests/product_color_picker_test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۵۴. یکپارچه‌سازی نمایش قیمت با جداکننده سه رقم سه رقم در تمام پنل ادمین
+
+- **ورودی‌های عددی Kendo NumericTextBox (`Decimal.cshtml`, `DecimalNullable.cshtml`, `Double.cshtml`):**
+  - فرمت از `#.####` (بدون جداکننده هزارگان) به **`#,##0.####`** تغییر یافت تا تمامی قیمت‌ها، هزینه‌ها، تخفیف‌ها و مقادیر عددی در صفحات ساخت/ویرایش محصول، تخفیف، سفارش، کارت هدیه و تنظیمات به‌صورت تمیز و سه‌رقم‌سه‌رقم جدا نمایش داده شوند (مثلاً `439,000,000 ریال`).
+- **جداول لیست محصولات و ترکیب ویژگی‌ها (`_AdminScripts.cshtml`, `Product/List.cshtml`, `_CreateOrUpdate.ProductAttributes.Combinations.cshtml`):**
+  - تابع کمکی سراسری `window.formatDaitechNumber` در `_AdminScripts.cshtml` اضافه شد.
+  - رندررهای قیمت (`renderColumnPrice`، `renderColumnOldPrice` و `renderProductAttributesCombinationsColumnPrice`) به نمایش تمیز `dir="ltr"` با `tabular-nums` و جداکنندهٔ سه‌رقم‌سه‌رقم ارتقا یافتند.
+- **ارز پایه (`Currency`):**
+  - `ریال ایران (IRR)` با فرمت `#,##0 ریال` فعال و تایید شده است (بنابراین `PriceFormatter` در لیست سفارشات، کارت‌های هدیه، کیف پول، گزارش‌ها و سبدهای خرید نیز به‌طور خودکار سه‌رقم‌سه‌رقم نمایش می‌دهد).
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/admin_price_formatting_test.mjs` اضافه و اجرا شد.

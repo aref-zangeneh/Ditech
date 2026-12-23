@@ -27,9 +27,12 @@
     // These must be defined FIRST in global scope before DataTables initialization
     // ==========================================================================
     
-    // Render price column - hide for grouped products
+    // Render price column - hide for grouped products, always 3-digit grouped
     function renderColumnPrice(data, type, row, meta) {
-        return (row.ProductTypeId != @((int)ProductType.GroupedProduct)) ? data : null;
+        if (row.ProductTypeId == @((int)ProductType.GroupedProduct)) return null;
+        if (data === null || data === undefined || data === '') return '';
+        if (type !== 'display') return data;
+        return '<span dir="ltr" style="display:inline-block;font-variant-numeric:tabular-nums;font-weight:600;color:#1e293b;">' + window.formatDaitechNumber(data) + '</span>';
     }
 
     // Render product attributes combinations with warnings

@@ -8,7 +8,7 @@
     }
     var resolvedPostfix = postfix.Contains("IRR") ? T("Admin.ProductPrice.Postfix").Text : postfix;
     var safePostfix = (resolvedPostfix ?? "").Replace("'", "");
-    var kendoFormat = string.IsNullOrWhiteSpace(safePostfix) ? "#.####" : $"#.#### '{safePostfix}'";
+    var kendoFormat = string.IsNullOrWhiteSpace(safePostfix) ? "#,##0.####" : $"#,##0.#### '{safePostfix}'";
     var kendoFormatJson = System.Text.Json.JsonSerializer.Serialize(
         kendoFormat,
         new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
