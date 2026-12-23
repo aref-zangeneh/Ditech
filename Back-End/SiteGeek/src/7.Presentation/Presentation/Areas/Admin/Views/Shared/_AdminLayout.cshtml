@@ -198,10 +198,10 @@
         <div class="main-footer">
             <div class="container-fluid">
                 <div class="col-md-12">
-                    <div class="row">
+                    <div class="row align-items-center">
                         @if (!storeInformationSettings.HidePoweredBySiteGeek)
                         {
-                            <div class="col-md-4 col-xs-12 text-md-left text-center">
+                            <div class="col-md-4 col-xs-12 text-md-right text-center">
                                 پنل مدیریت فروشگاه تخصصی <a href="@Url.Content("~/Admin")" style="color: #F57313; font-weight: 600;">دای‌تک (DaiTech)</a>
                             </div>
                         }
@@ -210,23 +210,78 @@
                             <div class="col-md-4 col-xs-12"></div>
                         }
                         @{
-                            var tehranNow = await dateTimeHelper.ConvertToUserTimeAsync(DateTime.Now);
+                            var workingLangFooter = await workContext.GetWorkingLanguageAsync();
+                            var supportRtl = (workingLangFooter == null || workingLangFooter.Rtl) && !localizationSettings.IgnoreRtlPropertyForAdminArea;
+                            var serverUtc = DateTime.UtcNow;
                             var pc = new PersianCalendar();
-                            var shamsiFooter = $"{pc.GetYear(tehranNow):0000}/{pc.GetMonth(tehranNow):00}/{pc.GetDayOfMonth(tehranNow):00} — {tehranNow:HH:mm}";
+                            var initialShamsi = $"{pc.GetYear(serverUtc):0000}/{pc.GetMonth(serverUtc):00}/{pc.GetDayOfMonth(serverUtc):00} — {serverUtc:HH:mm:ss}";
                             string ToFa(string s) => s
                                 .Replace('0', '۰').Replace('1', '۱').Replace('2', '۲').Replace('3', '۳').Replace('4', '۴')
                                 .Replace('5', '۵').Replace('6', '۶').Replace('7', '۷').Replace('8', '۸').Replace('9', '۹');
                         }
                         <div class="col-md-4 col-xs-12 text-center">
-                            @ToFa(shamsiFooter)
+                            <span id="daitech-footer-clock"
+                                  data-rtl="@(supportRtl ? "true" : "false")"
+                                  style="font-variant-numeric: tabular-nums; direction: ltr; display: inline-block;">
+                                @(supportRtl ? ToFa(initialShamsi) : serverUtc.ToString("yyyy/MM/dd — HH:mm:ss"))
+                            </span>
                         </div>
                         <div class="col-md-4 col-xs-12 text-md-left text-center">
-                            <b>دای‌تک • نسخه @ToFa(SiteGeekVersion.FULL_VERSION)</b>
+                            <b>دای‌تک • نسخه @(supportRtl ? ToFa(SiteGeekVersion.FULL_VERSION) : SiteGeekVersion.FULL_VERSION)</b>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
+        <script>
+            (function () {
+                var el = document.getElementById('daitech-footer-clock');
+                if (!el) return;
+                var isRtl = el.getAttribute('data-rtl') === 'true';
+                var faDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+                function toFa(str) {
+                    return String(str).replace(/\d/g, function (d) { return faDigits[Number(d)]; });
+                }
+                function pad2(n) {
+                    return (n < 10 ? '0' : '') + n;
+                }
+                var jalaliFmt = null;
+                try {
+                    jalaliFmt = new Intl.DateTimeFormat('en-US-u-ca-persian', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit'
+                    });
+                } catch (_) {}
+
+                function formatClientNow() {
+                    var now = new Date();
+                    var timePart = pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ':' + pad2(now.getSeconds());
+                    if (isRtl && jalaliFmt) {
+                        var parts = jalaliFmt.formatToParts(now);
+                        var y = '', m = '', d = '';
+                        for (var i = 0; i < parts.length; i++) {
+                            if (parts[i].type === 'year') y = parts[i].value.replace(/\D/g, '').padStart(4, '0');
+                            else if (parts[i].type === 'month') m = parts[i].value.replace(/\D/g, '').padStart(2, '0');
+                            else if (parts[i].type === 'day') d = parts[i].value.replace(/\D/g, '').padStart(2, '0');
+                        }
+                        if (y && m && d) {
+                            return toFa(y + '/' + m + '/' + d + ' — ' + timePart);
+                        }
+                    }
+                    var gDate = now.getFullYear() + '/' + pad2(now.getMonth() + 1) + '/' + pad2(now.getDate());
+                    var combined = gDate + ' — ' + timePart;
+                    return isRtl ? toFa(combined) : combined;
+                }
+
+                function updateFooterClock() {
+                    el.textContent = formatClientNow();
+                }
+
+                updateFooterClock();
+                setInterval(updateFooterClock, 1000);
+            })();
+        </script>
     </div>
 
     <script>

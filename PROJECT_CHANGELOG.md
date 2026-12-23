@@ -439,3 +439,13 @@
   - رکوردهای ساختگی محصول شماره `9` از جداول `Product_SpecificationAttribute_Mapping` (۴ ردیف) و `GenericAttribute` (۱ ردیف `Highlights`) پاکسازی شدند.
   - ساخت شناسه جعلی `DT-${product.id}` در نبود `SKU` از صفحه محصول حذف شد.
 - **تست خودکار:** فایل `Front-End/Daitech/tests/pdp_no_fake_fallbacks.test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۵۷. هماهنگ‌سازی ساعت و چیدمان فوتر پنل ادمین با زمان سیستم کاربر
+
+- **ساعت زنده فوتر (`_AdminLayout.cshtml`):**
+  - محاسبهٔ ایستا با زمان سرور (`dateTimeHelper.ConvertToUserTimeAsync(DateTime.Now)`) حذف شد تا ساعت فوتر دیگر به تایم‌زون سرور/کانتینر وابسته نباشد.
+  - اکنون `#daitech-footer-clock` به‌صورت زنده (به‌روزرسانی هر ۱ ثانیه) تاریخ شمسی (`Intl.DateTimeFormat('en-US-u-ca-persian')`) و ساعت محلی سیستم کاربر (`new Date()`) را نمایش می‌دهد (در حالت انگلیسی نیز تاریخ میلادی و ارقام لاتین نمایش داده می‌شود).
+  - تراز سه ستون فوتر در دسکتاپ راست‌چین اصلاح شد (`text-md-right` / `text-center` / `text-md-left`).
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/admin_footer_clock_test.mjs` اضافه و اجرا شد.
