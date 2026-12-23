@@ -126,6 +126,7 @@ public static partial class DaitechPersianLocalizationSeeder
             await EnsureIranProvincesSeededAsync(scope.ServiceProvider, cacheManager);
             await EnsureSuperAdminPermissionsAsync(scope.ServiceProvider, cacheManager);
             await EnsureMetricMeasuresAsync(scope.ServiceProvider, cacheManager);
+            await EnsureOfficeMachineColorsSeededAsync(scope.ServiceProvider, cacheManager);
         }
         catch (Exception ex)
         {
@@ -488,6 +489,100 @@ public static partial class DaitechPersianLocalizationSeeder
         catch (Exception ex)
         {
             Console.WriteLine($"[DaitechPersianLocalizationSeeder] Metric measures sync warning: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Ensures the standard 'رنگ' ProductAttribute and all 18 professional office machine
+    /// predefined colors with accurate hex ColorCode values exist in PostgreSQL (idempotent).
+    /// </summary>
+    private static async Task EnsureOfficeMachineColorsSeededAsync(IServiceProvider sp, IStaticCacheManager? cacheManager)
+    {
+        try
+        {
+            var attrRepo = sp.GetService<IRepository<Domain.Entities.Catalog.ProductAttribute>>();
+            var predefRepo = sp.GetService<IRepository<Domain.Entities.Catalog.PredefinedProductAttributeValue>>();
+            if (attrRepo == null || predefRepo == null)
+                return;
+
+            var allAttrs = (await attrRepo.GetAllAsync(q => q)).ToList();
+            var colorAttr = allAttrs.FirstOrDefault(a =>
+                string.Equals(a.Name?.Trim(), "رنگ", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(a.Name?.Trim(), "Color", StringComparison.OrdinalIgnoreCase));
+
+            if (colorAttr == null)
+            {
+                colorAttr = new Domain.Entities.Catalog.ProductAttribute
+                {
+                    Name = "رنگ",
+                    Description = "انتخاب رنگ بدنه محصول"
+                };
+                await attrRepo.InsertAsync(colorAttr, publishEvent: false);
+            }
+
+            var existing = (await predefRepo.GetAllAsync(
+                q => q.Where(v => v.ProductAttributeId == colorAttr.Id))).ToList();
+            var existingByName = existing.ToDictionary(v => (v.Name ?? string.Empty).Trim(), v => v, StringComparer.OrdinalIgnoreCase);
+
+            var officeColors = new (string Name, string Hex, bool IsPreSelected, int DisplayOrder)[]
+            {
+                ("سفید", "#FFFFFF", true, 1),
+                ("مشکی", "#111827", false, 2),
+                ("مشکی مات", "#1F2937", false, 3),
+                ("مشکی پیانویی (براق)", "#0A0A0A", false, 4),
+                ("خاکستری روشن", "#D1D5DB", false, 5),
+                ("خاکستری (طوسی)", "#6B7280", false, 6),
+                ("نوک‌مدادی (خاکستری تیره)", "#374151", false, 7),
+                ("نقره‌ای", "#C0C0C0", false, 8),
+                ("تیتانیومی (خاکستری فضایی)", "#525866", false, 9),
+                ("سفید صدفی (شیری)", "#F5F5F0", false, 10),
+                ("کرم اداری (بژ)", "#E5DEC9", false, 11),
+                ("سفید و مشکی", "#2D3138", false, 12),
+                ("سفید و خاکستری", "#9CA3AF", false, 13),
+                ("سرمه‌ای", "#1E3A5F", false, 14),
+                ("آبی کاربنی", "#2563EB", false, 15),
+                ("قرمز", "#DC2626", false, 16),
+                ("طلایی شامپاینی", "#D4AF37", false, 17),
+                ("سبز زیتونی اداری", "#2F6F4E", false, 18),
+            };
+
+            var inserted = 0;
+            foreach (var (name, hex, isPre, order) in officeColors)
+            {
+                if (existingByName.TryGetValue(name, out var found))
+                {
+                    if (string.IsNullOrWhiteSpace(found.ColorCode))
+                    {
+                        found.ColorCode = hex;
+                        await predefRepo.UpdateAsync(found, publishEvent: false);
+                    }
+                    continue;
+                }
+
+                await predefRepo.InsertAsync(new Domain.Entities.Catalog.PredefinedProductAttributeValue
+                {
+                    ProductAttributeId = colorAttr.Id,
+                    Name = name,
+                    ColorCode = hex,
+                    PriceAdjustment = 0m,
+                    PriceAdjustmentUsePercentage = false,
+                    WeightAdjustment = 0m,
+                    Cost = 0m,
+                    IsPreSelected = isPre,
+                    DisplayOrder = order
+                }, publishEvent: false);
+                inserted++;
+            }
+
+            if (inserted > 0 && cacheManager != null)
+            {
+                await cacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<Domain.Entities.Catalog.PredefinedProductAttributeValue>.Prefix);
+                Console.WriteLine($"[DaitechPersianLocalizationSeeder] Seeded {inserted} office machine colors for ProductAttribute '{colorAttr.Name}' (Id={colorAttr.Id}).");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DaitechPersianLocalizationSeeder] Office colors seed warning: {ex.Message}");
         }
     }
 }

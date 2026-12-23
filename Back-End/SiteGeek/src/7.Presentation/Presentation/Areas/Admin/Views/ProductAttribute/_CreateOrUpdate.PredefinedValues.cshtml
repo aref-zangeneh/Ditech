@@ -23,6 +23,13 @@
                     Title = T("Admin.Catalog.Attributes.ProductAttributes.PredefinedValues.Fields.Name").Text,
                     Width = "200"
                 },
+                new ColumnProperty(nameof(PredefinedProductAttributeValueModel.ColorCode))
+                {
+                    Title = "کد رنگ",
+                    Width = "140",
+                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                    Render = new RenderCustom("renderColumnColorCode")
+                },
                 new ColumnProperty(nameof(PredefinedProductAttributeValueModel.PriceAdjustmentStr))
                 {
                     Title = T("Admin.Catalog.Attributes.ProductAttributes.PredefinedValues.Fields.PriceAdjustment").Text,
@@ -64,6 +71,14 @@
         })
     
         <script>
+            function renderColumnColorCode(data, type, row, meta) {
+                if (!data) return '<span style="color:#94a3b8;">—</span>';
+                var safeHex = $('<div>').text(data).html();
+                return '<span style="display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border:1px solid #e2e8f0;border-radius:999px;background:#f8fafc;font-size:12px;direction:ltr;">' +
+                    '<span style="width:14px;height:14px;border-radius:50%;display:inline-block;border:1px solid rgba(15,23,42,0.18);background:' + safeHex + ';"></span>' +
+                    '<code style="color:#334155;font-size:11.5px;">' + safeHex + '</code>' +
+                    '</span>';
+            }
             function renderColumnEdit(data, type, row, meta) {
                 return '<button onclick=\"javascript:OpenWindow(\'@Url.Content("~/Admin/ProductAttribute/PredefinedProductAttributeValueEditPopup/")' + data + '?btnId=btnRefresh&formId=productattribute-form\', 800, 750, true); return false;\" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</button>';
             }
