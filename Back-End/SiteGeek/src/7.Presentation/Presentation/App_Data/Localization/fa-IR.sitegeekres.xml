@@ -967,13 +967,13 @@
     <Value>حداکثر طول</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Catalog.Attributes.CheckoutAttributes.Fields.MaxLength.Hint">
-    <Value>حداکثر طول را مشخص کنید. جهت صرفنظر از اعتبارسنجی می‌توانید این فیلد را خالی رها کنید.</Value>
+    <Value>حداکثر طول را مشخص کنید. جهت صرف نظر از اعتبارسنجی می‌توانید این فیلد را خالی رها کنید.</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Catalog.Attributes.CheckoutAttributes.Fields.MinLength">
     <Value>حداکثر طول</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Catalog.Attributes.CheckoutAttributes.Fields.MinLength.Hint">
-    <Value>حداقل طول را مشخص کنید. جهت صرفنظر از اعتبارسنجی می‌توانید این فیلد را خالی رها کنید.</Value>
+    <Value>حداقل طول را مشخص کنید. جهت صرف نظر از اعتبارسنجی می‌توانید این فیلد را خالی رها کنید.</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Catalog.Attributes.CheckoutAttributes.Fields.Name">
     <Value>نام</Value>
@@ -2263,7 +2263,7 @@
     <Value>آیا مطمئن هستید؟</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Common.Cancel">
-    <Value>صرفنظر</Value>
+    <Value>صرف نظر</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Common.Change">
     <Value>تغییر</Value>
@@ -2329,7 +2329,7 @@
     <Value>خیر</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Common.NoCancel">
-    <Value>خیر، صرفنظر</Value>
+    <Value>خیر، صرف نظر</Value>
   </LocaleResource>
   <LocaleResource Name="Admin.Common.Preview">
     <Value>پیش‌نمایش</Value>
@@ -8489,7 +8489,7 @@
     <Value>برگشت</Value>
   </LocaleResource>
   <LocaleResource Name="Common.Cancel">
-    <Value>صرفنظر</Value>
+    <Value>صرف نظر</Value>
   </LocaleResource>
   <LocaleResource Name="Common.Close">
     <Value>بستن</Value>
@@ -8519,7 +8519,7 @@
     <Value>خطا</Value>
   </LocaleResource>
   <LocaleResource Name="Common.FileUploader.Cancel">
-    <Value>صرفنظر</Value>
+    <Value>صرف نظر</Value>
   </LocaleResource>
   <LocaleResource Name="Common.FileUploader.Delete">
     <Value>حذف</Value>
@@ -8549,7 +8549,7 @@
     <Value>خیر</Value>
   </LocaleResource>
   <LocaleResource Name="Common.NoCancel">
-    <Value>خیر، صرفنظر</Value>
+    <Value>خیر، صرف نظر</Value>
   </LocaleResource>
   <LocaleResource Name="Common.Notification">
     <Value>آگاه‌سازی</Value>
@@ -8747,7 +8747,7 @@
     <Value>توسط</Value>
   </LocaleResource>
   <LocaleResource Name="Forum.Cancel">
-    <Value>صرفنظر</Value>
+    <Value>صرف نظر</Value>
   </LocaleResource>
   <LocaleResource Name="Forum.DeletePost">
     <Value>حذف مطلب</Value>
@@ -9815,7 +9815,7 @@
     <Value>پیام‌های خصوصی</Value>
   </LocaleResource>
   <LocaleResource Name="PrivateMessages.Send.CancelButton">
-    <Value>صرفنظر</Value>
+    <Value>صرف نظر</Value>
   </LocaleResource>
   <LocaleResource Name="PrivateMessages.Send.Message">
     <Value>پیام:</Value>
