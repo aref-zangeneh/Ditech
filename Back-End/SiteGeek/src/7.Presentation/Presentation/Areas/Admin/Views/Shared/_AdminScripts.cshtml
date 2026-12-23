@@ -73,7 +73,28 @@ else
 @SiteGeekHtml.GenerateCssFiles()
 @if (supportRtl)
 {
-    <!link rel="stylesheet" href="/css/admin/daitech-rtl.css?v=daitech9" />
+    <!link rel="stylesheet" href="/css/admin/daitech-rtl.css?v=daitech10" />
+    <script>
+        (function () {
+            function normalizePersianString(str) {
+                if (!str) return str;
+                return str
+                    .replace(/\u064A/g, '\u06CC')
+                    .replace(/\u0643/g, '\u06A9')
+                    .replace(/\u06C0/g, '\u0647');
+            }
+            document.addEventListener('blur', function (e) {
+                if (document.documentElement.getAttribute('dir') !== 'rtl') return;
+                var el = e.target;
+                if (!el || el.tagName !== 'TEXTAREA') return;
+                if (el.getAttribute('dir') === 'ltr' || el.classList.contains('code-editor')) return;
+                var val = el.value;
+                if (val && /[\u064A\u0643\u06C0]/.test(val)) {
+                    el.value = normalizePersianString(val);
+                }
+            }, true);
+        })();
+    </script>
 }
 
 @{

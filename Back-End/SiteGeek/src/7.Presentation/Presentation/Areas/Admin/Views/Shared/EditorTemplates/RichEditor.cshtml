@@ -2,14 +2,21 @@
 @inject IPermissionService permissionService
 @inject AdminAreaSettings adminAreaSettings
 @inject ITinyMceHelper tinyMceHelper
+@inject Domain.IWorkContext workContext
 @using Application.Security
 @using Presentation.Areas.Admin.Helpers
 @using SharedKernel.Helpers
 @using SharedKernel.Security
 @using SharedKernel.Settings.Common
 @{
-    // tinyMCE language
+    // tinyMCE language & RTL detection
+    var workingLanguage = await workContext.GetWorkingLanguageAsync();
+    var isRtl = workingLanguage?.Rtl ?? true;
     var language = await tinyMceHelper.GetTinyMceLanguageAsync();
+    if (isRtl && string.IsNullOrEmpty(language))
+    {
+        language = "fa_IR";
+    }
 
     var allowRoxyFileman = await permissionService.AuthorizeAsync(StandardPermissionProvider.HtmlEditorManagePictures);
 
@@ -80,19 +87,60 @@
 
         var defaultEditorSettings@(random) = {
             promotion: false,
+            branding: false,
             selector: "#@Html.IdForModel()",
-            fontsize_formats: "8pt 9pt 10pt 11pt 12pt 26pt 36pt",
-            height: 200,
+            directionality: "@(isRtl ? "rtl" : "ltr")",
+            @if (isRtl)
+            {
+                    <text>
+                        content_css: "@Url.Content("~/css/admin/tinymce-fa-content.css?v=daitech10")",
+                    </text>
+            }
+            fontsize_formats: "8pt 9pt 10pt 11pt 12pt 14pt 16pt 18pt 24pt 36pt",
+            height: 240,
             width: '100%',
             resize: true,
-            min_height: 200,
+            min_height: 220,
             max_height: 800,
             plugins: [
                 'advlist', 'autolink', 'autoresize', 'directionality', 'lists', 'link', 'image', 'charmap', 'preview', 'anchor',
                 'searchreplace', 'visualblocks', 'code', 'fullscreen',
                 'insertdatetime', 'media', 'table'
             ],
-            toolbar: "ltr rtl | insertfile undo redo | styleselect | fontselect | fontsizeselect | bold italic | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link image",
+            toolbar: "@(isRtl
+                ? "rtl ltr | undo redo | blocks | bold italic underline | forecolor backcolor | alignright aligncenter alignleft alignjustify | bullist numlist outdent indent | link image table | code fullscreen"
+                : "ltr rtl | undo redo | blocks | bold italic underline | forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | link image table | code fullscreen")",
+            setup: function (editor) {
+                var isRtlEditor = @(isRtl ? "true" : "false");
+                function normalizePersianNodes(root) {
+                    if (!isRtlEditor || !root || !document.createTreeWalker) return;
+                    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+                    var node;
+                    while ((node = walker.nextNode())) {
+                        var v = node.nodeValue;
+                        if (v && /[\u064A\u0643\u06C0]/.test(v)) {
+                            node.nodeValue = v
+                                .replace(/\u064A/g, "\u06CC")
+                                .replace(/\u0643/g, "\u06A9")
+                                .replace(/\u06C0/g, "\u0647");
+                        }
+                    }
+                }
+                editor.on('init', function () {
+                    if (isRtlEditor && editor.getBody()) {
+                        editor.getBody().setAttribute('dir', 'rtl');
+                        editor.getBody().style.direction = 'rtl';
+                        editor.getBody().style.textAlign = 'right';
+                    }
+                });
+                editor.on('PastePostProcess', function (e) {
+                    normalizePersianNodes(e.node);
+                });
+                editor.on('blur', function () {
+                    normalizePersianNodes(editor.getBody());
+                    editor.save();
+                });
+            },
             relative_urls: false,
             suffix: '.min',
             base_url: '@Url.Content("~/lib_npm/tinymce")',
@@ -152,5 +200,5 @@
     });
 </script>
 
-<textarea asp-for="@Model">@ViewData.TemplateInfo.FormattedModelValue</textarea>
+<textarea asp-for="@Model" dir="@(isRtl ? "rtl" : "ltr")">@ViewData.TemplateInfo.FormattedModelValue</textarea>
 <sitegeek-alert asp-alert-id="createConfigurationFailed" />

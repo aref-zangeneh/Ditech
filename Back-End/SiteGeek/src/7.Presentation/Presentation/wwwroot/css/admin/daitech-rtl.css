@@ -948,3 +948,65 @@ html[dir="rtl"] .input-group > .k-widget.k-numerictextbox:first-child .k-numeric
   padding: 6px 16px;
   margin: 8px 0 12px;
 }
+
+/* ============================================================================
+   Global Admin Persian RTL RichEditor (TinyMCE) & Textarea Normalization
+   ============================================================================ */
+html[dir="rtl"] .tox,
+html[dir="rtl"] .tox-tinymce,
+html[dir="rtl"] .tox-menu,
+html[dir="rtl"] .tox-dialog {
+  font-family: yekanbakh, "Vazirmatn", Tahoma, sans-serif !important;
+}
+
+.tox.tox-tinymce {
+  border: 1px solid #dde3ec !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  box-shadow: none !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tox.tox-tinymce:focus-within {
+  border-color: #F57313 !important;
+  box-shadow: 0 0 0 3px rgba(245, 115, 19, 0.12) !important;
+}
+
+.tox .tox-editor-header {
+  box-shadow: none !important;
+  border-bottom: 1px solid #e9edf4 !important;
+  background-color: #f8fafc !important;
+}
+
+.tox .tox-toolbar,
+.tox .tox-toolbar__primary,
+.tox .tox-toolbar__overflow,
+.tox .tox-menubar {
+  background-color: #f8fafc !important;
+}
+
+.tox .tox-statusbar {
+  border-top: 1px solid #f1f5f9 !important;
+  background-color: #fcfdff !important;
+  color: #64748b !important;
+}
+
+html[dir="rtl"] textarea.form-control:not([dir="ltr"]) {
+  direction: rtl !important;
+  text-align: right !important;
+  font-family: yekanbakh, "Vazirmatn", Tahoma, sans-serif !important;
+  font-size: 13px !important;
+  line-height: 1.85 !important;
+  border: 1px solid #dde3ec !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+  color: #1e293b !important;
+  background-color: #ffffff !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+html[dir="rtl"] textarea.form-control:not([dir="ltr"]):focus {
+  border-color: #F57313 !important;
+  box-shadow: 0 0 0 3px rgba(245, 115, 19, 0.12) !important;
+  outline: none !important;
+}

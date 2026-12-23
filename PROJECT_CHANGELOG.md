@@ -371,3 +371,15 @@
 - **نمایش بصری کد رنگ در پنل ادمین (`_CreateOrUpdate.PredefinedValues.cshtml`):**
   - ستون **«کد رنگ»** با دایرهٔ نمایش رنگ واقعی + کد `#RRGGBB` در جدول مقادیر از پیش تعریف‌شده (`/Admin/ProductAttribute/Edit/1`) اضافه شد.
 - **تست خودکار:** فایل `Back-End/SiteGeek/tests/office_machine_colors_test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۵۲. راست‌چین‌سازی و نرمال‌سازی فارسی تمام ویرایشگرهای متن (TinyMCE RichEditor) و Textareaها در کل پنل ادمین
+
+- **ویرایشگر متن پیشرفته (`RichEditor.cshtml` و `tinymce-fa-content.css`):**
+  - تشخیص خودکار زبان راست‌چین (`workContext.GetWorkingLanguageAsync().Rtl`) و تنظیم `directionality: "rtl"` و زبان فارسی `fa_IR` برای نوار ابزار TinyMCE در کل پنل ادمین (توضیحات کامل محصول، دسته‌بندی‌ها، برندها، ویژگی‌های محصول، مطالب بلاگ، صفحات موضوعی، قالب‌های ایمیل/پیامک و...).
+  - بارگذاری فونت فارسی `yekanbakh` و استایل تایپوگرافی استاندارد فارسی (`tinymce-fa-content.css` با `direction: rtl`، `text-align: right`، فاصلهٔ خطوط `1.9`، لیست‌ها، نقل‌قول و جداول راست‌چین) داخل iframe ویرایشگر.
+  - نرمال‌سازی خودکار حروف عربی به فارسی (`ي` ← `ی`، `ك` ← `ک`، `ۀ` ← `ه`) هنگام Paste و Blur.
+- **تمام باکس‌های متنی ساده (`daitech-rtl.css` و `_AdminScripts.cshtml`):**
+  - استایل مینیمال و یکدست برای قاب `.tox.tox-tinymce` و تمامی `textarea.form-control`های پنل ادمین (`direction: rtl`، `text-align: right`، فونت `yekanbakh`، گردی `10px`، فوکوس نارنجی دای‌تک) به همراه نرمال‌سازی خودکار حروف فارسی در Textareaها.
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/admin_rtl_editors_test.mjs` اضافه و اجرا شد.
