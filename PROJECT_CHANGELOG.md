@@ -383,3 +383,16 @@
 - **تمام باکس‌های متنی ساده (`daitech-rtl.css` و `_AdminScripts.cshtml`):**
   - استایل مینیمال و یکدست برای قاب `.tox.tox-tinymce` و تمامی `textarea.form-control`های پنل ادمین (`direction: rtl`، `text-align: right`، فونت `yekanbakh`، گردی `10px`، فوکوس نارنجی دای‌تک) به همراه نرمال‌سازی خودکار حروف فارسی در Textareaها.
 - **تست خودکار:** فایل `Back-End/SiteGeek/tests/admin_rtl_editors_test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۵۳. افزودن Color Picker و ورودی کد رنگ Hex در کنار رنگ‌های از پیش تعریف‌شده برای «رنگ شاخص» محصول
+
+- **تغییرات (`_CreateOrUpdate.Info.cshtml` و `ProductModelFactory.cs`):**
+  - کنترل «رنگ شاخص» در ساخت و ویرایش محصول به یک کنترل ترکیبی و همگام (Two-Way Synced) ارتقا یافت:
+    - منوی کشویی رنگ‌های از پیش تعریف‌شده (`#ColorPresetSelect`) شامل ۱۸ رنگ استاندارد ماشین‌های اداری + گزینهٔ «رنگ سفارشی (Color Picker)».
+    - انتخابگر رنگ بصری (`<input type="color" id="ColorPickerInput">`) برای انتخاب هر رنگ دلخواه.
+    - ورودی متنی کد رنگ هگز (`#ColorHexInput` با فرمت `#RRGGBB`) و دکمهٔ پاک‌کردن رنگ (`×`).
+    - همگام‌سازی خودکار با فیلد مخفی `name="Color"` جهت ثبت دقیق در دیتابیس.
+  - باگ معکوس بودن شرط `Selected` در `ProductModelFactory.cs` برای رنگ انتخاب‌شده نیز اصلاح شد.
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/product_color_picker_test.mjs` اضافه و اجرا شد.

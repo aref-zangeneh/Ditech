@@ -1236,10 +1236,10 @@ namespace Presentation.Areas.Admin.Factories
                 {
                     colorList.Add(new SelectListItem()
                     {
-                        Text = item.Name + "-" + item.ColorCode,
+                        Text = item.Name + " — " + item.ColorCode,
                         Value = item.ColorCode,
-                        Selected = string.IsNullOrEmpty(item.ColorCode) ?
-                        (product.Color == item.ColorCode ? true : false) : false
+                        Selected = product != null && !string.IsNullOrEmpty(item.ColorCode) &&
+                            string.Equals(product.Color, item.ColorCode, StringComparison.OrdinalIgnoreCase)
                     });
                 }
 

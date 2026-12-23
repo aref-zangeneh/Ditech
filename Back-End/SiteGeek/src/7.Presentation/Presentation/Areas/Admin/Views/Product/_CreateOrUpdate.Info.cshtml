@@ -406,12 +406,52 @@
             <span asp-validation-for="GuarantyId"></span>
         </div>
     </div>
-    <div class="form-group row">
-        <div class="col-sm-3">
+    <div class="form-group row" id="pnlProductColor">
+        <div class="col-md-3">
             <sitegeek-label asp-for="Color" />
         </div>
-        <div class="col-sm-9">
-            <sitegeek-select onchange="setColor()" asp-for="Color" asp-items="Model.Colors" />
+        <div class="col-md-9">
+            @{
+                var currentColor = (Model.Color ?? string.Empty).Trim();
+                var isValidHex = System.Text.RegularExpressions.Regex.IsMatch(currentColor, "^#[0-9A-Fa-f]{6}$");
+                var pickerInitial = isValidHex ? currentColor : "#FFFFFF";
+            }
+            <input type="hidden" id="Color" name="Color" value="@currentColor" />
+            <div class="dt-color-control" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;max-width:440px;">
+                <select id="ColorPresetSelect" class="form-control" style="flex:1 1 200px;min-width:180px;">
+                    @foreach (var opt in Model.Colors)
+                    {
+                        var isSelected = !string.IsNullOrEmpty(opt.Value) &&
+                            string.Equals(opt.Value, currentColor, StringComparison.OrdinalIgnoreCase);
+                        <option value="@opt.Value" selected="@(isSelected ? "selected" : null)">@opt.Text</option>
+                    }
+                    <option value="__custom__" selected="@(isValidHex && !Model.Colors.Any(c => string.Equals(c.Value, currentColor, StringComparison.OrdinalIgnoreCase)) ? "selected" : null)">رنگ سفارشی (Color Picker)</option>
+                </select>
+
+                <div class="dt-color-picker-wrap" style="display:inline-flex;align-items:center;gap:8px;height:40px;padding:4px 10px 4px 6px;border:1px solid #dde3ec;border-radius:10px;background:#ffffff;">
+                    <input type="color"
+                           id="ColorPickerInput"
+                           value="@pickerInitial"
+                           title="انتخاب رنگ دلخواه (Color Picker)"
+                           aria-label="انتخاب رنگ دلخواه"
+                           style="width:30px;height:30px;padding:0;border:1px solid rgba(15,23,42,0.15);border-radius:7px;background:transparent;cursor:pointer;" />
+                    <input type="text"
+                           id="ColorHexInput"
+                           value="@currentColor"
+                           dir="ltr"
+                           maxlength="7"
+                           placeholder="#RRGGBB"
+                           aria-label="کد رنگ هگز"
+                           style="width:76px;height:28px;border:none;outline:none;background:transparent;font-family:monospace;font-size:12.5px;color:#1e293b;text-transform:uppercase;padding:0;" />
+                    <button type="button"
+                            id="ColorClearBtn"
+                            title="پاک کردن رنگ"
+                            aria-label="پاک کردن رنگ"
+                            style="display:@(string.IsNullOrEmpty(currentColor) ? "none" : "inline-flex");align-items:center;justify-content:center;width:22px;height:22px;border:none;border-radius:6px;background:#f1f5f9;color:#64748b;cursor:pointer;font-size:13px;line-height:1;">
+                        ×
+                    </button>
+                </div>
+            </div>
             <span asp-validation-for="Color"></span>
         </div>
     </div>
@@ -931,13 +971,79 @@
     </div>
 </div>
 <script>
-    $(document).ready(setColor());
-    function setColor() {
-        var color = $('#Color option:selected').text().split('-');
-        if (color[color.length - 1] == undefined) {
-            $('#Color').css('background-color', '#fff');
-        } else {
-            $('#Color').css('background-color', color[1]);
+    $(document).ready(function () {
+        var $hidden = $('#Color');
+        var $select = $('#ColorPresetSelect');
+        var $picker = $('#ColorPickerInput');
+        var $hex = $('#ColorHexInput');
+        var $clear = $('#ColorClearBtn');
+        var hexRe = /^#[0-9A-Fa-f]{6}$/;
+
+        function syncFromHex(rawVal, source) {
+            var val = (rawVal || '').trim().toUpperCase();
+            if (val && val[0] !== '#') val = '#' + val;
+
+            if (!val) {
+                $hidden.val('');
+                if (source !== 'hex') $hex.val('');
+                if (source !== 'select') $select.val('');
+                $picker.val('#FFFFFF');
+                $clear.hide();
+                return;
+            }
+
+            if (hexRe.test(val)) {
+                $hidden.val(val);
+                if (source !== 'picker') $picker.val(val);
+                if (source !== 'hex') $hex.val(val);
+                $clear.css('display', 'inline-flex');
+
+                if (source !== 'select') {
+                    var matched = false;
+                    $select.find('option').each(function () {
+                        var ov = ($(this).val() || '').trim().toUpperCase();
+                        if (ov && ov !== '__CUSTOM__' && ov === val) {
+                            $select.val($(this).val());
+                            matched = true;
+                            return false;
+                        }
+                    });
+                    if (!matched) {
+                        $select.val('__custom__');
+                    }
+                }
+            }
         }
-    }
+
+        $select.on('change', function () {
+            var v = $(this).val();
+            if (v === '__custom__') {
+                $picker.trigger('click');
+                return;
+            }
+            syncFromHex(v, 'select');
+        });
+
+        $picker.on('input change', function () {
+            syncFromHex($(this).val(), 'picker');
+        });
+
+        $hex.on('input change blur', function () {
+            var v = ($(this).val() || '').trim();
+            if (!v) {
+                syncFromHex('', 'hex');
+                return;
+            }
+            if (v[0] !== '#') v = '#' + v;
+            if (hexRe.test(v)) {
+                syncFromHex(v, 'hex');
+            }
+        });
+
+        $clear.on('click', function () {
+            syncFromHex('', 'clear');
+        });
+
+        syncFromHex($hidden.val(), 'init');
+    });
 </script>
