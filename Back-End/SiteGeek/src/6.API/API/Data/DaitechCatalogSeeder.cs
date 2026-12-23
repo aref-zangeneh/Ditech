@@ -435,18 +435,10 @@ public static class DaitechCatalogSeeder
 
         foreach (var p in allProducts)
         {
-            var hasProfile = skuProfiles.TryGetValue(p.Sku ?? string.Empty, out var prof);
-            if (!hasProfile)
-            {
-                prof = (
-                    p.ProductTypeId == (int)ProductType.GroupedProduct ? "باندل تخصصی کامل دای‌تک" : "3LCD / DLP حرفه‌ای",
-                    "1920 × 1080 (Full HD)",
-                    "۴۰۰۰ انسی لومن",
-                    "بیش از 1:100,000",
-                    p.CustomerClubPoint > 0 ? p.CustomerClubPoint : Math.Max(100, (int)(p.Price / 1_000_000m) * 10),
-                    new[] { "تضمین اصالت و گارانتی معتبر دای‌تک", "آماده نصب و راه‌اندازی تخصصی", "مشاوره رایگان پیش از خرید", "ارسال سریع به سراسر کشور" }
-                );
-            }
+            // Only seed optical specs, highlights, and club points for known demo SKUs.
+            // Never inject fake specs/highlights into admin-created products.
+            if (!skuProfiles.TryGetValue(p.Sku ?? string.Empty, out var prof))
+                continue;
 
             if (p.CustomerClubPoint <= 0 && prof.ClubPoints > 0)
             {

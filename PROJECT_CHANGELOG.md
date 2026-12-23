@@ -422,3 +422,20 @@
   - تابع کمکی `window.toEnglishDigits` و شنونده‌های سراسری در فاز Capture برای `keydown`، `paste`، `input` و `submit` اضافه شدند تا تمامی فیلدهای عددی (شامل `Kendo NumericTextBox`، `type="number"`، `data-val-number`، `data-val-digits` و `inputmode="numeric|decimal"`) بدون نیاز به تغییر زبان کیبورد، اعداد فارسی (`۰-۹`)، عربی (`٠-٩`)، ممیز فارسی (`٫`) و جداکننده هزارگان فارسی (`٬`) را فوراً و بی‌دردسر بپذیرند.
   - متدهای `number`، `digits`، `min`، `max` و `range` در `jQuery.validator.methods` برای پذیرش اعداد فارسی/عربی و کامای هزارگان wrap شدند.
 - **تست خودکار:** فایل `Back-End/SiteGeek/tests/admin_tags_and_digits_test.mjs` اضافه و با موفقیت اجرا شد.
+
+---
+
+## ۵۶. حذف مقادیر پیش‌فرض ساختگی (Fallback) از صفحه جزئیات محصول (PDP)
+
+- **صفحه محصول (`Front-End/Daitech/src/app/store/[id]/page.js`):**
+  - آرایه‌های هاردکدشده `defaultHeroCards`، `fallbackOpticalSpecs` و `productHighlights` پیش‌فرض (تکنولوژی 3LCD، رزولوشن `3840 × 2160`، روشنایی `۴۵۰۰ لومن`، کنتراست `1:2,500,000`، `Google TV` و...) حذف شدند.
+  - اکنون کارت‌های بالای صفحه و بخش ویژگی‌های تیک‌دار **فقط** در صورت ثبت داده واقعی در پنل ادمین نمایش داده می‌شوند.
+  - در جدول مشخصات فنی (`specRows`)، مقادیر پیش‌فرض ساختگی برند («دای‌تک»)، دسته‌بندی («ویدئو پروژکتور») و گارانتی («گارانتی خدمات ۲۴ ماهه دای‌تک») حذف شدند و هر سطر تنها در صورت وجود مقدار واقعی درج می‌شود.
+- **بخش تب‌های جزئیات (`Front-End/Daitech/components/productDetail/ProductDetailsTabsSection.js`):**
+  - `fallbackPerItem` برای محصولات باندل و متن ثابت `fallbackDescription` برای محصولات بدون توضیحات حذف شدند.
+  - در صورت خالی بودن توضیحات محصول، پیام تمیز «توضیحاتی برای این محصول ثبت نشده است.» نمایش داده می‌شود و دکمه «مشاهده بیشتر» مخفی می‌ماند.
+- **جلوگیری از تزریق دیتای ساختگی توسط Seeder بک‌اند (`DaitechCatalogSeeder.cs`) و حذف `DT-{id}`:**
+  - `DaitechCatalogSeeder.cs` هنگام بالا آمدن `backend` برای محصولات ساخته‌شده توسط ادمین که در لیست دمو (`skuProfiles`) نبودند، به‌صورت خودکار ۴ مشخصه فنی ثابت (`3LCD / DLP حرفه‌ای` و...) و `Highlights` ساختگی در دیتابیس درج می‌کرد؛ این رفتار متوقف شد (`if (!skuProfiles.TryGetValue(...)) continue;`).
+  - رکوردهای ساختگی محصول شماره `9` از جداول `Product_SpecificationAttribute_Mapping` (۴ ردیف) و `GenericAttribute` (۱ ردیف `Highlights`) پاکسازی شدند.
+  - ساخت شناسه جعلی `DT-${product.id}` در نبود `SKU` از صفحه محصول حذف شد.
+- **تست خودکار:** فایل `Front-End/Daitech/tests/pdp_no_fake_fallbacks.test.mjs` اضافه و اجرا شد.

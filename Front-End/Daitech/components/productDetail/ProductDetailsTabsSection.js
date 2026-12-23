@@ -203,48 +203,21 @@ export default function ProductDetailsTabsSection({
     const itemSpecs = Array.isArray(selectedBundleItem.specifications)
       ? selectedBundleItem.specifications
       : [];
-    const fallbackPerItem = [
-      {
-        label: "تکنولوژی نمایش",
-        value: selectedBundleItem.brand?.includes("اپسون") || selectedBundleItem.brand?.includes("پاناسونیک")
-          ? "3LCD با منبع نور لیزری"
-          : "DLP پیشرفته",
-      },
-      {
-        label: "رزولوشن",
-        value: selectedBundleItem.title?.includes("4K")
-          ? "3840 × 2160 (4K UHD)"
-          : "1920 × 1080 (Full HD)",
-      },
-      {
-        label: "شدت روشنایی",
-        value: selectedBundleItem.category?.includes("سالنی")
-          ? "۵۰۰۰ انسی لومن"
-          : selectedBundleItem.category?.includes("اداری")
-          ? "۴۰۰۰ انسی لومن"
-          : "۳۶۰۰ انسی لومن",
-      },
-      {
-        label: "کنتراست داینامیک",
-        value: "بیش از 1:2,500,000",
-      },
-    ];
     return [
-      { label: "نام محصول", value: selectedBundleItem.title },
-      { label: "برند سازنده", value: selectedBundleItem.brand || "دای‌تک" },
-      { label: "دسته‌بندی", value: selectedBundleItem.category || "ویدئو پروژکتور" },
-      { label: "شناسه کالا (SKU)", value: selectedBundleItem.sku || `DT-${selectedBundleItem.id}` },
-      ...(itemSpecs.length > 0
-        ? itemSpecs.map((s) => ({ label: s.name, value: s.value }))
-        : fallbackPerItem),
-      {
-        label: "قیمت تکی محصول",
-        value: `${formatPrice(selectedBundleItem.effectivePrice || selectedBundleItem.price)} تومان`,
-      },
-      {
-        label: "گارانتی",
-        value: selectedBundleItem.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک",
-      },
+      ...(selectedBundleItem.title ? [{ label: "نام محصول", value: selectedBundleItem.title }] : []),
+      ...(selectedBundleItem.brand ? [{ label: "برند سازنده", value: selectedBundleItem.brand }] : []),
+      ...(selectedBundleItem.category ? [{ label: "دسته‌بندی", value: selectedBundleItem.category }] : []),
+      ...(selectedBundleItem.sku ? [{ label: "شناسه کالا (SKU)", value: selectedBundleItem.sku }] : []),
+      ...itemSpecs.map((s) => ({ label: s.name, value: s.value })),
+      ...(selectedBundleItem.effectivePrice || selectedBundleItem.price
+        ? [
+            {
+              label: "قیمت تکی محصول",
+              value: `${formatPrice(selectedBundleItem.effectivePrice || selectedBundleItem.price)} تومان`,
+            },
+          ]
+        : []),
+      ...(selectedBundleItem.warrantyTitle ? [{ label: "گارانتی", value: selectedBundleItem.warrantyTitle }] : []),
       {
         label: "وضعیت موجودی",
         value: selectedBundleItem.isOutOfStock ? "ناموجود" : "موجود در انبار",
@@ -350,7 +323,9 @@ export default function ProductDetailsTabsSection({
     oldest: "قدیمی‌ترین",
   };
 
-  const fallbackDescription = `اگر به دنبال خرید ${product.title} برای کلاس درس، اتاق کنفرانس یا سینمای خانگی خود هستید، باید نکات مختلفی را در نظر بگیرید تا بسته به بودجه خود بهترین انتخاب ممکن را داشته باشید. از جمله این ویژگی‌ها می‌توان به کنتراست، رزولوشن، شدت روشنایی و امکانات مختلف دستگاه پرداخت که هر کدام از آن‌ها در کیفیت تصویر و عملکرد ویدئو پروژکتور موثر هستند.\n\nعلاوه بر مشخصات خود دستگاه، باید به دنبال فروشگاه ویدئو پروژکتوری باشید که محصولات خود را با قیمت مناسب و گارانتی معتبر در اختیار شما قرار می‌دهد. فروشگاه تخصصی دای‌تک تمامی کالاها را با تضمین اصالت، مشاوره رایگان پیش از خرید و خدمات پس از فروش تخصصی به سراسر کشور عرضه می‌کند.`;
+  const hasDescription = Boolean(
+    product.description && product.description.replace(/<[^>]*>/g, "").trim()
+  );
 
   return (
     <div className="max-w-[1340px] mx-auto px-4 mt-8 yekanImp">
@@ -448,14 +423,16 @@ export default function ProductDetailsTabsSection({
             </div>
 
             <div className="border-t border-[#E6E7EF] divide-y divide-[#E6E7EF]">
-              <div className="flex items-center gap-2.5 py-3">
-                <span className="w-[32px] h-[32px] rounded-full bg-[#FFF3EB] flex items-center justify-center shrink-0">
-                  <img src="/images/icon/guaranty-orange.svg" alt="" className="w-[18px] h-[18px]" />
-                </span>
-                <span className="text-[11px] text-[#292A33] leading-[20px]">
-                  {product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک"}
-                </span>
-              </div>
+              {product.warrantyTitle && (
+                <div className="flex items-center gap-2.5 py-3">
+                  <span className="w-[32px] h-[32px] rounded-full bg-[#FFF3EB] flex items-center justify-center shrink-0">
+                    <img src="/images/icon/guaranty-orange.svg" alt="" className="w-[18px] h-[18px]" />
+                  </span>
+                  <span className="text-[11px] text-[#292A33] leading-[20px]">
+                    {product.warrantyTitle}
+                  </span>
+                </div>
+              )}
 
               <div className="flex items-center gap-2.5 pt-3">
                 <span className="w-[32px] h-[32px] rounded-full bg-[#FFF3EB] flex items-center justify-center shrink-0">
@@ -565,48 +542,42 @@ export default function ProductDetailsTabsSection({
 
             <div className="flex flex-col md:flex-row gap-6 items-start">
               <div className="flex-1 min-w-0 space-y-4">
-                {product.description && product.description.replace(/<[^>]*>/g, "").trim().length >= 120 ? (
-                  <div
-                    className={`text-[13px] leading-[30px] text-[#6F7285] whitespace-pre-line ${
-                      expandDesc ? "" : "line-clamp-6"
-                    }`}
-                    dangerouslySetInnerHTML={{ __html: product.description }}
-                  />
+                {hasDescription ? (
+                  <>
+                    <div
+                      className={`text-[13px] leading-[30px] text-[#6F7285] whitespace-pre-line ${
+                        expandDesc ? "" : "line-clamp-6"
+                      }`}
+                      dangerouslySetInnerHTML={{ __html: product.description }}
+                    />
+                    {product.description.replace(/<[^>]*>/g, "").trim().length >= 240 && (
+                      <button
+                        type="button"
+                        onClick={() => setExpandDesc((v) => !v)}
+                        className="inline-flex items-center gap-1.5 text-[#F57313] hover:opacity-80 text-[13px] font-[500] cursor-pointer transition-opacity"
+                      >
+                        <span>{expandDesc ? "نمایش کمتر" : "مشاهده بیشتر"}</span>
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className={`transition-transform duration-200 ${expandDesc ? "rotate-180" : ""}`}
+                        >
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
+                    )}
+                  </>
                 ) : (
-                  <div
-                    className={`text-[13px] leading-[30px] text-[#6F7285] space-y-2 ${
-                      expandDesc ? "" : "line-clamp-6"
-                    }`}
-                  >
-                    <p className="text-[#6F7285]">
-                      {product.description
-                        ? product.description.replace(/<[^>]*>/g, "").trim()
-                        : `خرید ${product.category || "ویدئو پروژکتور"}`}
-                    </p>
-                    <p className="whitespace-pre-line">{fallbackDescription}</p>
-                  </div>
+                  <p className="text-[13px] leading-[28px] text-[#8E91A4]">
+                    توضیحاتی برای این محصول ثبت نشده است.
+                  </p>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setExpandDesc((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-[#F57313] hover:opacity-80 text-[13px] font-[500] cursor-pointer transition-opacity"
-                >
-                  <span>{expandDesc ? "نمایش کمتر" : "مشاهده بیشتر"}</span>
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className={`transition-transform duration-200 ${expandDesc ? "rotate-180" : ""}`}
-                  >
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
               </div>
 
               <div className="w-[190px] h-[190px] sm:w-[220px] sm:h-[220px] lg:w-[240px] lg:h-[240px] shrink-0 mx-auto md:mx-0 flex items-center justify-center">

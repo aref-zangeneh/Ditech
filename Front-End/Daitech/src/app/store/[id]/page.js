@@ -220,7 +220,7 @@ export default function ProductDetailPage() {
     ? activeStock <= 0 && !matchedCombo.allowOutOfStockOrders
     : Boolean(product.isOutOfStock);
 
-  const activeSku = matchedCombo?.sku || product.sku || `DT-${product.id}`;
+  const activeSku = matchedCombo?.sku || product.sku || "";
 
   const bundleItems = Array.isArray(product.bundleItems) ? product.bundleItems : [];
   const isBundle = Boolean(product.isBundle && bundleItems.length > 0);
@@ -268,15 +268,9 @@ export default function ProductDetailPage() {
       ? product.satisfiedCount
       : Math.max(12, Math.round((product.point || 4.7) * 9));
 
-  const productHighlights =
-    Array.isArray(product.highlights) && product.highlights.length > 0
-      ? product.highlights
-      : [
-          "پروژکتور لیزری مینی هوشمند",
-          "Google TV و اسپیکر بلوتوث",
-          "۱۰۰۰ لومن و نمایشگر ۱۵۰ اینچی",
-          "پایه قابل تنظیم داخلی",
-        ];
+  const productHighlights = Array.isArray(product.highlights)
+    ? product.highlights.filter(Boolean)
+    : [];
 
   const showGiftBox = Boolean(product.hasGift);
   const giftProductId = product.giftProductId || product.giftProducts?.[0]?.id || null;
@@ -322,55 +316,20 @@ export default function ProductDetailPage() {
     }
   }
 
-  // Hero 4 key spec cards: prefer Admin Highlight specs, fallback to core fields
-  const adminSpecs = product.specifications || [];
+  // Hero key spec cards: strictly from real Admin SpecificationAttributes (prefer Highlighted, otherwise first 4 real specs)
+  const adminSpecs = Array.isArray(product.specifications) ? product.specifications : [];
   const highlightedSpecs = adminSpecs.filter((s) => s.highlight);
-  const heroSpecCards = [
-    ...highlightedSpecs.slice(0, 4).map((s, idx) => ({
-      icon: [
-        "/images/icon/hugeicons_colors.svg",
-        "/images/icon/maximize.svg",
-        "/images/icon/lamp.svg",
-        "/images/icon/resize.svg",
-      ][idx % 4],
-      label: s.name,
-      value: s.value,
-    })),
-  ];
-  const defaultHeroCards = [
-    {
-      icon: "/images/icon/hugeicons_colors.svg",
-      label: "تکنولوژی نمایش",
-      value: "با منبع نور لیزری 3LCD",
-    },
-    {
-      icon: "/images/icon/maximize.svg",
-      label: "رزولوشن",
-      value: "3840 × 2160",
-    },
-    {
-      icon: "/images/icon/lamp.svg",
-      label: "شدت روشنایی",
-      value: "۴۵۰۰ لومن",
-    },
-    {
-      icon: "/images/icon/resize.svg",
-      label: "کنتراست داینامیک",
-      value: "بیش از 1:2,500,000",
-    },
-  ];
-  for (const card of defaultHeroCards) {
-    if (heroSpecCards.length >= 4) break;
-    if (!heroSpecCards.some((c) => c.label === card.label)) {
-      heroSpecCards.push(card);
-    }
-  }
-
-  // Full technical specs table (base fields + Admin SpecificationAttributes, or optical defaults when admin specs aren't populated yet)
-  const fallbackOpticalSpecs =
-    adminSpecs.length > 0
-      ? adminSpecs.map((s) => ({ label: s.name, value: s.value }))
-      : defaultHeroCards.map((c) => ({ label: c.label, value: c.value }));
+  const heroSourceSpecs = (highlightedSpecs.length > 0 ? highlightedSpecs : adminSpecs).slice(0, 4);
+  const heroSpecCards = heroSourceSpecs.map((s, idx) => ({
+    icon: [
+      "/images/icon/hugeicons_colors.svg",
+      "/images/icon/maximize.svg",
+      "/images/icon/lamp.svg",
+      "/images/icon/resize.svg",
+    ][idx % 4],
+    label: s.name,
+    value: s.value,
+  }));
 
   const metricSpecRows = [];
   if (Number(product.weight) > 0) {
@@ -396,14 +355,15 @@ export default function ProductDetailPage() {
     }
   }
 
+  // Full technical specs table: strictly real database/admin fields only
   const specRows = [
-    { label: "نام محصول", value: product.title },
-    { label: "برند سازنده", value: product.brand || "دای‌تک" },
-    { label: "دسته‌بندی", value: product.category || "ویدئو پروژکتور" },
-    { label: "شناسه کالا (SKU)", value: activeSku },
-    ...fallbackOpticalSpecs,
+    ...(product.title ? [{ label: "نام محصول", value: product.title }] : []),
+    ...(product.brand ? [{ label: "برند سازنده", value: product.brand }] : []),
+    ...(product.category ? [{ label: "دسته‌بندی", value: product.category }] : []),
+    ...(activeSku ? [{ label: "شناسه کالا (SKU)", value: activeSku }] : []),
+    ...adminSpecs.map((s) => ({ label: s.name, value: s.value })),
     ...metricSpecRows,
-    { label: "گارانتی", value: product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک" },
+    ...(product.warrantyTitle ? [{ label: "گارانتی", value: product.warrantyTitle }] : []),
     {
       label: "وضعیت موجودی",
       value: activeOutOfStock ? "ناموجود" : "موجود در انبار",
@@ -1034,7 +994,7 @@ export default function ProductDetailPage() {
                     ))}
                   </div>
                 </div>
-              ) : (
+              ) : heroSpecCards.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-2 border-y border-[#E6E7EF] py-4">
                   {heroSpecCards.map((card, i) => (
                     <div
@@ -1049,21 +1009,23 @@ export default function ProductDetailPage() {
                     </div>
                   ))}
                 </div>
-              )}
+              ) : null}
 
-              {/* 4 Orange Checkmark Technical Highlights — Backed by Product API */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px] text-[#6F7285]">
-                {productHighlights.slice(0, 4).map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="w-[16px] h-[16px] rounded-full bg-[#F57313] text-white flex items-center justify-center shrink-0">
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    </span>
-                    <span>{item}</span>
-                  </div>
-                ))}
-              </div>
+              {/* Orange Checkmark Technical Highlights — Only shown when populated by Admin */}
+              {productHighlights.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px] text-[#6F7285]">
+                  {productHighlights.slice(0, 4).map((item, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="w-[16px] h-[16px] rounded-full bg-[#F57313] text-white flex items-center justify-center shrink-0">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                      </span>
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Bundle Return Seal Policy Notice — Exact Figma 792:6003 */}
               {isBundle && (
@@ -1100,22 +1062,26 @@ export default function ProductDetailPage() {
             >
               {/* Top Info Group — Figma 451:855 (gap 10px, divider #E3E6F8) */}
               <div className="flex flex-col gap-[10px]">
-                <div className="flex items-center gap-[10px] py-[5px]">
-                  <div className="w-[36px] h-[36px] rounded-full bg-[#FFF3EB] flex items-center justify-center shrink-0">
-                    <img
-                      src="/images/icon/guaranty-orange.svg"
-                      alt=""
-                      width={20}
-                      height={20}
-                      className="w-[20px] h-[20px]"
-                    />
-                  </div>
-                  <span className="text-[13px] font-[400] text-[#292A33] leading-snug">
-                    {product.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک"}
-                  </span>
-                </div>
+                {product.warrantyTitle && (
+                  <>
+                    <div className="flex items-center gap-[10px] py-[5px]">
+                      <div className="w-[36px] h-[36px] rounded-full bg-[#FFF3EB] flex items-center justify-center shrink-0">
+                        <img
+                          src="/images/icon/guaranty-orange.svg"
+                          alt=""
+                          width={20}
+                          height={20}
+                          className="w-[20px] h-[20px]"
+                        />
+                      </div>
+                      <span className="text-[13px] font-[400] text-[#292A33] leading-snug">
+                        {product.warrantyTitle}
+                      </span>
+                    </div>
 
-                <div className="w-full h-[1px] bg-[#E3E6F8]" aria-hidden="true" />
+                    <div className="w-full h-[1px] bg-[#E3E6F8]" aria-hidden="true" />
+                  </>
+                )}
 
                 <div className="flex items-center gap-[10px] py-[5px]">
                   <div className="w-[36px] h-[36px] rounded-full bg-[#FFF3EB] flex items-center justify-center shrink-0">
