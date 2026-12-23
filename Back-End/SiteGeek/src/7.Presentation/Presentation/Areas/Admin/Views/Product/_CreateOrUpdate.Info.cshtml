@@ -144,7 +144,8 @@
                 position: { collision: 'flip' },
                 source: initialProductTags
             },
-            delimiter: ',',
+            delimiter: ',،;',
+            forceLowercase: false,
             placeholder: '@T("Admin.Catalog.Products.Fields.ProductTags.Placeholder")'
         });
     });
@@ -473,6 +474,10 @@
         </div>
         <div class="col-md-9">
             <sitegeek-editor asp-for="ProductTags" />
+            <div class="dt-tags-hint">
+                <i class="fas fa-tags"></i>
+                <span>برای افزودن برچسب جدید، کلید <kbd>Enter</kbd> یا کاما (<kbd>,</kbd> / <kbd>،</kbd>) را بزنید؛ فارسی و انگلیسی هر دو پشتیبانی می‌شود.</span>
+            </div>
             <span asp-validation-for="ProductTags"></span>
         </div>
     </div>
