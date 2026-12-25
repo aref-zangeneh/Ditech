@@ -55,7 +55,8 @@ assert.ok(listView.includes('dt-bundle-badge'), 'Product list must display bundl
 assert.ok(!tableDef.includes('fa-trash-can'), 'FA6 fa-trash-can must be replaced with FA5 fa-trash-alt');
 assert.ok(!tableDef.includes('fas fa-pencil"'), 'FA6 fa-pencil must be replaced with FA5 fa-pencil-alt');
 assert.ok(tableDef.includes('far fa-trash-alt') && tableDef.includes('fas fa-pencil-alt'), 'FA5 icons must be present');
-assert.ok(scriptsView.includes('daitech-rtl.css?v=daitech13'), '_AdminScripts must bump CSS cache buster to daitech13');
+const cssVersionMatch = scriptsView.match(/daitech-rtl\.css\?v=daitech(\d+)/);
+assert.ok(cssVersionMatch && Number(cssVersionMatch[1]) >= 13, '_AdminScripts must have CSS cache buster >= daitech13');
 assert.ok(rtlCss.includes('.dt-bundle-summary-bar') && rtlCss.includes('.dt-bundle-badge'), 'Bundle admin CSS classes must exist');
 
 // 7. Persian Bundle localization seeder

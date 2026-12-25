@@ -643,6 +643,8 @@ public partial class ExportManager : IExportManager
                     row = await ExportSpecificationAttributesAsync(item, specificationAttributeManager, worksheet, row, fsaWorksheet);
             }
 
+            ExcelStyleHelper.ApplyPersianVazirmatnStyle(worksheet, hasHeader: true);
+
             xlPackage.Save();
         }
 
@@ -822,6 +824,8 @@ public partial class ExportManager : IExportManager
 
                 row++;
             }
+
+            ExcelStyleHelper.ApplyPersianVazirmatnStyle(worksheet, hasHeader: true);
 
             xlPackage.Save();
         }
@@ -1802,9 +1806,9 @@ public partial class ExportManager : IExportManager
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.StoreId"), p => p.StoreId),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.OrderGuid"), p => p.OrderGuid, ignore),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.CustomerId"), p => p.CustomerId, ignore),
-                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.OrderStatusId"), p => p.OrderStatusId, ignore),
-                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.PaymentStatusId"), p => p.PaymentStatusId),
-                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.ShippingStatusId"), p => p.ShippingStatusId, ignore),
+                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.OrderStatusId"), async p => await _localizationService.GetLocalizedEnumAsync(p.OrderStatus), ignore),
+                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.PaymentStatusId"), async p => await _localizationService.GetLocalizedEnumAsync(p.PaymentStatus)),
+                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.ShippingStatusId"), async p => await _localizationService.GetLocalizedEnumAsync(p.ShippingStatus), ignore),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.OrderSubtotalInclTax"), p => p.OrderSubtotalInclTax, ignore),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.OrderSubtotalExclTax"), p => p.OrderSubtotalExclTax, ignore),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.OrderSubTotalDiscountInclTax"), p => p.OrderSubTotalDiscountInclTax, ignore),
@@ -1827,7 +1831,7 @@ public partial class ExportManager : IExportManager
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.ShippingRateComputationMethodSystemName"), p => p.ShippingRateComputationMethodSystemName, ignore),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.CustomValuesXml"), p => p.CustomValuesXml, ignore),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.VatNumber"), p => p.VatNumber, ignore),
-                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.CreatedOnUtc"), p => p.CreatedOnUtc.ToOADate()),
+                new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.CreatedOnUtc"), p => p.CreatedOnUtc),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.BillingFirstName"), async p => (await orderBillingAddress(p))?.FirstName ?? string.Empty),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.BillingLastName"), async p => (await orderBillingAddress(p))?.LastName ?? string.Empty),
                 new PropertyByName<Order>(await _localizationService.GetResourceAsync("Admin.OrdersExportToExcelHeader.BillingEmail"), async p => (await orderBillingAddress(p))?.Email ?? string.Empty),
@@ -2346,6 +2350,12 @@ public partial class ExportManager : IExportManager
                     gdprLogManager.CurrentObject = log;
                     await gdprLogManager.WriteToXlsxAsync(gdprLogWorksheet, gdprLogRow);
                 }
+            }
+
+            foreach (var ws in xlPackage.Workbook.Worksheets)
+            {
+                if (ws.Hidden == eWorkSheetHidden.Visible)
+                    ExcelStyleHelper.ApplyPersianVazirmatnStyle(ws, hasHeader: true);
             }
 
             xlPackage.Save();

@@ -35,6 +35,8 @@ using Microsoft.Extensions.Primitives;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Customers;
+using Presentation.Areas.Admin.Services;
+using Microsoft.Extensions.DependencyInjection;
 using SharedKernel;
 using SharedKernel.Defaults;
 using SharedKernel.Exceptions;
@@ -1743,8 +1745,9 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                var bytes = await _exportManager.ExportCustomersToXlsxAsync(customers);
-                return File(bytes, MimeTypes.TextXlsx, "customers.xlsx");
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var (bytes, fileName) = await universalExcel.ExportEntityAsync("customer", customers.Select(c => c.Id).ToList());
+                return File(bytes, MimeTypes.TextXlsx, fileName);
             }
             catch (Exception exc)
             {
@@ -1828,8 +1831,9 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                var bytes = await _exportManager.ExportCustomersToXlsxAsync(customers);
-                return File(bytes, MimeTypes.TextXlsx, "customers.xlsx");
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var (bytes, fileName) = await universalExcel.ExportEntityAsync("customer", customers.Select(c => c.Id).ToList());
+                return File(bytes, MimeTypes.TextXlsx, fileName);
             }
             catch (Exception exc)
             {

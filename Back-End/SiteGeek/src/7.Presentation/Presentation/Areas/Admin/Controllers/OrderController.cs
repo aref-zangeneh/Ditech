@@ -33,6 +33,7 @@ using Framework.Mvc;
 using Framework.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
+using Presentation.Areas.Admin.Services;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Orders;
@@ -660,8 +661,9 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                var bytes = await _exportManager.ExportOrdersToXlsxAsync(orders);
-                return File(bytes, MimeTypes.TextXlsx, "orders.xlsx");
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var (bytes, fileName) = await universalExcel.ExportEntityAsync("order", orders.Select(o => o.Id).ToList());
+                return File(bytes, MimeTypes.TextXlsx, fileName);
             }
             catch (Exception exc)
             {
@@ -688,8 +690,9 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                var bytes = await _exportManager.ExportOrdersToXlsxAsync(orders);
-                return File(bytes, MimeTypes.TextXlsx, "orders.xlsx");
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var (bytes, fileName) = await universalExcel.ExportEntityAsync("order", orders.Select(o => o.Id).ToList());
+                return File(bytes, MimeTypes.TextXlsx, fileName);
             }
             catch (Exception exc)
             {

@@ -23,6 +23,9 @@ using Microsoft.AspNetCore.Mvc;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Catalog;
+using Presentation.Areas.Admin.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json;
 using SharedKernel;
 using SharedKernel.Defaults;
 using SharedKernel.Extensions.Data;
@@ -569,10 +572,10 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                var bytes = await _exportManager
-                    .ExportCategoriesToXlsxAsync((await _categoryService.GetAllCategoriesAsync(showHidden: true)).ToList());
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var (bytes, fileName) = await universalExcel.ExportEntityAsync("category");
 
-                return File(bytes, MimeTypes.TextXlsx, "categories.xlsx");
+                return File(bytes, MimeTypes.TextXlsx, fileName);
             }
             catch (Exception exc)
             {
@@ -591,24 +594,43 @@ namespace Presentation.Areas.Admin.Controllers
             if (await _workContext.GetCurrentVendorAsync() != null)
                 return AccessDeniedView();
 
+            var isAjax = string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
             try
             {
-                if (importexcelfile != null && importexcelfile.Length > 0)
+                if (importexcelfile == null || importexcelfile.Length == 0)
                 {
-                    await _importManager.ImportCategoriesFromXlsxAsync(importexcelfile.OpenReadStream());
-                }
-                else
-                {
-                    _notificationService.ErrorNotification(await _localizationService.GetResourceAsync("Admin.Common.UploadFile"));
+                    var emptyMsg = await _localizationService.GetResourceAsync("Admin.Common.UploadFile");
+                    if (isAjax)
+                        return Json(new ExcelImportReport { EntityKey = "category", EntityTitle = "دسته‌بندی‌ها", Success = false, Message = emptyMsg });
+                    _notificationService.ErrorNotification(emptyMsg);
                     return RedirectToAction("List");
                 }
 
-                _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.Catalog.Categories.Imported"));
+                await using var ms = new MemoryStream();
+                await importexcelfile.CopyToAsync(ms);
+                ms.Position = 0;
+
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var report = await universalExcel.ImportEntityAsync("category", ms);
+
+                if (isAjax)
+                    return Json(report);
+
+                TempData["DaitechExcelImportReport"] = JsonConvert.SerializeObject(report);
+                if (report.ErrorCount == 0 && report.SuccessCount > 0)
+                    _notificationService.SuccessNotification(report.Message);
+                else if (report.SuccessCount > 0)
+                    _notificationService.WarningNotification(report.Message);
+                else
+                    _notificationService.ErrorNotification(report.Message);
 
                 return RedirectToAction("List");
             }
             catch (Exception exc)
             {
+                if (isAjax)
+                    return Json(new ExcelImportReport { EntityKey = "category", EntityTitle = "دسته‌بندی‌ها", Success = false, Message = exc.Message });
                 await _notificationService.ErrorNotificationAsync(exc);
                 return RedirectToAction("List");
             }

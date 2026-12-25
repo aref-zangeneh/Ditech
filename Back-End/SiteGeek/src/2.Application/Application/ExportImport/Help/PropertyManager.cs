@@ -74,6 +74,8 @@ public class PropertyManager<T>
                 await WriteToXlsxAsync(worksheet, row++, fWorksheet: fWorksheet);
             }
 
+            ExcelStyleHelper.ApplyPersianVazirmatnStyle(worksheet, hasHeader: true);
+
             xlPackage.Save();
         }
 
@@ -206,9 +208,12 @@ public class PropertyManager<T>
     /// <param name="cell">Excel cell</param>
     public void SetCaptionStyle(ExcelRange cell)
     {
-        cell.Style.Fill.PatternType = ExcelFillStyle.Solid;
-        cell.Style.Fill.BackgroundColor.SetColor(Color.FromArgb(184, 204, 228));
+        cell.Style.Font.Name = ExcelStyleHelper.DefaultFontName;
+        cell.Style.Font.Size = 11;
         cell.Style.Font.Bold = true;
+        cell.Style.Font.Color.SetColor(Color.White);
+        cell.Style.Fill.PatternType = ExcelFillStyle.Solid;
+        cell.Style.Fill.BackgroundColor.SetColor(Color.FromArgb(30, 41, 59));
     }
 
     /// <summary>

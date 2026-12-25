@@ -1,0 +1,851 @@
+@{
+    var pendingImportReportJson = TempData["DaitechExcelImportReport"] as string;
+}
+
+<!-- Universal Admin Excel Import & Report Modal -->
+<div class="modal fade dt-excel-modal" id="dt-universal-excel-modal" tabindex="-1" role="dialog" aria-labelledby="dt-excel-modal-title" aria-hidden="true" dir="rtl">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="dt-excel-modal-heading">
+                    <span class="dt-excel-modal-icon"><i class="fas fa-file-excel"></i></span>
+                    <div>
+                        <h5 class="modal-title" id="dt-excel-modal-title">بارگذاری و به‌روزرسانی با اکسل</h5>
+                        <div class="dt-excel-modal-subtitle" id="dt-excel-modal-subtitle">فایل اکسل (.xlsx) را بارگذاری کنید تا رکوردها به‌صورت هوشمند به‌روزرسانی شوند</div>
+                    </div>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="بستن">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="dt-excel-upload-section">
+                    <div class="dt-excel-guide-box">
+                        <div class="dt-excel-guide-title"><i class="fas fa-info-circle"></i> راهنمای به‌روزرسانی هوشمند با اکسل</div>
+                        <ul>
+                            <li>اگر ستونی در فایل اکسل شما نباشد، <strong>به‌صورت خودکار رد می‌شود</strong> و مقدار فعلی آن در سایت دست‌نخورده باقی می‌ماند.</li>
+                            <li>اعداد فارسی و انگلیسی، تاریخ شمسی (مثلاً <code>1404/10/02</code>) و میلادی و مقادیر <code>بله / خیر</code> پشتیبانی می‌شوند.</li>
+                            <li id="dt-excel-product-tip" style="display:none;">در بخش محصولات، <strong>تمامی فیلدها به جز تصاویر</strong> (قیمت، موجودی، دسته‌بندی، برند، گارانتی، رنگ، برچسب، مشخصات فنی، باندل، وزن/ابعاد متریک و سئو) قابل ویرایش هستند.</li>
+                        </ul>
+                        <div class="mt-2">
+                            <a href="#" id="dt-excel-download-sample-btn" class="btn btn-sm btn-outline-success">
+                                <i class="fas fa-download ml-1"></i>
+                                دانلود فایل فعلی (فونت Vazirmatn) به‌عنوان الگو
+                            </a>
+                        </div>
+                    </div>
+
+                    <form id="dt-universal-excel-form" enctype="multipart/form-data">
+                        <input type="hidden" id="dt-excel-entity-input" name="entity" value="" />
+                        <label class="dt-excel-dropzone" for="dt-excel-file-input" id="dt-excel-dropzone">
+                            <i class="fas fa-cloud-upload-alt dt-excel-drop-icon"></i>
+                            <div class="dt-excel-drop-title">فایل اکسل (.xlsx) را اینجا بکشید یا کلیک کنید</div>
+                            <div class="dt-excel-drop-filename" id="dt-excel-file-name">هنوز فایلی انتخاب نشده است</div>
+                            <input type="file" id="dt-excel-file-input" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" />
+                        </label>
+
+                        <div class="dt-excel-actions-row">
+                            <button type="submit" class="btn btn-primary dt-excel-submit-btn" id="dt-excel-submit-btn" disabled>
+                                <i class="fas fa-upload ml-1"></i>
+                                شروع بارگذاری و به‌روزرسانی
+                            </button>
+                            <button type="button" class="btn btn-light" data-dismiss="modal">انصراف</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Loading indicator -->
+                <div id="dt-excel-loading" class="dt-excel-loading" style="display:none;">
+                    <div class="spinner-border text-warning" role="status"></div>
+                    <div class="mt-2 font-weight-bold">در حال پردازش فایل اکسل و اعتبارسنجی ردیف‌ها...</div>
+                    <small class="text-muted">لطفاً تا نمایش گزارش نهایی صفحه را نبندید</small>
+                </div>
+
+                <!-- Detailed Import Report -->
+                <div id="dt-excel-report-panel" class="dt-excel-report-panel" style="display:none;">
+                    <div id="dt-excel-report-banner" class="dt-excel-report-banner"></div>
+
+                    <div class="dt-excel-kpi-grid">
+                        <div class="dt-excel-kpi dt-kpi-total">
+                            <div class="dt-kpi-value" id="dt-kpi-total">0</div>
+                            <div class="dt-kpi-label">کل ردیف‌های بررسی‌شده</div>
+                        </div>
+                        <div class="dt-excel-kpi dt-kpi-updated">
+                            <div class="dt-kpi-value" id="dt-kpi-updated">0</div>
+                            <div class="dt-kpi-label">به‌روزرسانی موفق</div>
+                        </div>
+                        <div class="dt-excel-kpi dt-kpi-created">
+                            <div class="dt-kpi-value" id="dt-kpi-created">0</div>
+                            <div class="dt-kpi-label">رکورد جدید ایجادشده</div>
+                        </div>
+                        <div class="dt-excel-kpi dt-kpi-errors">
+                            <div class="dt-kpi-value" id="dt-kpi-errors">0</div>
+                            <div class="dt-kpi-label">ردیف‌های دارای خطا</div>
+                        </div>
+                    </div>
+
+                    <div id="dt-excel-cols-info" class="dt-excel-cols-info" style="display:none;">
+                        <div id="dt-excel-matched-wrap" class="mb-2" style="display:none;">
+                            <span class="dt-cols-label"><i class="fas fa-check-circle text-success"></i> ستون‌های اعمال‌شده:</span>
+                            <span id="dt-excel-matched-badges"></span>
+                        </div>
+                        <div id="dt-excel-ignored-wrap" style="display:none;">
+                            <span class="dt-cols-label"><i class="fas fa-forward text-muted"></i> ستون‌های نادیده‌گرفته‌شده:</span>
+                            <span id="dt-excel-ignored-badges"></span>
+                        </div>
+                    </div>
+
+                    <div id="dt-excel-errors-section" class="dt-excel-errors-section" style="display:none;">
+                        <div class="dt-excel-errors-header">
+                            <span><i class="fas fa-exclamation-triangle text-danger ml-1"></i> جزئیات ردیف‌های مشکل‌دار</span>
+                            <button type="button" class="btn btn-xs btn-outline-secondary" id="dt-excel-copy-errors-btn">
+                                <i class="far fa-copy ml-1"></i> کپی گزارش خطاها
+                            </button>
+                        </div>
+                        <div class="table-responsive dt-excel-errors-table-wrap">
+                            <table class="table table-sm table-bordered dt-excel-report-table dt-excel-ignore mb-0">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 90px; text-align:center;">ردیف اکسل</th>
+                                        <th style="width: 200px;">شناسه / عنوان</th>
+                                        <th>دلیل مشکل</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dt-excel-errors-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="dt-excel-actions-row mt-3">
+                        <button type="button" class="btn btn-outline-primary" id="dt-excel-upload-another-btn">
+                            <i class="fas fa-redo ml-1"></i>
+                            بارگذاری فایل دیگر
+                        </button>
+                        <button type="button" class="btn btn-primary" data-dismiss="modal" id="dt-excel-close-report-btn">
+                            بستن گزارش
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(pendingImportReportJson))
+{
+    <script type="application/json" id="dt-pending-excel-report">@Html.Raw(pendingImportReportJson)</script>
+}
+
+<script>
+(function () {
+    'use strict';
+
+    // Exact mapping of table IDs (highest priority, supports multi-table pages)
+    var TABLE_ID_MAP = {
+        'products-grid': { key: 'product', title: 'محصولات', canImport: true },
+        'products-combinations-grid': { key: 'productattributecombination', title: 'ترکیبات ویژگی محصول', canImport: true },
+        'categories-grid': { key: 'category', title: 'دسته‌بندی‌ها', canImport: true },
+        'manufacturers-grid': { key: 'manufacturer', title: 'برندها و تولیدکنندگان', canImport: true },
+        'orders-grid': { key: 'order', title: 'سفارشات', canImport: true },
+        'shipments-grid': { key: 'shipment', title: 'مرسوله‌ها', canImport: true },
+        'customers-grid': { key: 'customer', title: 'مشتریان', canImport: true },
+        'customerroles-grid': { key: 'customerrole', title: 'نقش‌های کاربری', canImport: true },
+        'discounts-grid': { key: 'discount', title: 'تخفیف‌ها', canImport: true },
+        'giftcards-grid': { key: 'giftcard', title: 'کارت‌های هدیه', canImport: true },
+        'affiliates-grid': { key: 'affiliate', title: 'بازاریابان', canImport: true },
+        'vendors-grid': { key: 'vendor', title: 'فروشندگان', canImport: true },
+        'topics-grid': { key: 'topic', title: 'صفحات محتوا', canImport: true },
+        'productreviews-grid': { key: 'productreview', title: 'دیدگاه‌های محصولات', canImport: true },
+        'product-tags-grid': { key: 'producttag', title: 'برچسب‌های محصول', canImport: true },
+        'products-attributes-grid': { key: 'productattribute', title: 'ویژگی‌های محصول', canImport: true },
+        'specificationattributes-grid': { key: 'specificationattribute', title: 'مشخصات فنی', canImport: true },
+        'specificationattributegroups-grid': { key: 'specificationattributegroup', title: 'گروه‌های مشخصات فنی', canImport: true },
+        'guaranties-grid': { key: 'guaranty', title: 'گارانتی‌ها', canImport: true },
+        'currencies-grid': { key: 'currency', title: 'ارزها', canImport: true },
+        'stateProvinces-grid': { key: 'stateprovince', title: 'استان‌ها', canImport: true },
+        'states-grid': { key: 'stateprovince', title: 'استان‌ها', canImport: true },
+        'cities-grid': { key: 'city', title: 'شهرها', canImport: true },
+        'warehouse-grid': { key: 'warehouse', title: 'انبارها', canImport: true },
+        'shippingmethod-grid': { key: 'shippingmethod', title: 'روش‌های ارسال', canImport: true },
+        'deliverydate-grid': { key: 'deliverydate', title: 'زمان‌های تحویل', canImport: true },
+        'deliverydates-grid': { key: 'deliverydate', title: 'زمان‌های تحویل', canImport: true },
+        'productavailabilityrange-grid': { key: 'productavailabilityrange', title: 'بازه‌های دسترسی محصول', canImport: true },
+        'productavailabilityranges-grid': { key: 'productavailabilityrange', title: 'بازه‌های دسترسی محصول', canImport: true },
+        'pickup-points-grid': { key: 'storepickuppoint', title: 'نقاط تحویل حضوری', canImport: true },
+        'festivals-grid': { key: 'festival', title: 'جشنواره‌ها', canImport: true },
+        'newsletter-subscriptions-grid': { key: 'newslettersubscription', title: 'اعضای خبرنامه', canImport: true },
+        'urlRedirects-grid': { key: 'urlredirect', title: 'ریدایرکت‌های آدرس', canImport: true },
+        'sename-grid': { key: 'urlrecord', title: 'نامک‌های سئو (URL)', canImport: true },
+        'returnrequests-grid': { key: 'returnrequest', title: 'درخواست‌های مرجوعی', canImport: true },
+        'customerClub-grid': { key: 'customerclub', title: 'باشگاه مشتریان', canImport: true },
+        'customerClubLevels-grid': { key: 'customerclublevel', title: 'سطوح باشگاه مشتریان', canImport: true },
+        'wallet-grid': { key: 'wallet', title: 'تاریخچه کیف پول', canImport: true },
+        'campaigns-grid': { key: 'campaign', title: 'کمپین‌های تبلیغاتی', canImport: true },
+        'languages-grid': { key: 'language', title: 'زبان‌ها', canImport: true },
+        'resources-grid': { key: 'localestringresource', title: 'منابع ترجمه', canImport: true },
+        'stores-grid': { key: 'store', title: 'فروشگاه‌ها', canImport: true },
+        'tax-categories-grid': { key: 'taxcategory', title: 'دسته‌های مالیاتی', canImport: true },
+        'measureweight-grid': { key: 'measureweight', title: 'واحدهای وزن', canImport: true },
+        'measuredimension-grid': { key: 'measuredimension', title: 'واحدهای ابعاد', canImport: true },
+        'email-accounts-grid': { key: 'emailaccount', title: 'حساب‌های ایمیل', canImport: true },
+        'sms-accounts-grid': { key: 'sms', title: 'پنل‌های پیامک', canImport: true },
+        'templates-grid': { key: 'messagetemplate', title: 'قالب‌های ایمیل', canImport: true },
+        'sms-templates-grid': { key: 'smstemplate', title: 'قالب‌های پیامک', canImport: true },
+        'schedule-tasks-grid': { key: 'scheduletask', title: 'وظایف زمان‌بندی‌شده', canImport: true },
+        'reviewtypes-grid': { key: 'reviewtype', title: 'انواع دیدگاه', canImport: true },
+        'checkoutattributes-grid': { key: 'checkoutattribute', title: 'ویژگی‌های تسویه‌حساب', canImport: true },
+        'addressattributes-grid': { key: 'addressattribute', title: 'ویژگی‌های آدرس', canImport: true },
+        'customerattributes-grid': { key: 'customerattribute', title: 'ویژگی‌های مشتری', canImport: true },
+        'vendorattributes-grid': { key: 'vendorattribute', title: 'ویژگی‌های فروشنده', canImport: true },
+        'activityLog-grid': { key: 'activitylog', title: 'گزارش فعالیت‌ها', canImport: false },
+        'activityLogType-grid': { key: 'activitylogtype', title: 'انواع گزارش فعالیت', canImport: true },
+        'log-grid': { key: 'log', title: 'گزارش خطاهای سیستم', canImport: false },
+        'queuedEmails-grid': { key: 'queuedemail', title: 'صف ایمیل‌ها', canImport: true },
+        'queuedSMS-grid': { key: 'queuedsms', title: 'صف پیامک‌ها', canImport: true },
+        'recurringpayments-grid': { key: 'recurringpayment', title: 'پرداخت‌های دوره‌ای', canImport: true },
+        'templates-product-grid': { key: 'producttemplate', title: 'قالب‌های محصول', canImport: true },
+        'templates-category-grid': { key: 'categorytemplate', title: 'قالب‌های دسته‌بندی', canImport: true },
+        'templates-manufacturer-grid': { key: 'manufacturertemplate', title: 'قالب‌های برند', canImport: true },
+        'templates-topic-grid': { key: 'topictemplate', title: 'قالب‌های صفحات محتوا', canImport: true },
+        'settings-grid': { key: 'setting', title: 'تنظیمات سیستم', canImport: true },
+        'search-term-report-grid': { key: 'searchterm', title: 'عبارات جستجو شده', canImport: false }
+    };
+
+    // Route fallback mapping for list/index pages (including non-DataTables Razor tables)
+    var ROUTE_RULES = [
+        { pattern: /^\/admin\/product\/(list|index)?$/i, info: { key: 'product', title: 'محصولات', canImport: true } },
+        { pattern: /^\/admin\/category\/(list|index)?$/i, info: { key: 'category', title: 'دسته‌بندی‌ها', canImport: true } },
+        { pattern: /^\/admin\/manufacturer\/(list|index)?$/i, info: { key: 'manufacturer', title: 'برندها و تولیدکنندگان', canImport: true } },
+        { pattern: /^\/admin\/order\/shipmentlist/i, info: { key: 'shipment', title: 'مرسوله‌ها', canImport: true } },
+        { pattern: /^\/admin\/order\/(list|index)?$/i, info: { key: 'order', title: 'سفارشات', canImport: true } },
+        { pattern: /^\/admin\/customer\/(list|customerlist|index)?$/i, info: { key: 'customer', title: 'مشتریان', canImport: true } },
+        { pattern: /^\/admin\/customerrole/i, info: { key: 'customerrole', title: 'نقش‌های کاربری', canImport: true } },
+        { pattern: /^\/admin\/blog/i, info: { key: 'blog', title: 'مطالب بلاگ', canImport: true } },
+        { pattern: /^\/admin\/contactmessages/i, info: { key: 'contactmessages', title: 'پیام‌های تماس با ما', canImport: true } },
+        { pattern: /^\/admin\/corporatesales/i, info: { key: 'corporatesales', title: 'درخواست‌های خرید سازمانی', canImport: true } },
+        { pattern: /^\/admin\/productrequests/i, info: { key: 'productrequests', title: 'درخواست‌های تأمین محصول', canImport: true } },
+        { pattern: /^\/admin\/productfeedback/i, info: { key: 'productfeedback', title: 'گزارش‌های نارضایتی محصول', canImport: true } },
+        { pattern: /^\/admin\/discount\/(list|index)?$/i, info: { key: 'discount', title: 'تخفیف‌ها', canImport: true } },
+        { pattern: /^\/admin\/giftcard\/(list|index)?$/i, info: { key: 'giftcard', title: 'کارت‌های هدیه', canImport: true } },
+        { pattern: /^\/admin\/affiliate\/(list|index)?$/i, info: { key: 'affiliate', title: 'بازاریابان', canImport: true } },
+        { pattern: /^\/admin\/vendor\/(list|index)?$/i, info: { key: 'vendor', title: 'فروشندگان', canImport: true } },
+        { pattern: /^\/admin\/topic\/(list|index)?$/i, info: { key: 'topic', title: 'صفحات محتوا', canImport: true } },
+        { pattern: /^\/admin\/productreview/i, info: { key: 'productreview', title: 'دیدگاه‌های محصولات', canImport: true } },
+        { pattern: /^\/admin\/product\/producttags/i, info: { key: 'producttag', title: 'برچسب‌های محصول', canImport: true } },
+        { pattern: /^\/admin\/productattribute\/(list|index)?$/i, info: { key: 'productattribute', title: 'ویژگی‌های محصول', canImport: true } },
+        { pattern: /^\/admin\/specificationattribute\/(list|index)?$/i, info: { key: 'specificationattribute', title: 'مشخصات فنی', canImport: true } },
+        { pattern: /^\/admin\/guaranty/i, info: { key: 'guaranty', title: 'گارانتی‌ها', canImport: true } },
+        { pattern: /^\/admin\/currency\/(list|index)?$/i, info: { key: 'currency', title: 'ارزها', canImport: true } },
+        { pattern: /^\/admin\/stateprovince\/(list|index)?$/i, info: { key: 'stateprovince', title: 'استان‌ها', canImport: true } },
+        { pattern: /^\/admin\/shipping\/warehouses/i, info: { key: 'warehouse', title: 'انبارها', canImport: true } },
+        { pattern: /^\/admin\/shipping\/methods/i, info: { key: 'shippingmethod', title: 'روش‌های ارسال', canImport: true } },
+        { pattern: /^\/admin\/storepickuppoint/i, info: { key: 'storepickuppoint', title: 'نقاط تحویل حضوری', canImport: true } },
+        { pattern: /^\/admin\/festival\/(list|index)?$/i, info: { key: 'festival', title: 'جشنواره‌ها', canImport: true } },
+        { pattern: /^\/admin\/newslettersubscription/i, info: { key: 'newslettersubscription', title: 'اعضای خبرنامه', canImport: true } },
+        { pattern: /^\/admin\/urlredirect/i, info: { key: 'urlredirect', title: 'ریدایرکت‌های آدرس', canImport: true } },
+        { pattern: /^\/admin\/common\/senames/i, info: { key: 'urlrecord', title: 'نامک‌های سئو (URL)', canImport: true } },
+        { pattern: /^\/admin\/returnrequest\/(list|index)?$/i, info: { key: 'returnrequest', title: 'درخواست‌های مرجوعی', canImport: true } },
+        { pattern: /^\/admin\/customerclub\/levellist/i, info: { key: 'customerclublevel', title: 'سطوح باشگاه مشتریان', canImport: true } },
+        { pattern: /^\/admin\/customerclub\/(list|index)?$/i, info: { key: 'customerclub', title: 'باشگاه مشتریان', canImport: true } },
+        { pattern: /^\/admin\/wallet/i, info: { key: 'wallet', title: 'تاریخچه کیف پول', canImport: true } },
+        { pattern: /^\/admin\/campaign\/(list|index)?$/i, info: { key: 'campaign', title: 'کمپین‌های تبلیغاتی', canImport: true } },
+        { pattern: /^\/admin\/language\/(list|index)?$/i, info: { key: 'language', title: 'زبان‌ها', canImport: true } },
+        { pattern: /^\/admin\/store\/(list|index)?$/i, info: { key: 'store', title: 'فروشگاه‌ها', canImport: true } },
+        { pattern: /^\/admin\/tax\/categories/i, info: { key: 'taxcategory', title: 'دسته‌های مالیاتی', canImport: true } },
+        { pattern: /^\/admin\/emailaccount\/(list|index)?$/i, info: { key: 'emailaccount', title: 'حساب‌های ایمیل', canImport: true } },
+        { pattern: /^\/admin\/sms\/(list|index)?$/i, info: { key: 'sms', title: 'پنل‌های پیامک', canImport: true } },
+        { pattern: /^\/admin\/messagetemplate\/(list|index)?$/i, info: { key: 'messagetemplate', title: 'قالب‌های ایمیل', canImport: true } },
+        { pattern: /^\/admin\/smstemplate\/(list|index)?$/i, info: { key: 'smstemplate', title: 'قالب‌های پیامک', canImport: true } },
+        { pattern: /^\/admin\/scheduletask/i, info: { key: 'scheduletask', title: 'وظایف زمان‌بندی‌شده', canImport: true } },
+        { pattern: /^\/admin\/reviewtype/i, info: { key: 'reviewtype', title: 'انواع دیدگاه', canImport: true } },
+        { pattern: /^\/admin\/checkoutattribute/i, info: { key: 'checkoutattribute', title: 'ویژگی‌های تسویه‌حساب', canImport: true } },
+        { pattern: /^\/admin\/addressattribute/i, info: { key: 'addressattribute', title: 'ویژگی‌های آدرس', canImport: true } },
+        { pattern: /^\/admin\/customerattribute/i, info: { key: 'customerattribute', title: 'ویژگی‌های مشتری', canImport: true } },
+        { pattern: /^\/admin\/vendorattribute/i, info: { key: 'vendorattribute', title: 'ویژگی‌های فروشنده', canImport: true } },
+        { pattern: /^\/admin\/activitylog\/activitytypes/i, info: { key: 'activitylogtype', title: 'انواع گزارش فعالیت', canImport: true } },
+        { pattern: /^\/admin\/activitylog/i, info: { key: 'activitylog', title: 'گزارش فعالیت‌ها', canImport: false } },
+        { pattern: /^\/admin\/log/i, info: { key: 'log', title: 'گزارش خطاهای سیستم', canImport: false } },
+        { pattern: /^\/admin\/queuedemail/i, info: { key: 'queuedemail', title: 'صف ایمیل‌ها', canImport: true } },
+        { pattern: /^\/admin\/queuedsms/i, info: { key: 'queuedsms', title: 'صف پیامک‌ها', canImport: true } },
+        { pattern: /^\/admin\/recurringpayment/i, info: { key: 'recurringpayment', title: 'پرداخت‌های دوره‌ای', canImport: true } },
+        { pattern: /^\/admin\/setting\/allsettings/i, info: { key: 'setting', title: 'تنظیمات سیستم', canImport: true } }
+    ];
+
+    var currentTargetTable = null;
+    var currentEntityInfo = null;
+    var lastReport = null;
+    var shouldReloadPageOnClose = false;
+
+    function getAntiforgeryToken() {
+        var input = document.querySelector('input[name="__RequestVerificationToken"]');
+        return input ? input.value : '';
+    }
+
+    function resolveEntityForTable(tableEl) {
+        var id = (tableEl.id || '').trim();
+        if (id && TABLE_ID_MAP[id]) {
+            return TABLE_ID_MAP[id];
+        }
+        // Case-insensitive lookup on table id
+        var lowerId = id.toLowerCase();
+        for (var key in TABLE_ID_MAP) {
+            if (Object.prototype.hasOwnProperty.call(TABLE_ID_MAP, key) && key.toLowerCase() === lowerId) {
+                return TABLE_ID_MAP[key];
+            }
+        }
+        // Fallback by pathname (only for primary list tables, not nested detail edit tabs unless matched by id above)
+        var path = (window.location.pathname || '').replace(/\/+$/, '');
+        for (var i = 0; i < ROUTE_RULES.length; i++) {
+            if (ROUTE_RULES[i].pattern.test(path)) {
+                return ROUTE_RULES[i].info;
+            }
+        }
+        return null;
+    }
+
+    function getTableDisplayTitle(tableEl, entityInfo) {
+        if (entityInfo && entityInfo.title) return entityInfo.title;
+        var card = tableEl.closest('.card');
+        if (card) {
+            var cardTitle = card.querySelector('.card-title');
+            if (cardTitle && cardTitle.textContent.trim()) return cardTitle.textContent.trim();
+        }
+        var h1 = document.querySelector('.content-header h1');
+        if (h1 && h1.textContent.trim()) return h1.textContent.trim();
+        return 'جدول اطلاعات';
+    }
+
+    function isExcludedTable(tableEl) {
+        if (!tableEl) return true;
+        if (tableEl.classList.contains('dt-excel-ignore')) return true;
+        if (tableEl.closest('.modal')) return true;
+        if (tableEl.closest('.dataTables_scrollHead')) return true;
+        if (tableEl.closest('.dataTables_scrollFoot')) return true;
+        if (tableEl.closest('.DTFC_Cloned')) return true;
+        if (tableEl.closest('.k-calendar, .tox, .note-editor, .ui-datepicker, .daterangepicker')) return true;
+        // Skip tiny helper/layout tables without headers
+        var hasHeader = tableEl.querySelector('thead th, tr th');
+        if (!hasHeader) return true;
+        return false;
+    }
+
+    function extractClientTableData(tableEl, title) {
+        var headers = [];
+        var skipColIndexes = {};
+        var isDt = typeof jQuery !== 'undefined' && jQuery.fn && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(tableEl);
+        var dt = isDt ? jQuery(tableEl).DataTable() : null;
+
+        var headerCells = [];
+        if (dt) {
+            dt.columns().every(function (idx) {
+                var th = this.header();
+                headerCells.push({ idx: idx, el: th, visible: this.visible() });
+            });
+        } else {
+            var ths = tableEl.querySelectorAll('thead tr:last-child th');
+            if (!ths.length) ths = tableEl.querySelectorAll('tr:first-child th');
+            for (var i = 0; i < ths.length; i++) {
+                headerCells.push({ idx: i, el: ths[i], visible: true });
+            }
+        }
+
+        var skipTitleRe = /^(ویرایش|حذف|عملیات|اقدامات|مشاهده|جزئیات|edit|delete|actions?|view|select)$/i;
+        for (var h = 0; h < headerCells.length; h++) {
+            var item = headerCells[h];
+            if (!item.visible) {
+                skipColIndexes[item.idx] = true;
+                continue;
+            }
+            var hasCheckbox = item.el && item.el.querySelector('input[type="checkbox"]');
+            var text = item.el ? (item.el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+            if (hasCheckbox || !text || skipTitleRe.test(text)) {
+                skipColIndexes[item.idx] = true;
+                continue;
+            }
+            headers.push(text);
+        }
+
+        var rows = [];
+        var trNodes = [];
+        if (dt) {
+            trNodes = dt.rows({ search: 'applied' }).nodes().toArray();
+        } else {
+            trNodes = Array.prototype.slice.call(tableEl.querySelectorAll('tbody tr'));
+        }
+
+        for (var r = 0; r < trNodes.length; r++) {
+            var tr = trNodes[r];
+            if (!tr || tr.classList.contains('child')) continue;
+            var tds = tr.querySelectorAll('td');
+            if (!tds.length) continue;
+            if (tds.length === 1 && tds[0].classList.contains('dataTables_empty')) continue;
+
+            var rowArr = [];
+            for (var c = 0; c < tds.length; c++) {
+                if (skipColIndexes[c]) continue;
+                var cell = tds[c];
+                // Check boolean icons (fa-check / fa-times)
+                var checkIcon = cell.querySelector('.fa-check, .true-icon');
+                var timesIcon = cell.querySelector('.fa-times, .false-icon');
+                var txt = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+                if (!txt && checkIcon) txt = 'بله';
+                else if (!txt && timesIcon) txt = 'خیر';
+                rowArr.push(txt);
+            }
+            if (rowArr.length > 0) rows.push(rowArr);
+        }
+
+        var safeName = (tableEl.id || 'table_export').replace(/[^a-zA-Z0-9_-]/g, '_');
+        return {
+            Title: title || 'گزارش',
+            FileName: safeName + '.xlsx',
+            Headers: headers,
+            Rows: rows
+        };
+    }
+
+    function downloadBlob(blob, fallbackName, responseHeaders) {
+        var fileName = fallbackName || 'export.xlsx';
+        if (responseHeaders) {
+            var cd = responseHeaders.get('content-disposition') || '';
+            var utf8Match = cd.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+            var asciiMatch = cd.match(/filename\s*=\s*"?([^";]+)"?/i);
+            if (utf8Match && utf8Match[1]) {
+                try { fileName = decodeURIComponent(utf8Match[1]); } catch (_) {}
+            } else if (asciiMatch && asciiMatch[1]) {
+                fileName = asciiMatch[1];
+            }
+        }
+        var url = window.URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }, 1500);
+    }
+
+    function triggerClientTableExport(tableEl, title, btnEl) {
+        var payload = extractClientTableData(tableEl, title);
+        if (!payload.Headers.length) {
+            alert('هیچ ستون قابل استخراجی در این جدول یافت نشد.');
+            return;
+        }
+        var origHtml = btnEl.innerHTML;
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fas fa-spinner fa-spin ml-1"></i> در حال ساخت اکسل...';
+
+        fetch('/Admin/AdminExcel/ExportClientTable', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': getAntiforgeryToken()
+            },
+            body: JSON.stringify(payload)
+        })
+        .then(function (res) {
+            if (!res.ok) throw new Error('خطا در دریافت خروجی اکسل (' + res.status + ')');
+            return res.blob().then(function (blob) { return { blob: blob, headers: res.headers }; });
+        })
+        .then(function (res) {
+            downloadBlob(res.blob, payload.FileName, res.headers);
+        })
+        .catch(function (err) {
+            alert(err.message || 'خطا در خروجی اکسل');
+        })
+        .finally(function () {
+            btnEl.disabled = false;
+            btnEl.innerHTML = origHtml;
+        });
+    }
+
+    function getSelectedIdsFromTable(tableEl) {
+        var checked = tableEl.querySelectorAll('tbody input[type="checkbox"].checkboxGroups:checked, tbody input[type="checkbox"][name="checkbox_products"]:checked');
+        var ids = [];
+        for (var i = 0; i < checked.length; i++) {
+            var v = parseInt(checked[i].value, 10);
+            if (!isNaN(v) && v > 0) ids.push(v);
+        }
+        return ids;
+    }
+
+    function openImportModal(entityInfo, tableEl) {
+        currentTargetTable = tableEl;
+        currentEntityInfo = entityInfo;
+        shouldReloadPageOnClose = false;
+
+        document.getElementById('dt-excel-entity-input').value = entityInfo.key;
+        document.getElementById('dt-excel-modal-title').textContent = 'بارگذاری و به‌روزرسانی اکسل — ' + entityInfo.title;
+        document.getElementById('dt-excel-modal-subtitle').textContent = 'تغییرات فایل اکسل (.xlsx) مستقیماً روی جدول «' + entityInfo.title + '» اعمال می‌شود.';
+        document.getElementById('dt-excel-download-sample-btn').href = '/Admin/AdminExcel/Export?entity=' + encodeURIComponent(entityInfo.key);
+        document.getElementById('dt-excel-product-tip').style.display = entityInfo.key === 'product' ? '' : 'none';
+
+        resetImportModalToUpload();
+        jQuery('#dt-universal-excel-modal').modal('show');
+    }
+
+    function resetImportModalToUpload() {
+        var fileInput = document.getElementById('dt-excel-file-input');
+        fileInput.value = '';
+        document.getElementById('dt-excel-file-name').textContent = 'هنوز فایلی انتخاب نشده است';
+        document.getElementById('dt-excel-submit-btn').disabled = true;
+        document.getElementById('dt-excel-upload-section').style.display = '';
+        document.getElementById('dt-excel-loading').style.display = 'none';
+        document.getElementById('dt-excel-report-panel').style.display = 'none';
+    }
+
+    function renderImportReport(report) {
+        lastReport = report || {};
+        var total = report.TotalRows || report.totalRows || 0;
+        var updated = report.UpdatedCount || report.updatedCount || 0;
+        var created = report.CreatedCount || report.createdCount || 0;
+        var errors = report.Errors || report.errors || [];
+        var errorCount = errors.length;
+        var matched = report.MatchedColumns || report.matchedColumns || [];
+        var ignored = report.IgnoredColumns || report.ignoredColumns || [];
+        var message = report.Message || report.message || '';
+        var title = report.EntityTitle || report.entityTitle || (currentEntityInfo ? currentEntityInfo.title : '');
+
+        if (title) {
+            document.getElementById('dt-excel-modal-title').textContent = 'گزارش بارگذاری اکسل — ' + title;
+            document.getElementById('dt-excel-modal-subtitle').textContent = 'نتیجه بررسی و اعمال فایل اکسل روی سیستم';
+        }
+
+        document.getElementById('dt-excel-upload-section').style.display = 'none';
+        document.getElementById('dt-excel-loading').style.display = 'none';
+        document.getElementById('dt-excel-report-panel').style.display = '';
+
+        var banner = document.getElementById('dt-excel-report-banner');
+        banner.className = 'dt-excel-report-banner';
+        if (errorCount === 0 && (updated + created) > 0) {
+            banner.classList.add('dt-banner-success');
+            banner.innerHTML = '<i class="fas fa-check-circle ml-2"></i><span>' + escapeHtml(message || 'همه ردیف‌ها با موفقیت به‌روزرسانی شدند.') + '</span>';
+        } else if ((updated + created) > 0 && errorCount > 0) {
+            banner.classList.add('dt-banner-warning');
+            banner.innerHTML = '<i class="fas fa-exclamation-circle ml-2"></i><span>' + escapeHtml(message) + '</span>';
+        } else {
+            banner.classList.add('dt-banner-danger');
+            banner.innerHTML = '<i class="fas fa-times-circle ml-2"></i><span>' + escapeHtml(message || 'هیچ ردیفی ذخیره نشد. لطفاً جزئیات خطا را بررسی کنید.') + '</span>';
+        }
+
+        document.getElementById('dt-kpi-total').textContent = formatNum(total);
+        document.getElementById('dt-kpi-updated').textContent = formatNum(updated);
+        document.getElementById('dt-kpi-created').textContent = formatNum(created);
+        document.getElementById('dt-kpi-errors').textContent = formatNum(errorCount);
+
+        var colsInfo = document.getElementById('dt-excel-cols-info');
+        var matchedWrap = document.getElementById('dt-excel-matched-wrap');
+        var ignoredWrap = document.getElementById('dt-excel-ignored-wrap');
+        if (matched.length || ignored.length) {
+            colsInfo.style.display = '';
+            if (matched.length) {
+                matchedWrap.style.display = '';
+                document.getElementById('dt-excel-matched-badges').innerHTML = matched.map(function (c) {
+                    return '<span class="dt-col-pill dt-col-matched">' + escapeHtml(c) + '</span>';
+                }).join('');
+            } else {
+                matchedWrap.style.display = 'none';
+            }
+            if (ignored.length) {
+                ignoredWrap.style.display = '';
+                document.getElementById('dt-excel-ignored-badges').innerHTML = ignored.map(function (c) {
+                    return '<span class="dt-col-pill dt-col-ignored">' + escapeHtml(c) + '</span>';
+                }).join('');
+            } else {
+                ignoredWrap.style.display = 'none';
+            }
+        } else {
+            colsInfo.style.display = 'none';
+        }
+
+        var errorsSection = document.getElementById('dt-excel-errors-section');
+        var tbody = document.getElementById('dt-excel-errors-tbody');
+        if (errorCount > 0) {
+            errorsSection.style.display = '';
+            tbody.innerHTML = errors.map(function (err) {
+                var rowNum = err.RowNumber || err.rowNumber || '-';
+                var ident = err.Identifier || err.identifier || '-';
+                var reason = err.Reason || err.reason || 'خطای نامشخص';
+                return '<tr>' +
+                    '<td class="text-center font-weight-bold">' + escapeHtml(String(rowNum)) + '</td>' +
+                    '<td>' + escapeHtml(String(ident)) + '</td>' +
+                    '<td class="text-danger">' + escapeHtml(String(reason)) + '</td>' +
+                    '</tr>';
+            }).join('');
+        } else {
+            errorsSection.style.display = 'none';
+            tbody.innerHTML = '';
+        }
+
+        // Refresh table immediately when any row succeeded
+        if ((updated + created) > 0 && currentTargetTable) {
+            if (typeof jQuery !== 'undefined' && jQuery.fn.DataTable && jQuery.fn.DataTable.isDataTable(currentTargetTable)) {
+                try {
+                    jQuery(currentTargetTable).DataTable().ajax.reload(null, false);
+                } catch (_) {
+                    shouldReloadPageOnClose = true;
+                }
+            } else {
+                shouldReloadPageOnClose = true;
+            }
+        }
+    }
+
+    function formatNum(n) {
+        try { return Number(n).toLocaleString('fa-IR'); } catch (_) { return String(n); }
+    }
+
+    function escapeHtml(s) {
+        return String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function attachToolbarToTable(tableEl) {
+        if (isExcludedTable(tableEl)) return;
+        if (tableEl.getAttribute('data-dt-excel-bound') === '1') return;
+
+        var dtWrapper = tableEl.closest('.dataTables_wrapper');
+        var anchor = dtWrapper || tableEl;
+
+        // Avoid double-attaching if wrapper already has our toolbar directly before it
+        if (anchor.previousElementSibling && anchor.previousElementSibling.classList.contains('dt-excel-toolbar')) {
+            tableEl.setAttribute('data-dt-excel-bound', '1');
+            return;
+        }
+
+        tableEl.setAttribute('data-dt-excel-bound', '1');
+
+        var entityInfo = resolveEntityForTable(tableEl);
+        var displayTitle = getTableDisplayTitle(tableEl, entityInfo);
+
+        var toolbar = document.createElement('div');
+        toolbar.className = 'dt-excel-toolbar';
+        toolbar.setAttribute('dir', 'rtl');
+        if (entityInfo) toolbar.setAttribute('data-entity-key', entityInfo.key);
+
+        var leftGroup = document.createElement('div');
+        leftGroup.className = 'dt-excel-toolbar-group';
+
+        // 1) Export Excel Button (ALWAYS present on every table!)
+        var exportBtn = document.createElement('button');
+        exportBtn.type = 'button';
+        exportBtn.className = 'btn btn-sm dt-btn-excel-export';
+        exportBtn.innerHTML = '<i class="fas fa-file-excel ml-1"></i> خروجی اکسل';
+        exportBtn.title = 'دریافت خروجی اکسل فارسی (فونت Vazirmatn) از ' + displayTitle;
+        exportBtn.addEventListener('click', function () {
+            if (entityInfo) {
+                var selected = getSelectedIdsFromTable(tableEl);
+                var url = '/Admin/AdminExcel/Export?entity=' + encodeURIComponent(entityInfo.key);
+                if (selected.length > 0) {
+                    url += '&selectedIds=' + encodeURIComponent(selected.join(','));
+                }
+                window.location.href = url;
+            } else {
+                triggerClientTableExport(tableEl, displayTitle, exportBtn);
+            }
+        });
+        leftGroup.appendChild(exportBtn);
+
+        // 2) Import / Update Excel Button (present on EVERY writable table!)
+        if (entityInfo && entityInfo.canImport) {
+            var importBtn = document.createElement('button');
+            importBtn.type = 'button';
+            importBtn.className = 'btn btn-sm dt-btn-excel-import';
+            importBtn.innerHTML = '<i class="fas fa-file-upload ml-1"></i> به‌روزرسانی با اکسل';
+            importBtn.title = 'بارگذاری فایل اکسل برای ایجاد یا به‌روزرسانی ' + entityInfo.title;
+            importBtn.addEventListener('click', function () {
+                openImportModal(entityInfo, tableEl);
+            });
+            leftGroup.appendChild(importBtn);
+        }
+
+        toolbar.appendChild(leftGroup);
+
+        var badge = document.createElement('span');
+        badge.className = 'dt-excel-toolbar-badge';
+        badge.innerHTML = '<i class="fas fa-table ml-1"></i> ' + escapeHtml(displayTitle);
+        toolbar.appendChild(badge);
+
+        anchor.parentNode.insertBefore(toolbar, anchor);
+    }
+
+    function scanAdminTables() {
+        var wrapper = document.querySelector('.content-wrapper');
+        if (!wrapper) return;
+
+        // First attach to DataTables (they have .dataTables_wrapper)
+        var dtTables = wrapper.querySelectorAll('table.dataTable');
+        for (var i = 0; i < dtTables.length; i++) {
+            attachToolbarToTable(dtTables[i]);
+        }
+
+        // Then attach to any regular Bootstrap data tables inside cards
+        var plainTables = wrapper.querySelectorAll('.card table.table, .content table.table');
+        for (var j = 0; j < plainTables.length; j++) {
+            attachToolbarToTable(plainTables[j]);
+        }
+    }
+
+    function bindModalEvents() {
+        var fileInput = document.getElementById('dt-excel-file-input');
+        var fileNameEl = document.getElementById('dt-excel-file-name');
+        var submitBtn = document.getElementById('dt-excel-submit-btn');
+        var dropzone = document.getElementById('dt-excel-dropzone');
+        var form = document.getElementById('dt-universal-excel-form');
+
+        if (!fileInput || !form) return;
+
+        function onFileSelected(file) {
+            if (file) {
+                fileNameEl.textContent = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' کیلوبایت)';
+                submitBtn.disabled = false;
+            } else {
+                fileNameEl.textContent = 'هنوز فایلی انتخاب نشده است';
+                submitBtn.disabled = true;
+            }
+        }
+
+        fileInput.addEventListener('change', function () {
+            onFileSelected(fileInput.files && fileInput.files[0]);
+        });
+
+        ['dragenter', 'dragover'].forEach(function (ev) {
+            dropzone.addEventListener(ev, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.add('is-dragover');
+            });
+        });
+        ['dragleave', 'drop'].forEach(function (ev) {
+            dropzone.addEventListener(ev, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                dropzone.classList.remove('is-dragover');
+            });
+        });
+        dropzone.addEventListener('drop', function (e) {
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                onFileSelected(e.dataTransfer.files[0]);
+            }
+        });
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var entity = document.getElementById('dt-excel-entity-input').value;
+            var file = fileInput.files && fileInput.files[0];
+            if (!entity || !file) return;
+
+            var fd = new FormData();
+            fd.append('entity', entity);
+            fd.append('file', file);
+            fd.append('__RequestVerificationToken', getAntiforgeryToken());
+
+            document.getElementById('dt-excel-upload-section').style.display = 'none';
+            document.getElementById('dt-excel-report-panel').style.display = 'none';
+            document.getElementById('dt-excel-loading').style.display = '';
+
+            fetch('/Admin/AdminExcel/Import', {
+                method: 'POST',
+                headers: {
+                    'RequestVerificationToken': getAntiforgeryToken(),
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: fd
+            })
+            .then(function (res) {
+                if (!res.ok) throw new Error('خطای سرور در بارگذاری اکسل (کد ' + res.status + ')');
+                return res.json();
+            })
+            .then(function (report) {
+                renderImportReport(report);
+            })
+            .catch(function (err) {
+                renderImportReport({
+                    EntityTitle: currentEntityInfo ? currentEntityInfo.title : '',
+                    Success: false,
+                    TotalRows: 0,
+                    UpdatedCount: 0,
+                    CreatedCount: 0,
+                    Message: err.message || 'خطا در ارتباط با سرور هنگام بارگذاری اکسل',
+                    Errors: []
+                });
+            });
+        });
+
+        document.getElementById('dt-excel-upload-another-btn').addEventListener('click', function () {
+            if (currentEntityInfo) {
+                document.getElementById('dt-excel-modal-title').textContent = 'بارگذاری و به‌روزرسانی اکسل — ' + currentEntityInfo.title;
+            }
+            resetImportModalToUpload();
+        });
+
+        document.getElementById('dt-excel-copy-errors-btn').addEventListener('click', function () {
+            if (!lastReport) return;
+            var errs = lastReport.Errors || lastReport.errors || [];
+            var lines = errs.map(function (e) {
+                return 'ردیف ' + (e.RowNumber || e.rowNumber) + ' | ' + (e.Identifier || e.identifier) + ' | ' + (e.Reason || e.reason);
+            });
+            var text = lines.join('\n');
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text);
+            }
+            var btn = this;
+            var old = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-check text-success ml-1"></i> کپی شد';
+            setTimeout(function () { btn.innerHTML = old; }, 1600);
+        });
+
+        jQuery('#dt-universal-excel-modal').on('hidden.bs.modal', function () {
+            if (shouldReloadPageOnClose) {
+                shouldReloadPageOnClose = false;
+                window.location.reload();
+            }
+        });
+    }
+
+    function showPendingTempDataReport() {
+        var el = document.getElementById('dt-pending-excel-report');
+        if (!el) return;
+        try {
+            var report = JSON.parse(el.textContent || '{}');
+            if (report && (report.Message || report.message || report.TotalRows !== undefined || report.totalRows !== undefined)) {
+                renderImportReport(report);
+                document.getElementById('dt-excel-upload-another-btn').style.display = 'none';
+                jQuery('#dt-universal-excel-modal').modal('show');
+            }
+        } catch (_) {}
+    }
+
+    jQuery(function () {
+        bindModalEvents();
+        scanAdminTables();
+
+        // Catch DataTables initialized asynchronously
+        jQuery(document).on('init.dt', function () {
+            setTimeout(scanAdminTables, 80);
+        });
+
+        // Observe dynamic tab/card table mounts
+        var wrapper = document.querySelector('.content-wrapper');
+        if (wrapper && typeof MutationObserver !== 'undefined') {
+            var debounceTimer = null;
+            var obs = new MutationObserver(function () {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(scanAdminTables, 150);
+            });
+            obs.observe(wrapper, { childList: true, subtree: true });
+        }
+
+        // If a classic form import redirected back with a report in TempData, display it right away
+        showPendingTempDataReport();
+    });
+})();
+</script>

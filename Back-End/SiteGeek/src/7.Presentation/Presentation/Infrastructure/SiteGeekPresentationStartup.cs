@@ -12,6 +12,7 @@ using Framework.Interfaces;
 using Framework.UI;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Helpers;
+using Presentation.Areas.Admin.Services;
 using Presentation.Factories;
 using Presentation.Infrastructure.Installation;
 using Presentation.Infrastructure.Media;
@@ -138,6 +139,9 @@ public class SiteGeekPresentationStartup : ISiteGeekStartup
         services.AddScoped<Presentation.Factories.ICommonModelFactory, Presentation.Factories.CommonModelFactory>();
         services.AddScoped<Presentation.Factories.IAddressModelFactory, Presentation.Factories.AddressModelFactory>();
         services.AddScoped<Presentation.Factories.ICustomerModelFactory, Presentation.Factories.CustomerModelFactory>();
+
+        //universal admin Excel export/import service
+        services.AddScoped<IAdminUniversalExcelService, AdminUniversalExcelService>();
     }
 
     /// <summary>

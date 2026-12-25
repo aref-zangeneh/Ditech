@@ -323,6 +323,8 @@
                 });
     </script>
 
+    @await Html.PartialAsync("_AdminExcelTools")
+
     @SiteGeekHtml.GenerateScripts(ResourceLocation.Footer)
     @SiteGeekHtml.GenerateInlineScripts(ResourceLocation.Footer)
 </body>

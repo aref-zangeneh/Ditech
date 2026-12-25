@@ -33,6 +33,9 @@ using Microsoft.Extensions.Primitives;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Catalog;
+using Presentation.Areas.Admin.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json;
 using Presentation.Areas.Admin.Models.Festivals;
 using SharedKernel;
 using SharedKernel.Defaults;
@@ -3150,7 +3153,8 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                var bytes = await _exportManager.ExportProductsToXlsxAsync(products);
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var bytes = await universalExcel.ExportProductsFullAsync(products);
 
                 return File(bytes, MimeTypes.TextXlsx, "products.xlsx");
             }
@@ -3185,7 +3189,8 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                var bytes = await _exportManager.ExportProductsToXlsxAsync(products);
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var bytes = await universalExcel.ExportProductsFullAsync(products);
 
                 return File(bytes, MimeTypes.TextXlsx, "products.xlsx");
             }
@@ -3206,27 +3211,47 @@ namespace Presentation.Areas.Admin.Controllers
                 //a vendor can not import products
                 return AccessDeniedView();
 
+            var isAjax = string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
             try
             {
-                if (importexcelfile != null && importexcelfile.Length > 0)
+                if (importexcelfile == null || importexcelfile.Length == 0)
                 {
-                    await _importManager.ImportProductsFromXlsxAsync(importexcelfile.OpenReadStream());
-                }
-                else
-                {
-                    _notificationService.ErrorNotification(await _localizationService.GetResourceAsync("Admin.Common.UploadFile"));
+                    var emptyMsg = await _localizationService.GetResourceAsync("Admin.Common.UploadFile");
+                    if (isAjax)
+                        return Json(new ExcelImportReport { EntityKey = "product", EntityTitle = "محصولات", Success = false, Message = emptyMsg });
 
+                    _notificationService.ErrorNotification(emptyMsg);
                     return RedirectToAction("List");
                 }
 
-                _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.Catalog.Products.Imported"));
+                await using var ms = new MemoryStream();
+                await importexcelfile.CopyToAsync(ms);
+                ms.Position = 0;
+
+                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                var report = await universalExcel.ImportProductsFullAsync(ms);
+
+                if (isAjax)
+                    return Json(report);
+
+                TempData["DaitechExcelImportReport"] = JsonConvert.SerializeObject(report);
+
+                if (report.ErrorCount == 0 && report.SuccessCount > 0)
+                    _notificationService.SuccessNotification(report.Message);
+                else if (report.SuccessCount > 0)
+                    _notificationService.WarningNotification(report.Message);
+                else
+                    _notificationService.ErrorNotification(report.Message);
 
                 return RedirectToAction("List");
             }
             catch (Exception exc)
             {
-                await _notificationService.ErrorNotificationAsync(exc);
+                if (isAjax)
+                    return Json(new ExcelImportReport { EntityKey = "product", EntityTitle = "محصولات", Success = false, Message = exc.Message });
 
+                await _notificationService.ErrorNotificationAsync(exc);
                 return RedirectToAction("List");
             }
         }
