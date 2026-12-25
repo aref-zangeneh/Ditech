@@ -127,6 +127,7 @@ public static partial class DaitechPersianLocalizationSeeder
             await EnsureSuperAdminPermissionsAsync(scope.ServiceProvider, cacheManager);
             await EnsureMetricMeasuresAsync(scope.ServiceProvider, cacheManager);
             await EnsureOfficeMachineColorsSeededAsync(scope.ServiceProvider, cacheManager);
+            await EnsureBundleLocalizationAndTemplatesAsync(scope.ServiceProvider, persianLang.Id, cacheManager);
         }
         catch (Exception ex)
         {
@@ -583,6 +584,104 @@ public static partial class DaitechPersianLocalizationSeeder
         catch (Exception ex)
         {
             Console.WriteLine($"[DaitechPersianLocalizationSeeder] Office colors seed warning: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Ensures Bundle / Grouped product localization strings and ProductTemplate display names
+    /// use clean, fluent Persian terminology (idempotent).
+    /// </summary>
+    private static async Task EnsureBundleLocalizationAndTemplatesAsync(IServiceProvider sp, int persianLangId, IStaticCacheManager? cacheManager)
+    {
+        try
+        {
+            var lsrRepo = sp.GetService<IRepository<LocaleStringResource>>();
+            var tplRepo = sp.GetService<IRepository<Domain.Entities.Catalog.ProductTemplate>>();
+            if (lsrRepo != null)
+            {
+                var bundleResources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["admin.catalog.products.associatedproducts"] = "محصولات داخل باندل",
+                    ["admin.catalog.products.associatedproducts.addnew"] = "افزودن محصول به باندل",
+                    ["admin.catalog.products.associatedproducts.note1"] = "محصولاتی که به این لیست اضافه می‌کنید به‌عنوان اقلام تشکیل‌دهنده این پکیج باندل نمایش داده می‌شوند.",
+                    ["admin.catalog.products.associatedproducts.note2"] = "هر محصول ساده می‌تواند همزمان در چند باندل مختلف عضو باشد بدون اینکه از لیست محصولات فروشگاه حذف شود.",
+                    ["admin.catalog.products.associatedproducts.savebeforeedit"] = "برای افزودن محصولات داخل باندل، ابتدا این محصول باندل را ذخیره کنید (ذخیره و ادامه ویرایش).",
+                    ["admin.catalog.products.associatedproducts.fields.product"] = "نام محصول",
+                    ["admin.catalog.products.associatedproducts.fields.displayorder"] = "ترتیب نمایش",
+                    ["admin.catalog.products.associatedproducts.trytoaddselfgroupedproduct"] = "نمی‌توانید خود محصول باندل را به‌عنوان زیرمجموعه به خودش اضافه کنید.",
+                    ["admin.catalog.products.fields.associatedtoproductname"] = "عضو باندل:",
+                    ["admin.catalog.products.fields.sku"] = "شناسه کالا (SKU)",
+                    ["admin.catalog.products.fields.visibleindividually"] = "نمایش مستقل در فروشگاه",
+                    ["admin.catalog.attributes.specificationattributes"] = "مشخصات فنی",
+                    ["admin.common.view"] = "نمایش",
+                    ["admin.common.update"] = "به‌روزرسانی",
+                    ["admin.common.cancel"] = "انصراف",
+                    ["enums.domain.entities.catalog.enums.producttype.groupedproduct"] = "محصول گروهی (باندل)",
+                    ["enums.domain.entities.catalog.enums.producttype.simpleproduct"] = "محصول ساده"
+                };
+
+                var existing = (await lsrRepo.GetAllAsync(q => q.Where(r => r.LanguageId == persianLangId))).ToList();
+                var byKey = new Dictionary<string, LocaleStringResource>(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in existing)
+                {
+                    if (!string.IsNullOrWhiteSpace(r.ResourceName) && !byKey.ContainsKey(r.ResourceName))
+                        byKey[r.ResourceName] = r;
+                }
+
+                var changed = false;
+                foreach (var (key, targetVal) in bundleResources)
+                {
+                    if (!byKey.TryGetValue(key, out var rec))
+                    {
+                        await lsrRepo.InsertAsync(new LocaleStringResource
+                        {
+                            LanguageId = persianLangId,
+                            ResourceName = key,
+                            ResourceValue = targetVal
+                        }, publishEvent: false);
+                        changed = true;
+                    }
+                    else if (!string.Equals((rec.ResourceValue ?? string.Empty).Trim(), targetVal, StringComparison.Ordinal))
+                    {
+                        rec.ResourceValue = targetVal;
+                        await lsrRepo.UpdateAsync(rec, publishEvent: false);
+                        changed = true;
+                    }
+                }
+
+                if (changed && cacheManager != null)
+                {
+                    await cacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<LocaleStringResource>.Prefix);
+                    await cacheManager.RemoveByPrefixAsync(SiteGeekLocalizationDefaults.LocaleStringResourcesByNamePrefix, persianLangId);
+                }
+            }
+
+            if (tplRepo != null)
+            {
+                var templates = (await tplRepo.GetAllAsync(q => q)).ToList();
+                var tplChanged = false;
+                foreach (var tpl in templates)
+                {
+                    if (string.Equals(tpl.Name?.Trim(), "Simple product", StringComparison.OrdinalIgnoreCase))
+                    {
+                        tpl.Name = "قالب محصول ساده";
+                        await tplRepo.UpdateAsync(tpl, publishEvent: false);
+                        tplChanged = true;
+                    }
+                    else if (string.Equals(tpl.Name?.Trim(), "Grouped product (with variants)", StringComparison.OrdinalIgnoreCase))
+                    {
+                        tpl.Name = "قالب محصول گروهی (باندل)";
+                        await tplRepo.UpdateAsync(tpl, publishEvent: false);
+                        tplChanged = true;
+                    }
+                }
+                if (tplChanged && cacheManager != null)
+                    await cacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<Domain.Entities.Catalog.ProductTemplate>.Prefix);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DaitechPersianLocalizationSeeder] Bundle localization sync warning: {ex.Message}");
         }
     }
 }

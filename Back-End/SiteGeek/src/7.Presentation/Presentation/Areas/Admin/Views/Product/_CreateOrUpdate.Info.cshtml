@@ -75,10 +75,11 @@
 
             $('#@Html.IdFor(model => model.VisibleIndividually)').prop('checked', true);
 
-
-            $('[data-card-name=product-price]').hideElement();
-            $('[data-card-name=product-shipping]').hideElement();
-            $('[data-card-name=product-inventory]').hideElement();
+            // Keep Price, Shipping, and Inventory visible for Bundle products so admins can set
+            // dedicated bundle pricing, old price (savings), shipping dimensions, and bundle stock.
+            $('[data-card-name=product-price]').showElement();
+            $('[data-card-name=product-shipping]').showElement();
+            $('[data-card-name=product-inventory]').showElement();
             $('[data-card-name=product-giftcard]').hideElement();
             $('[data-card-name=product-downloadable]').hideElement();
             $('[data-card-name=product-rental]').hideElement();
@@ -541,8 +542,8 @@
         </div>
     }
 <div class="card card-default margin-bottom" id="group-associated-products">
-    <div class="card-header">
-        @T("Admin.Catalog.Products.AssociatedProducts")
+    <div class="card-header d-flex align-items-center justify-content-between">
+        <span><i class="fas fa-boxes text-warning ml-2"></i>@T("Admin.Catalog.Products.AssociatedProducts")</span>
     </div>
     @if (Model.Id > 0)
     {
@@ -556,12 +557,51 @@
                 </li>
             </ul>
 
+            <div id="dt-bundle-summary" class="dt-bundle-summary-bar" style="display:none;">
+                <div class="dt-bundle-summary-metrics">
+                    <span class="dt-summary-chip">
+                        <span class="dt-summary-label">تعداد اقلام باندل:</span>
+                        <strong id="dt-bundle-count">0</strong>
+                    </span>
+                    <span class="dt-summary-chip">
+                        <span class="dt-summary-label">جمع قیمت تکی اقلام:</span>
+                        <strong id="dt-bundle-sum-price" dir="ltr" style="font-variant-numeric:tabular-nums;">0</strong>
+                        <span>ریال</span>
+                    </span>
+                    <span class="dt-summary-chip">
+                        <span class="dt-summary-label">کمترین موجودی اقلام:</span>
+                        <strong id="dt-bundle-min-stock" dir="ltr" style="font-variant-numeric:tabular-nums;">0</strong>
+                    </span>
+                </div>
+                <button type="button" id="btnSyncBundlePricing" class="btn btn-sm btn-outline-warning" style="border-color:#F57313;color:#c2410c;font-weight:600;border-radius:8px;">
+                    <i class="fas fa-calculator ml-1"></i>
+                    تنظیم قیمت خط‌خورده و موجودی از اقلام باندل
+                </button>
+            </div>
+            <div id="dt-bundle-sync-feedback" class="alert alert-success py-2 px-3 mt-2 mb-2" style="display:none;font-size:12.5px;border-radius:8px;"></div>
+
+            <script>
+                function renderBundleItemPrice(data, type, row, meta) {
+                    if (data === null || data === undefined || data === '') return '';
+                    if (type !== 'display') return data;
+                    var formatted = window.formatDaitechNumber ? window.formatDaitechNumber(data) : data;
+                    return '<span dir="ltr" style="display:inline-block;font-variant-numeric:tabular-nums;font-weight:600;color:#1e293b;">' + formatted + '</span>';
+                }
+                function renderBundleItemStock(data, type, row, meta) {
+                    if (type !== 'display') return data;
+                    var qty = Number(data) || 0;
+                    var cls = qty > 0 ? 'dt-pill-success' : 'dt-pill-danger';
+                    var label = qty > 0 ? (qty + ' عدد') : 'ناموجود';
+                    return '<span class="dt-pill ' + cls + '">' + label + '</span>';
+                }
+            </script>
+
             @await Html.PartialAsync("Table", new DataTablesModel
             {
                 Name = "associatedproducts-grid",
                 UrlRead = new DataUrl("AssociatedProductList", "Product", new RouteValueDictionary { [nameof(Model.AssociatedProductSearchModel.ProductId)] = Model.AssociatedProductSearchModel.ProductId }),
-                UrlDelete = new DataUrl("AssociatedProductDelete", "Product", null),
-                UrlUpdate = new DataUrl("AssociatedProductUpdate", "Product", null),
+                UrlDelete = new DataUrl("AssociatedProductDelete", "Product", new RouteValueDictionary { ["productId"] = Model.Id }),
+                UrlUpdate = new DataUrl("AssociatedProductUpdate", "Product", new RouteValueDictionary { ["productId"] = Model.Id }),
                 Length = Model.AssociatedProductSearchModel.PageSize,
                 LengthMenu = Model.AssociatedProductSearchModel.AvailablePageSizes,
                 ColumnCollection = new List<ColumnProperty>
@@ -570,10 +610,36 @@
                     {
                         Title = T("Admin.Catalog.Products.AssociatedProducts.Fields.Product").Text
                     },
+                    new ColumnProperty(nameof(AssociatedProductModel.Sku))
+                    {
+                        Title = T("Admin.Catalog.Products.Fields.Sku").Text,
+                        Width = "130"
+                    },
+                    new ColumnProperty(nameof(AssociatedProductModel.Price))
+                    {
+                        Title = T("Admin.Catalog.Products.Fields.Price").Text,
+                        Width = "130",
+                        ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                        Render = new RenderCustom("renderBundleItemPrice")
+                    },
+                    new ColumnProperty(nameof(AssociatedProductModel.StockQuantity))
+                    {
+                        Title = T("Admin.Catalog.Products.Fields.StockQuantity").Text,
+                        Width = "110",
+                        ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                        Render = new RenderCustom("renderBundleItemStock")
+                    },
+                    new ColumnProperty(nameof(AssociatedProductModel.Published))
+                    {
+                        Title = T("Admin.Catalog.Products.Fields.Published").Text,
+                        Width = "90",
+                        ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                        Render = new RenderBoolean()
+                    },
                     new ColumnProperty(nameof(AssociatedProductModel.DisplayOrder))
                     {
                         Title = T("Admin.Catalog.Products.AssociatedProducts.Fields.DisplayOrder").Text,
-                        Width = "150",
+                        Width = "110",
                         ClassName = SiteGeekColumnClassDefaults.CenterAll,
                         Editable = true,
                         EditType = EditType.Number
@@ -581,21 +647,21 @@
                     new ColumnProperty(nameof(AssociatedProductModel.Id))
                     {
                         Title = T("Admin.Common.View").Text,
-                        Width = "150",
+                        Width = "100",
                         ClassName = SiteGeekColumnClassDefaults.Button,
                         Render = new RenderButtonView(new DataUrl("~/Admin/Product/Edit/", nameof(AssociatedProductModel.Id)))
                     },
                     new ColumnProperty(nameof(AssociatedProductModel.Id))
                     {
                         Title = T("Admin.Common.Edit").Text,
-                        Width = "200",
+                        Width = "160",
                         ClassName =  SiteGeekColumnClassDefaults.Button,
                         Render = new RenderButtonsInlineEdit()
                     },
                     new ColumnProperty(nameof(AssociatedProductModel.Id))
                     {
                         Title = T("Admin.Common.Delete").Text,
-                        Width = "100",
+                        Width = "95",
                         Render = new RenderButtonRemove(T("Admin.Common.Delete").Text),
                         ClassName = SiteGeekColumnClassDefaults.Button
                     }
@@ -603,18 +669,293 @@
             })
         </div>
         <div class="card-footer">
-            <button type="submit" id="btnAddNewAssociatedProduct" onclick="javascript:OpenWindow('@(Url.Action("AssociatedProductAddPopup", "Product", new {productId = Model.Id, btnId = "btnRefreshAssociatedProducts", formId = "product-form"}))', 800, 800, true); return false;" class="btn btn-primary">
+            <button type="button" id="btnAddNewAssociatedProduct" class="btn btn-primary" data-toggle="modal" data-target="#daitech-bundle-add-modal">
+                <i class="fas fa-plus-circle ml-1"></i>
                 @T("Admin.Catalog.Products.AssociatedProducts.AddNew")
             </button>
-            <button type="submit" id="btnRefreshAssociatedProducts" style="display: none"></button>
+            <button type="button" id="btnRefreshAssociatedProducts" style="display: none"></button>
+
+            <div class="modal fade" id="daitech-bundle-add-modal" tabindex="-1" role="dialog" aria-labelledby="daitech-bundle-add-modal-title" aria-hidden="true">
+                <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+                    <div class="modal-content" style="border-radius:14px;overflow:hidden;">
+                        <div class="modal-header" style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">
+                            <h5 class="modal-title font-weight-bold" id="daitech-bundle-add-modal-title" style="font-size:15px;color:#0f172a;">
+                                <i class="fas fa-boxes text-warning ml-2"></i>
+                                @T("Admin.Catalog.Products.AssociatedProducts.AddNew")
+                            </h5>
+                            <button type="button" class="close m-0 p-1" data-dismiss="modal" aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                        <div class="modal-body" style="padding:16px 20px;">
+                            <div class="input-group mb-3">
+                                <input type="text" id="dt-bundle-picker-search" class="form-control" placeholder="جستجو بر اساس نام محصول..." style="border-radius:0 8px 8px 0 !important;" />
+                                <div class="input-group-append">
+                                    <button type="button" id="dt-bundle-picker-search-btn" class="btn btn-primary" style="border-radius:8px 0 0 8px !important;">
+                                        <i class="fas fa-search ml-1"></i>
+                                        جستجو
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="dt-bundle-picker-alert" class="alert alert-warning py-2 px-3 mb-2" style="display:none;font-size:12.5px;border-radius:8px;"></div>
+                            <div class="table-responsive" style="max-height:380px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:10px;">
+                                <table class="table table-hover mb-0" id="dt-bundle-picker-table" style="font-size:13px;">
+                                    <thead style="background:#f8fafc;position:sticky;top:0;z-index:2;">
+                                        <tr>
+                                            <th style="width:44px;" class="text-center">انتخاب</th>
+                                            <th>نام محصول</th>
+                                            <th style="width:130px;" class="text-center">قیمت (ریال)</th>
+                                            <th style="width:95px;" class="text-center">موجودی</th>
+                                            <th style="width:85px;" class="text-center">وضعیت</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dt-bundle-picker-tbody">
+                                        <tr><td colspan="5" class="text-center text-muted py-4">در حال بارگذاری محصولات...</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="modal-footer justify-content-between" style="background:#f8fafc;border-top:1px solid #e2e8f0;">
+                            <span id="dt-bundle-picker-selected-count" class="text-muted small">۰ محصول انتخاب شده</span>
+                            <div>
+                                <button type="button" class="btn btn-secondary ml-2" data-dismiss="modal">انصراف</button>
+                                <button type="button" id="dt-bundle-picker-confirm" class="btn btn-primary" disabled>
+                                    <i class="fas fa-check ml-1"></i>
+                                    افزودن به باندل
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <script>
                 $(document).ready(function () {
-                    $('#btnRefreshAssociatedProducts').click(function () {
-                        //refresh grid
-                        updateTable('#associatedproducts-grid');
+                    var lastBundleSum = 0;
+                    var lastBundleMinStock = 0;
+                    var currentBundleChildIds = {};
 
-                        //return false to don't reload a page
+                    function refreshBundleSummary() {
+                        var $tbl = $('#associatedproducts-grid');
+                        if (!$.fn.DataTable || !$.fn.DataTable.isDataTable($tbl)) return;
+                        var rows = $tbl.DataTable().rows().data().toArray();
+                        currentBundleChildIds = {};
+                        if (!rows || rows.length === 0) {
+                            $('#dt-bundle-summary').hide();
+                            lastBundleSum = 0;
+                            lastBundleMinStock = 0;
+                            return;
+                        }
+                        var sum = 0;
+                        var minStock = null;
+                        for (var i = 0; i < rows.length; i++) {
+                            currentBundleChildIds[String(rows[i].Id)] = true;
+                            var p = Number(rows[i].Price) || 0;
+                            var s = Number(rows[i].StockQuantity) || 0;
+                            sum += p;
+                            if (minStock === null || s < minStock) minStock = s;
+                        }
+                        lastBundleSum = sum;
+                        lastBundleMinStock = minStock === null ? 0 : minStock;
+                        $('#dt-bundle-count').text(rows.length);
+                        $('#dt-bundle-sum-price').text(window.formatDaitechNumber ? window.formatDaitechNumber(sum) : sum);
+                        $('#dt-bundle-min-stock').text(lastBundleMinStock);
+                        $('#dt-bundle-summary').css('display', 'flex');
+                    }
+
+                    $('#associatedproducts-grid').on('draw.dt xhr.dt', function () {
+                        setTimeout(refreshBundleSummary, 50);
+                    });
+
+                    function updatePickerSelectedCount() {
+                        var checkedCount = $('#dt-bundle-picker-tbody input.dt-bundle-pick-cb:checked').length;
+                        $('#dt-bundle-picker-selected-count').text(checkedCount + ' محصول انتخاب شده');
+                        $('#dt-bundle-picker-confirm').prop('disabled', checkedCount === 0);
+                    }
+
+                    function loadBundlePickerProducts() {
+                        var keyword = ($('#dt-bundle-picker-search').val() || '').trim();
+                        $('#dt-bundle-picker-alert').hide();
+                        $('#dt-bundle-picker-tbody').html('<tr><td colspan="5" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin ml-2"></i>در حال بارگذاری محصولات...</td></tr>');
+                        updatePickerSelectedCount();
+
+                        var postData = {
+                            ProductId: @Model.Id,
+                            SearchProductName: keyword,
+                            SearchProductTypeId: @((int)ProductType.SimpleProduct),
+                            Page: 1,
+                            PageSize: 50,
+                            Length: 50,
+                            Start: 0,
+                            Draw: '1'
+                        };
+                        addAntiForgeryToken(postData);
+
+                        $.ajax({
+                            url: '@Url.Action("AssociatedProductAddPopupList", "Product")',
+                            type: 'POST',
+                            data: postData,
+                            success: function (res) {
+                                var list = (res && res.Data) ? res.Data : [];
+                                if (!list.length) {
+                                    $('#dt-bundle-picker-tbody').html('<tr><td colspan="5" class="text-center text-muted py-4">محصولی یافت نشد.</td></tr>');
+                                    return;
+                                }
+                                var html = '';
+                                for (var i = 0; i < list.length; i++) {
+                                    var item = list[i];
+                                    var alreadyAdded = !!currentBundleChildIds[String(item.Id)];
+                                    var safeName = $('<div>').text(item.Name || '').html();
+                                    var priceStr = window.formatDaitechNumber ? window.formatDaitechNumber(item.Price) : (item.Price || 0);
+                                    var stockNum = parseInt(item.StockQuantityStr, 10);
+                                    if (isNaN(stockNum)) stockNum = Number(item.StockQuantity) || 0;
+                                    var stockBadge = stockNum > 0
+                                        ? '<span class="dt-pill dt-pill-success">' + stockNum + ' عدد</span>'
+                                        : '<span class="dt-pill dt-pill-danger">ناموجود</span>';
+                                    var pubIcon = item.Published
+                                        ? '<i class="fas fa-check true-icon"></i>'
+                                        : '<i class="fas fa-times false-icon"></i>';
+                                    var badge = alreadyAdded
+                                        ? ' <span class="badge badge-info mr-1" style="font-weight:500;">عضو فعلی</span>'
+                                        : '';
+                                    html += '<tr class="dt-bundle-pick-row" style="cursor:' + (alreadyAdded ? 'default;opacity:0.65;' : 'pointer;') + '">'
+                                        + '<td class="text-center"><input type="checkbox" class="dt-bundle-pick-cb" value="' + item.Id + '"' + (alreadyAdded ? ' disabled checked' : '') + ' /></td>'
+                                        + '<td>' + safeName + badge + '</td>'
+                                        + '<td class="text-center"><span dir="ltr" style="font-variant-numeric:tabular-nums;font-weight:600;">' + priceStr + '</span></td>'
+                                        + '<td class="text-center">' + stockBadge + '</td>'
+                                        + '<td class="text-center">' + pubIcon + '</td>'
+                                        + '</tr>';
+                                }
+                                $('#dt-bundle-picker-tbody').html(html);
+                                updatePickerSelectedCount();
+                            },
+                            error: function () {
+                                $('#dt-bundle-picker-tbody').html('<tr><td colspan="5" class="text-center text-danger py-4">خطا در دریافت لیست محصولات.</td></tr>');
+                            }
+                        });
+                    }
+
+                    $(document).on('shown.bs.modal', '#daitech-bundle-add-modal', function () {
+                        $('#dt-bundle-picker-search').val('');
+                        loadBundlePickerProducts();
+                    });
+
+                    $(document).on('click', '#dt-bundle-picker-search-btn', function () {
+                        loadBundlePickerProducts();
+                    });
+
+                    $(document).on('keydown', '#dt-bundle-picker-search', function (e) {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            loadBundlePickerProducts();
+                        }
+                    });
+
+                    $(document).on('change', '#dt-bundle-picker-tbody input.dt-bundle-pick-cb', function () {
+                        updatePickerSelectedCount();
+                    });
+
+                    $(document).on('click', '#dt-bundle-picker-tbody tr.dt-bundle-pick-row', function (e) {
+                        if ($(e.target).is('input[type="checkbox"]')) return;
+                        var $cb = $(this).find('input.dt-bundle-pick-cb:not(:disabled)');
+                        if ($cb.length) {
+                            $cb.prop('checked', !$cb.prop('checked')).trigger('change');
+                        }
+                    });
+
+                    $(document).on('click', '#dt-bundle-picker-confirm', function () {
+                        var selectedIds = [];
+                        $('#dt-bundle-picker-tbody input.dt-bundle-pick-cb:not(:disabled):checked').each(function () {
+                            selectedIds.push(parseInt($(this).val(), 10));
+                        });
+                        if (!selectedIds.length) return;
+
+                        var $btn = $(this);
+                        $btn.prop('disabled', true);
+                        var postData = {
+                            productId: @Model.Id,
+                            selectedProductIds: selectedIds
+                        };
+                        addAntiForgeryToken(postData);
+
+                        $.ajax({
+                            url: '@Url.Action("AssociatedProductAddAjax", "Product")',
+                            type: 'POST',
+                            traditional: true,
+                            data: postData,
+                            success: function (res) {
+                                if (res && res.success) {
+                                    $('#daitech-bundle-add-modal').modal('hide');
+                                    updateTable('#associatedproducts-grid');
+                                    var msg = '<i class="fas fa-check-circle ml-1"></i>' + (res.addedCount > 0
+                                        ? (res.addedCount + ' محصول با موفقیت به باندل اضافه شد.')
+                                        : 'محصولات انتخاب‌شده از قبل عضو این باندل بودند.');
+                                    if (res.warning) msg += ' <span class="text-warning mr-2">' + res.warning + '</span>';
+                                    $('#dt-bundle-sync-feedback').html(msg).fadeIn(150);
+                                } else {
+                                    $('#dt-bundle-picker-alert').text((res && res.message) || 'خطا در افزودن محصول به باندل.').show();
+                                    $btn.prop('disabled', false);
+                                }
+                            },
+                            error: function () {
+                                $('#dt-bundle-picker-alert').text('خطا در ارتباط با سرور. لطفاً دوباره تلاش کنید.').show();
+                                $btn.prop('disabled', false);
+                            }
+                        });
+                    });
+
+                    $('#btnSyncBundlePricing').on('click', function () {
+                        if (lastBundleSum <= 0) return;
+                        var oldPriceWidget = $('#@Html.IdFor(model => model.OldPrice)').data('kendoNumericTextBox');
+                        var priceWidget = $('#@Html.IdFor(model => model.Price)').data('kendoNumericTextBox');
+                        var stockWidget = $('#@Html.IdFor(model => model.StockQuantity)').data('kendoNumericTextBox');
+
+                        if (oldPriceWidget) {
+                            oldPriceWidget.value(lastBundleSum);
+                            oldPriceWidget.trigger('change');
+                        } else {
+                            $('#@Html.IdFor(model => model.OldPrice)').val(lastBundleSum);
+                        }
+
+                        var currentPrice = priceWidget ? (Number(priceWidget.value()) || 0) : (Number($('#@Html.IdFor(model => model.Price)').val()) || 0);
+                        if (currentPrice <= 0) {
+                            if (priceWidget) {
+                                priceWidget.value(lastBundleSum);
+                                priceWidget.trigger('change');
+                            } else {
+                                $('#@Html.IdFor(model => model.Price)').val(lastBundleSum);
+                            }
+                        }
+
+                        // Switch inventory method to ManageStock (1) if currently DontManageStock (0) so StockQuantity is immediately visible
+                        var $invMethod = $('#@Html.IdFor(model => model.ManageInventoryMethodId)');
+                        if ($invMethod.length && String($invMethod.val()) === '0') {
+                            $invMethod.val('1').trigger('change');
+                        }
+
+                        if (stockWidget) {
+                            stockWidget.value(lastBundleMinStock);
+                            stockWidget.trigger('change');
+                        } else {
+                            $('#@Html.IdFor(model => model.StockQuantity)').val(lastBundleMinStock);
+                        }
+
+                        var formattedSum = window.formatDaitechNumber ? window.formatDaitechNumber(lastBundleSum) : lastBundleSum;
+                        $('#dt-bundle-sync-feedback')
+                            .html('<i class="fas fa-check-circle ml-1"></i>قیمت خط‌خورده روی <strong>' + formattedSum + ' ریال</strong> و موجودی (با ردیابی موجودی فعال) روی <strong>' + lastBundleMinStock + '</strong> تنظیم شد. برای ثبت نهایی، دکمه «ذخیره» را بزنید.')
+                            .fadeIn(150);
+                    });
+
+                    $('#btnRefreshAssociatedProducts').click(function () {
+                        updateTable('#associatedproducts-grid');
                         return false;
+                    });
+
+                    window.addEventListener('message', function (ev) {
+                        if (ev.origin !== window.location.origin) return;
+                        if (ev.data && ev.data.type === 'daitech-refresh-associated-products') {
+                            updateTable('#associatedproducts-grid');
+                        }
                     });
                 });
                 function fillGaData(val) {

@@ -1144,10 +1144,19 @@ namespace Presentation.Areas.Admin.Controllers
                 var previousStockQuantity = product.StockQuantity;
                 var previousWarehouseId = product.WarehouseId;
                 var previousProductType = product.ProductType;
+                var existingRequiredProductIds = product.RequiredProductIds;
 
                 //product
                 product = model.ToEntity(product);
 
+                // For bundle (grouped) products, bundle item IDs are managed live via the
+                // AssociatedProducts popup/grid in RequiredProductIds; never let a stale hidden
+                // form value overwrite them on main product save.
+                if (product.ProductType == ProductType.GroupedProduct)
+                {
+                    product.RequiredProductIds = existingRequiredProductIds ?? string.Empty;
+                    product.RequireOtherProducts = false;
+                }
 
                 //manage inventory for combinated products
                 var combinations = await _productAttributeService.GetAllProductAttributeCombinationsAsync(product.Id);
@@ -1156,17 +1165,23 @@ namespace Presentation.Areas.Admin.Controllers
                 product.UpdatedOnUtc = DateTime.UtcNow;
                 await _productService.UpdateProductAsync(product);
 
-                //remove associated products
+                //remove associated products when switching from Bundle (Grouped) back to Simple
                 if (previousProductType == ProductType.GroupedProduct && product.ProductType == ProductType.SimpleProduct)
                 {
                     var storeId = (await _storeContext.GetCurrentStoreAsync())?.Id ?? 0;
                     var vendorId = (await _workContext.GetCurrentVendorAsync())?.Id ?? 0;
 
-                    var associatedProducts = await _productService.GetAssociatedProductsAsync(product.Id, storeId, vendorId);
+                    var associatedProducts = await _productService.GetAssociatedProductsAsync(product.Id, storeId, vendorId, showHidden: true);
                     foreach (var associatedProduct in associatedProducts)
                     {
                         associatedProduct.ParentGroupedProductId = 0;
                         await _productService.UpdateProductAsync(associatedProduct);
+                    }
+
+                    if (!product.RequireOtherProducts && !string.IsNullOrWhiteSpace(product.RequiredProductIds))
+                    {
+                        product.RequiredProductIds = string.Empty;
+                        await _productService.UpdateProductAsync(product);
                     }
                 }
 
@@ -1368,6 +1383,17 @@ namespace Presentation.Areas.Admin.Controllers
             if (await _workContext.GetCurrentVendorAsync() != null && product.VendorId != (await _workContext.GetCurrentVendorAsync()).Id)
                 return RedirectToAction("List");
 
+            // Detach any legacy child products pointing to this bundle before deleting it
+            if (product.ProductType == ProductType.GroupedProduct)
+            {
+                var associatedProducts = await _productService.GetAssociatedProductsAsync(product.Id, showHidden: true);
+                foreach (var associatedProduct in associatedProducts)
+                {
+                    associatedProduct.ParentGroupedProductId = 0;
+                    await _productService.UpdateProductAsync(associatedProduct);
+                }
+            }
+
             await _productService.DeleteProductAsync(product);
 
             #region delete combination
@@ -1397,6 +1423,15 @@ namespace Presentation.Areas.Admin.Controllers
             {
                 var products = await (await _productService.GetProductsByIdsAsync(selectedIds.ToArray()))
                        .WhereAwait(async p => await _workContext.GetCurrentVendorAsync() == null || p.VendorId == (await _workContext.GetCurrentVendorAsync()).Id).ToListAsync();
+                foreach (var groupedProd in products.Where(p => p.ProductType == ProductType.GroupedProduct))
+                {
+                    var associatedProducts = await _productService.GetAssociatedProductsAsync(groupedProd.Id, showHidden: true);
+                    foreach (var associatedProduct in associatedProducts)
+                    {
+                        associatedProduct.ParentGroupedProductId = 0;
+                        await _productService.UpdateProductAsync(associatedProduct);
+                    }
+                }
                 await _productService.DeleteProductsAsync(products);
                 foreach (var product in products)
                 {
@@ -2033,6 +2068,36 @@ namespace Presentation.Areas.Admin.Controllers
 
         #region Associated products
 
+        private async Task<List<int>> GetOrderedBundleChildIdsAsync(Product bundleProduct)
+        {
+            var orderedIds = new List<int>();
+            if (bundleProduct == null)
+                return orderedIds;
+
+            // 1. Primary many-to-many ordered list stored on bundle.RequiredProductIds
+            if (!string.IsNullOrWhiteSpace(bundleProduct.RequiredProductIds))
+            {
+                foreach (var part in bundleProduct.RequiredProductIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(part, out var pid) && pid > 0 && pid != bundleProduct.Id && !orderedIds.Contains(pid))
+                        orderedIds.Add(pid);
+                }
+            }
+
+            // 2. Backwards-compatible legacy children pointing via ParentGroupedProductId
+            var legacyChildren = await _productService.GetAssociatedProductsAsync(
+                parentGroupedProductId: bundleProduct.Id,
+                vendorId: (await _workContext.GetCurrentVendorAsync())?.Id ?? 0,
+                showHidden: true);
+            foreach (var child in legacyChildren)
+            {
+                if (child.Id != bundleProduct.Id && !orderedIds.Contains(child.Id))
+                    orderedIds.Add(child.Id);
+            }
+
+            return orderedIds;
+        }
+
         [HttpPost]
         public virtual async Task<IActionResult> AssociatedProductList(AssociatedProductSearchModel searchModel)
         {
@@ -2054,7 +2119,7 @@ namespace Presentation.Areas.Admin.Controllers
         }
 
         [HttpPost]
-        public virtual async Task<IActionResult> AssociatedProductUpdate(AssociatedProductModel model)
+        public virtual async Task<IActionResult> AssociatedProductUpdate(AssociatedProductModel model, int productId = 0)
         {
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
                 return AccessDeniedView();
@@ -2067,6 +2132,35 @@ namespace Presentation.Areas.Admin.Controllers
             if (await _workContext.GetCurrentVendorAsync() != null && associatedProduct.VendorId != (await _workContext.GetCurrentVendorAsync()).Id)
                 return Content("This is not your product");
 
+            if (productId > 0)
+            {
+                var bundle = await _productService.GetProductByIdAsync(productId);
+                if (bundle != null && !bundle.Deleted)
+                {
+                    if (await _workContext.GetCurrentVendorAsync() != null && bundle.VendorId != (await _workContext.GetCurrentVendorAsync()).Id)
+                        return Content("This is not your product");
+
+                    var orderedIds = await GetOrderedBundleChildIdsAsync(bundle);
+                    orderedIds.Remove(model.Id);
+                    var targetIdx = Math.Clamp(model.DisplayOrder - 1, 0, orderedIds.Count);
+                    orderedIds.Insert(targetIdx, model.Id);
+
+                    bundle.RequiredProductIds = string.Join(",", orderedIds);
+                    bundle.RequireOtherProducts = false;
+                    bundle.UpdatedOnUtc = DateTime.UtcNow;
+                    await _productService.UpdateProductAsync(bundle);
+
+                    // Clear legacy ParentGroupedProductId so standalone child product is never locked to a single bundle
+                    if (associatedProduct.ParentGroupedProductId == productId)
+                    {
+                        associatedProduct.ParentGroupedProductId = 0;
+                        await _productService.UpdateProductAsync(associatedProduct);
+                    }
+
+                    return new NullJsonResult();
+                }
+            }
+
             associatedProduct.DisplayOrder = model.DisplayOrder;
             await _productService.UpdateProductAsync(associatedProduct);
 
@@ -2074,7 +2168,7 @@ namespace Presentation.Areas.Admin.Controllers
         }
 
         [HttpPost]
-        public virtual async Task<IActionResult> AssociatedProductDelete(int id)
+        public virtual async Task<IActionResult> AssociatedProductDelete(int id, int productId = 0)
         {
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
                 return AccessDeniedView();
@@ -2087,8 +2181,25 @@ namespace Presentation.Areas.Admin.Controllers
             if (await _workContext.GetCurrentVendorAsync() != null && product.VendorId != (await _workContext.GetCurrentVendorAsync()).Id)
                 return Content("This is not your product");
 
-            product.ParentGroupedProductId = 0;
-            await _productService.UpdateProductAsync(product);
+            if (productId > 0)
+            {
+                var bundle = await _productService.GetProductByIdAsync(productId);
+                if (bundle != null && !bundle.Deleted)
+                {
+                    var orderedIds = await GetOrderedBundleChildIdsAsync(bundle);
+                    orderedIds.Remove(id);
+                    bundle.RequiredProductIds = string.Join(",", orderedIds);
+                    bundle.RequireOtherProducts = false;
+                    bundle.UpdatedOnUtc = DateTime.UtcNow;
+                    await _productService.UpdateProductAsync(bundle);
+                }
+            }
+
+            if (product.ParentGroupedProductId > 0 && (productId == 0 || product.ParentGroupedProductId == productId))
+            {
+                product.ParentGroupedProductId = 0;
+                await _productService.UpdateProductAsync(product);
+            }
 
             return new NullJsonResult();
         }
@@ -2099,7 +2210,8 @@ namespace Presentation.Areas.Admin.Controllers
                 return AccessDeniedView();
 
             //prepare model
-            var model = await _productModelFactory.PrepareAddAssociatedProductSearchModelAsync(new AddAssociatedProductSearchModel());
+            var searchModel = new AddAssociatedProductSearchModel { ProductId = productId };
+            var model = await _productModelFactory.PrepareAddAssociatedProductSearchModelAsync(searchModel);
 
             return View(model);
         }
@@ -2123,46 +2235,128 @@ namespace Presentation.Areas.Admin.Controllers
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
                 return AccessDeniedView();
 
-            var selectedProducts = await _productService.GetProductsByIdsAsync(model.SelectedProductIds.ToArray());
+            var bundle = await _productService.GetProductByIdAsync(model.ProductId);
+            if (bundle == null || bundle.Deleted)
+                return RedirectToAction("List");
 
-            var tryToAddSelfGroupedProduct = selectedProducts
-                .Select(p => p.Id)
-                .Contains(model.ProductId);
+            var currentVendor = await _workContext.GetCurrentVendorAsync();
+            if (currentVendor != null && bundle.VendorId != currentVendor.Id)
+                return Content("This is not your product");
 
-            if (selectedProducts.Any())
+            var selectedIds = model.SelectedProductIds ?? new List<int>();
+            var selectedProducts = selectedIds.Any()
+                ? await _productService.GetProductsByIdsAsync(selectedIds.Distinct().ToArray())
+                : new List<Product>();
+
+            var tryToAddSelfGroupedProduct = selectedProducts.Any(p => p.Id == model.ProductId);
+            var tryToAddNestedBundle = selectedProducts.Any(p => p.Id != model.ProductId && p.ProductType == ProductType.GroupedProduct);
+
+            var orderedIds = await GetOrderedBundleChildIdsAsync(bundle);
+            var modified = false;
+
+            foreach (var product in selectedProducts)
             {
-                foreach (var product in selectedProducts)
+                if (product.Id == model.ProductId)
+                    continue;
+
+                // Never allow nesting a bundle inside another bundle
+                if (product.ProductType == ProductType.GroupedProduct)
+                    continue;
+
+                // a vendor should have access only to his products
+                if (currentVendor != null && product.VendorId != currentVendor.Id)
+                    continue;
+
+                if (!orderedIds.Contains(product.Id))
                 {
-                    if (product.Id == model.ProductId)
-                        continue;
-
-                    //a vendor should have access only to his products
-                    if (await _workContext.GetCurrentVendorAsync() != null && product.VendorId != (await _workContext.GetCurrentVendorAsync()).Id)
-                        continue;
-
-                    product.ParentGroupedProductId = model.ProductId;
-                    await _productService.UpdateProductAsync(product);
+                    orderedIds.Add(product.Id);
+                    modified = true;
                 }
             }
 
-            if (tryToAddSelfGroupedProduct)
+            if (modified || !string.Equals(bundle.RequiredProductIds ?? string.Empty, string.Join(",", orderedIds), StringComparison.Ordinal))
             {
-                _notificationService.WarningNotification(await _localizationService.GetResourceAsync("Admin.Catalog.Products.AssociatedProducts.TryToAddSelfGroupedProduct"));
+                bundle.RequiredProductIds = string.Join(",", orderedIds);
+                bundle.RequireOtherProducts = false;
+                bundle.UpdatedOnUtc = DateTime.UtcNow;
+                await _productService.UpdateProductAsync(bundle);
+            }
 
-                var addAssociatedProductSearchModel = await _productModelFactory.PrepareAddAssociatedProductSearchModelAsync(new AddAssociatedProductSearchModel());
-                //set current product id
-                addAssociatedProductSearchModel.ProductId = model.ProductId;
+            if (tryToAddSelfGroupedProduct || tryToAddNestedBundle)
+            {
+                if (tryToAddSelfGroupedProduct)
+                    _notificationService.WarningNotification(await _localizationService.GetResourceAsync("Admin.Catalog.Products.AssociatedProducts.TryToAddSelfGroupedProduct"));
+                if (tryToAddNestedBundle)
+                    _notificationService.WarningNotification("نمی‌توانید یک محصول باندل دیگر را داخل باندل اضافه کنید؛ فقط محصولات ساده مجاز هستند.");
+
+                var addAssociatedProductSearchModel = await _productModelFactory.PrepareAddAssociatedProductSearchModelAsync(new AddAssociatedProductSearchModel { ProductId = model.ProductId });
 
                 ViewBag.RefreshPage = true;
+                ViewBag.ClosePage = false;
 
                 return View(addAssociatedProductSearchModel);
             }
 
             ViewBag.RefreshPage = true;
-
             ViewBag.ClosePage = true;
 
-            return View(new AddAssociatedProductSearchModel());
+            return View(new AddAssociatedProductSearchModel { ProductId = model.ProductId });
+        }
+
+        [HttpPost]
+        public virtual async Task<IActionResult> AssociatedProductAddAjax(int productId, int[] selectedProductIds)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
+                return Json(new { success = false, message = "شما مجوز لازم برای ویرایش محصولات را ندارید." });
+
+            var bundle = await _productService.GetProductByIdAsync(productId);
+            if (bundle == null || bundle.Deleted)
+                return Json(new { success = false, message = "محصول باندل مورد نظر یافت نشد." });
+
+            var currentVendor = await _workContext.GetCurrentVendorAsync();
+            if (currentVendor != null && bundle.VendorId != currentVendor.Id)
+                return Json(new { success = false, message = "این محصول متعلق به شما نیست." });
+
+            var ids = (selectedProductIds ?? Array.Empty<int>()).Where(id => id > 0).Distinct().ToArray();
+            if (ids.Length == 0)
+                return Json(new { success = false, message = "لطفاً حداقل یک محصول انتخاب کنید." });
+
+            var selectedProducts = await _productService.GetProductsByIdsAsync(ids);
+            var orderedIds = await GetOrderedBundleChildIdsAsync(bundle);
+            var addedCount = 0;
+            var skippedNested = false;
+
+            foreach (var product in selectedProducts)
+            {
+                if (product == null || product.Deleted || product.Id == productId)
+                    continue;
+
+                if (product.ProductType == ProductType.GroupedProduct)
+                {
+                    skippedNested = true;
+                    continue;
+                }
+
+                if (currentVendor != null && product.VendorId != currentVendor.Id)
+                    continue;
+
+                if (!orderedIds.Contains(product.Id))
+                {
+                    orderedIds.Add(product.Id);
+                    addedCount++;
+                }
+            }
+
+            bundle.RequiredProductIds = string.Join(",", orderedIds);
+            bundle.RequireOtherProducts = false;
+            bundle.UpdatedOnUtc = DateTime.UtcNow;
+            await _productService.UpdateProductAsync(bundle);
+
+            var warning = skippedNested
+                ? "محصولات باندل دیگر نادیده گرفته شدند؛ فقط محصولات ساده می‌توانند عضو باندل شوند."
+                : null;
+
+            return Json(new { success = true, addedCount, totalCount = orderedIds.Count, warning });
         }
 
         #endregion

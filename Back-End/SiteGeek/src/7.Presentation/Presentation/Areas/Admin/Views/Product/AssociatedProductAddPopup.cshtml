@@ -16,21 +16,46 @@
 @if (ViewBag.RefreshPage == true)
 {
     <script>
-        try {window.opener.document.forms['@(Context.Request.Query["formId"])'].@(Context.Request.Query["btnId"]).click();}
-        catch (e){}
+        (function () {
+            var btnId = '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Context.Request.Query["btnId"].ToString()))';
+            var formId = '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Context.Request.Query["formId"].ToString()))';
+            try {
+                if (window.opener && !window.opener.closed) {
+                    var btn = window.opener.document.getElementById(btnId)
+                        || (window.opener.document.forms[formId] && window.opener.document.forms[formId][btnId]);
+                    if (btn) {
+                        btn.click();
+                    }
+                    window.opener.postMessage({ type: 'daitech-refresh-associated-products' }, window.location.origin);
+                }
+            } catch (e) { }
+            @if (ViewBag.ClosePage == true)
+            {
+                <text>
+                setTimeout(function () { window.close(); }, 60);
+                </text>
+            }
+        })();
     </script>
-    if (ViewBag.ClosePage == true)
-    {
-        <script>
-            window.close();
-        </script>
-    }
 }
 
+@if (ViewBag.RefreshPage == true && ViewBag.ClosePage == true)
+{
+    <div class="p-4 text-center">
+        <div class="alert alert-success mb-3" style="border-radius:10px;">
+            <i class="fas fa-check-circle ml-1"></i>
+            محصولات انتخاب‌شده با موفقیت به باندل اضافه شدند.
+        </div>
+        <button type="button" class="btn btn-primary" onclick="window.close();">بستن پنجره</button>
+    </div>
+}
+else
+{
 <form asp-controller="Product" asp-action="AssociatedProductAddPopup"
         asp-route-productId="@Context.Request.Query["productId"]"
         asp-route-btnId="@Context.Request.Query["btnId"]"
         asp-route-formId="@Context.Request.Query["formId"]">
+    <input asp-for="ProductId" type="hidden" value="@(Model.ProductId > 0 ? Model.ProductId : Context.Request.Query["productId"].ToString())" />
     <div class="content-header clearfix">
         <h1 class="float-left">
             @T("Admin.Catalog.Products.AssociatedProducts.AddNew")
@@ -113,6 +138,22 @@
 
                 <div class="card card-default">
                     <div class="card-body">
+                        <script>
+                            function renderPopupColumnName(data, type, row, meta) {
+                                var textRenderer = $.fn.dataTable.render.text().display;
+                                var associatedProductBlock = '';
+                                if (row.AssociatedToProductName && String(row.AssociatedToProductName).trim().length > 0) {
+                                    associatedProductBlock = '<div class="text-muted small"><i>@T("Admin.Catalog.Products.Fields.AssociatedToProductName").Text ' + textRenderer(row.AssociatedToProductName) + '</i></div>';
+                                }
+                                return textRenderer(row.Name) + associatedProductBlock;
+                            }
+                            function renderPopupColumnPrice(data, type, row, meta) {
+                                if (data === null || data === undefined || data === '') return '';
+                                if (type !== 'display') return data;
+                                var formatted = window.formatDaitechNumber ? window.formatDaitechNumber(data) : data;
+                                return '<span dir="ltr" style="display:inline-block;font-variant-numeric:tabular-nums;font-weight:600;color:#1e293b;">' + formatted + '</span>';
+                            }
+                        </script>
                         @await Html.PartialAsync("Table", new DataTablesModel
                         {
                             Name = "products-grid",
@@ -122,6 +163,7 @@
                             LengthMenu = Model.AvailablePageSizes,
                             Filters = new List<FilterParameter>
                             {
+                                new FilterParameter(nameof(Model.ProductId)),
                                 new FilterParameter(nameof(Model.SearchProductName)),
                                 new FilterParameter(nameof(Model.SearchCategoryId)),
                                 new FilterParameter(nameof(Model.SearchManufacturerId)),
@@ -141,27 +183,30 @@
                                 new ColumnProperty(nameof(ProductModel.Name))
                                 {
                                     Title = T("Admin.Catalog.Products.Fields.Name").Text,
-                                    Render = new RenderCustom("renderColumnName")
+                                    Render = new RenderCustom("renderPopupColumnName")
+                                },
+                                new ColumnProperty(nameof(ProductModel.Price))
+                                {
+                                    Title = T("Admin.Catalog.Products.Fields.Price").Text,
+                                    Width = "130",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderCustom("renderPopupColumnPrice")
+                                },
+                                new ColumnProperty(nameof(ProductModel.StockQuantityStr))
+                                {
+                                    Title = T("Admin.Catalog.Products.Fields.StockQuantity").Text,
+                                    Width = "100",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll
                                 },
                                 new ColumnProperty(nameof(ProductModel.Published))
                                 {
                                     Title = T("Admin.Catalog.Products.Fields.Published").Text,
-                                    Width = "100",
+                                    Width = "90",
                                     ClassName = SiteGeekColumnClassDefaults.CenterAll,
                                     Render = new RenderBoolean()
                                 }
                             }
                         })
-                        <script>
-                            function renderColumnName(data, type, row, meta) {
-                                var textRenderer = $.fn.dataTable.render.text().display;
-                                var associatedProductBlock = '';
-                                if (row.AssociatedToProductName !== null) {
-                                    associatedProductBlock = '<div><i>@T("Admin.Catalog.Products.Fields.AssociatedToProductName").Text ' + textRenderer(row.AssociatedToProductName) + '</i></div>';
-                                }
-                                return textRenderer(row.Name) + associatedProductBlock;
-                            }
-                        </script>
                     </div>
                     <div class="card-footer">
                         <button type="submit" name="save" class="btn btn-primary">
@@ -175,3 +220,4 @@
     </div>
     </section>
 </form>
+}

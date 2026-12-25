@@ -721,15 +721,7 @@ public class ProductsController : ControllerBase
 
             var childIdOrder = new List<int>();
 
-            // 1. Products explicitly grouped under this parent
-            var groupedChildren = (await _productRepository.GetAllAsync(
-                q => q.Where(p => p.ParentGroupedProductId == id && p.Published && !p.Deleted)
-                      .OrderBy(p => p.DisplayOrder).ThenBy(p => p.Id),
-                includeDeleted: false)).ToList();
-            foreach (var gc in groupedChildren)
-                if (!childIdOrder.Contains(gc.Id)) childIdOrder.Add(gc.Id);
-
-            // 2. Comma-separated RequiredProductIds configured on the bundle
+            // 1. Primary ordered many-to-many bundle items stored in RequiredProductIds
             if (!string.IsNullOrWhiteSpace(product.RequiredProductIds))
             {
                 foreach (var rawPart in product.RequiredProductIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -739,12 +731,13 @@ public class ProductsController : ControllerBase
                 }
             }
 
-            // 3. Fallback to RelatedProductIds if neither is configured
-            if (childIdOrder.Count == 0 && relatedMappings.Count > 0)
-            {
-                foreach (var relId in relatedMappings)
-                    if (relId != id && !childIdOrder.Contains(relId)) childIdOrder.Add(relId);
-            }
+            // 2. Backwards-compatible legacy children grouped via ParentGroupedProductId
+            var groupedChildren = (await _productRepository.GetAllAsync(
+                q => q.Where(p => p.ParentGroupedProductId == id && p.Published && !p.Deleted)
+                      .OrderBy(p => p.DisplayOrder).ThenBy(p => p.Id),
+                includeDeleted: false)).ToList();
+            foreach (var gc in groupedChildren)
+                if (!childIdOrder.Contains(gc.Id)) childIdOrder.Add(gc.Id);
 
             if (childIdOrder.Count > 0)
             {
@@ -847,22 +840,52 @@ public class ProductsController : ControllerBase
                         Image = cpImg,
                         Price = cp.OldPrice > cp.Price && cp.Price > 0 ? cp.OldPrice : cp.Price,
                         EffectivePrice = cp.Price,
-                        Brand = childBrands.TryGetValue(cp.Id, out var cb) && cb.Count > 0 ? cb[0] : "دای‌تک",
-                        Category = childCats.TryGetValue(cp.Id, out var cc) && cc.Count > 0 ? cc[0] : "پروژکتور",
-                        WarrantyTitle = cp.GuarantyId.HasValue && cp.GuarantyId.Value > 0
-                            ? (childGuarantyMap.TryGetValue(cp.GuarantyId.Value, out var gName) && !string.IsNullOrWhiteSpace(gName)
+                        Brand = childBrands.TryGetValue(cp.Id, out var cb) && cb.Count > 0 ? cb[0] : string.Empty,
+                        Category = childCats.TryGetValue(cp.Id, out var cc) && cc.Count > 0 ? cc[0] : string.Empty,
+                        WarrantyTitle = cp.GuarantyId.HasValue && cp.GuarantyId.Value > 0 &&
+                            childGuarantyMap.TryGetValue(cp.GuarantyId.Value, out var gName) && !string.IsNullOrWhiteSpace(gName)
                                 ? gName
-                                : "گارانتی خدمات ۲۴ ماهه دای‌تک")
-                            : "تضمین سلامت فیزیکی کالا",
+                                : string.Empty,
                         IsOutOfStock = cp.StockQuantity <= 0,
                         Specifications = cpSpecs
                     });
                 }
 
-                if (individualSum > product.Price && product.Price > 0)
-                    dto.BundleSavings = individualSum - product.Price;
-                else if (product.OldPrice > product.Price && product.Price > 0)
-                    dto.BundleSavings = product.OldPrice - product.Price;
+                // Fallback bundle image to first child image when bundle itself has no uploaded picture
+                if (dto.BundleItems.Count > 0 && (string.IsNullOrWhiteSpace(dto.Image) || dto.Image == "/images/blog1.png"))
+                {
+                    var firstRealImg = dto.BundleItems.Select(b => b.Image).FirstOrDefault(img => !string.IsNullOrWhiteSpace(img) && img != "/images/blog1.png");
+                    if (!string.IsNullOrWhiteSpace(firstRealImg))
+                    {
+                        dto.Image = firstRealImg;
+                        if (dto.Images.Count == 0 || (dto.Images.Count == 1 && dto.Images[0] == "/images/blog1.png"))
+                            dto.Images = new List<string> { firstRealImg };
+                    }
+                }
+
+                // Compute effective bundle price & savings cleanly
+                if (dto.EffectivePrice <= 0 && individualSum > 0)
+                {
+                    dto.Price = individualSum;
+                    dto.EffectivePrice = individualSum;
+                    dto.Off = null;
+                    dto.OffPercent = null;
+                    dto.BundleSavings = 0m;
+                }
+                else if (individualSum > dto.EffectivePrice && dto.EffectivePrice > 0)
+                {
+                    dto.BundleSavings = individualSum - dto.EffectivePrice;
+                    if (dto.Price < individualSum)
+                    {
+                        dto.Price = individualSum;
+                        dto.Off = dto.EffectivePrice;
+                        dto.OffPercent = (int)Math.Round((individualSum - dto.EffectivePrice) / individualSum * 100m, MidpointRounding.AwayFromZero);
+                    }
+                }
+                else if (product.OldPrice > dto.EffectivePrice && dto.EffectivePrice > 0)
+                {
+                    dto.BundleSavings = product.OldPrice - dto.EffectivePrice;
+                }
             }
         }
 

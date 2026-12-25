@@ -243,12 +243,20 @@ table.dataTable td img[src*="/images/flags/"] {
 }
 
 /* Clean Select & Form Control Height in RTL */
-html[dir="rtl"] select.form-control {
-  min-height: 38px;
-  height: auto;
-  line-height: 1.5;
-  padding-top: 6px;
-  padding-bottom: 6px;
+html[dir="rtl"] select.form-control:not([multiple]) {
+  min-height: 38px !important;
+  height: 38px !important;
+  line-height: 1.5 !important;
+  padding: 6px 12px 6px 32px !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  background-color: #ffffff;
+  border-radius: 8px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: left 10px center !important;
+  background-size: 14px 14px !important;
 }
 
 /* ============================================================================
@@ -1246,4 +1254,47 @@ html[dir="rtl"] .ui-autocomplete {
   color: #c2410c !important;
   border: none !important;
   margin: 0 !important;
+}
+
+/* ============================================================================
+   Bundle Products Admin UI (.dt-bundle-summary-bar & .dt-bundle-badge)
+   ============================================================================ */
+.dt-bundle-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 14px;
+  padding: 10px 14px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+
+.dt-bundle-summary-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dt-bundle-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #c2410c;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+#btnSyncBundlePricing:hover {
+  background-color: #F57313 !important;
+  color: #ffffff !important;
 }

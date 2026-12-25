@@ -27,12 +27,22 @@
     // These must be defined FIRST in global scope before DataTables initialization
     // ==========================================================================
     
-    // Render price column - hide for grouped products, always 3-digit grouped
+    // Render price column for all products (including Bundle / Grouped products), always 3-digit grouped
     function renderColumnPrice(data, type, row, meta) {
-        if (row.ProductTypeId == @((int)ProductType.GroupedProduct)) return null;
         if (data === null || data === undefined || data === '') return '';
         if (type !== 'display') return data;
         return '<span dir="ltr" style="display:inline-block;font-variant-numeric:tabular-nums;font-weight:600;color:#1e293b;">' + window.formatDaitechNumber(data) + '</span>';
+    }
+
+    // Render product name with sleek Bundle badge when ProductType is GroupedProduct
+    function renderColumnProductName(data, type, row, meta) {
+        if (type !== 'display') return data;
+        var textRenderer = $.fn.dataTable.render.text().display;
+        var safeName = textRenderer(data || '');
+        if (row.ProductTypeId == @((int)ProductType.GroupedProduct)) {
+            return '<span class="dt-bundle-badge">باندل</span> ' + safeName;
+        }
+        return safeName;
     }
 
     // Render product attributes combinations with warnings
@@ -373,7 +383,8 @@
                             },
                             new ColumnProperty(nameof(ProductModel.Name))
                             {
-                            Title = T("Admin.Catalog.Products.Fields.Name").Text
+                            Title = T("Admin.Catalog.Products.Fields.Name").Text,
+                            Render = new RenderCustom("renderColumnProductName")
                             },
                             new ColumnProperty(nameof(ProductModel.Gtin))
                             {

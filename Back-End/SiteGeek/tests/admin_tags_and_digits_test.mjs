@@ -25,7 +25,7 @@ assert.match(infoView, /class="dt-tags-hint"/, 'ProductTags field must render he
 
 // 3. Cache buster & global Persian/English digit support
 assert.match(css, /\.tag-editor \.tag-editor-spacer\s*\{[^}]*font-size:\s*0\s*!important/s, 'tag-editor-spacer must hide stray delimiter commas');
-assert.match(scripts, /daitech-rtl\.css\?v=daitech12/, '_AdminScripts must load daitech-rtl.css?v=daitech12');
+assert.match(scripts, /daitech-rtl\.css\?v=daitech\d+/, '_AdminScripts must load versioned daitech-rtl.css');
 assert.match(scripts, /window\.toEnglishDigits\s*=/, '_AdminScripts must define window.toEnglishDigits');
 assert.match(scripts, /addEventListener\('keydown',\s*function[\s\S]*?,\s*true\)/, 'keydown capture listener required for Kendo numeric inputs');
 assert.match(scripts, /addEventListener\('paste',\s*function[\s\S]*?,\s*true\)/, 'paste capture listener required for numeric inputs');

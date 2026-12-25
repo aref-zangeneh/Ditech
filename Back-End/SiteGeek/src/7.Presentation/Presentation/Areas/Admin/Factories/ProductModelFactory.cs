@@ -916,7 +916,8 @@ namespace Presentation.Areas.Admin.Factories
                     visibleIndividuallyOnly: true,
                     priceNotZero: searchModel.SearchIncludePriceStatusId,
                     stockQuantityIsNotZero: searchModel.SearchIncludeStockQuantityStatusId,
-                    disableBuyButton: searchModel.SearchDisableBuyButton);
+                    disableBuyButton: searchModel.SearchDisableBuyButton,
+                    hasparent: true);
 
                 if (products == null || products.Count == 0)
                 {
@@ -982,11 +983,8 @@ namespace Presentation.Areas.Admin.Factories
             // Get product type name
             productModel.ProductTypeName = await _localizationService.GetLocalizedEnumAsync(product.ProductType);
 
-            // Get stock quantity for simple products
-            if (product.ProductType == ProductType.SimpleProduct)
-            {
-                productModel.StockQuantityStr = await GetStockQuantityStringAsync(product);
-            }
+            // Get stock quantity for both simple and bundle (grouped) products
+            productModel.StockQuantityStr = await GetStockQuantityStringAsync(product);
 
             // Get recommendations
             await SetRecommendationCountsAsync(product, productModel);
@@ -1150,7 +1148,7 @@ namespace Presentation.Areas.Admin.Factories
                 }
 
                 var parentGroupedProduct = await _productService.GetProductByIdAsync(product.ParentGroupedProductId);
-                if (parentGroupedProduct != null)
+                if (parentGroupedProduct != null && !parentGroupedProduct.Deleted)
                 {
                     model.AssociatedToProductId = product.ParentGroupedProductId;
                     model.AssociatedToProductName = parentGroupedProduct.Name;
@@ -1892,18 +1890,59 @@ namespace Presentation.Areas.Admin.Factories
             if (product == null)
                 throw new ArgumentNullException(nameof(product));
 
-            //get associated products
-            var associatedProducts = (await _productService.GetAssociatedProductsAsync(showHidden: true,
+            // Build ordered bundle items from RequiredProductIds (many-to-many) + legacy ParentGroupedProductId
+            var currentVendorId = (await _workContext.GetCurrentVendorAsync())?.Id ?? 0;
+            var orderedIds = new List<int>();
+            if (!string.IsNullOrWhiteSpace(product.RequiredProductIds))
+            {
+                foreach (var part in product.RequiredProductIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(part, out var pid) && pid > 0 && pid != product.Id && !orderedIds.Contains(pid))
+                        orderedIds.Add(pid);
+                }
+            }
+
+            var legacyAssociated = await _productService.GetAssociatedProductsAsync(
+                showHidden: true,
                 parentGroupedProductId: product.Id,
-                vendorId: (await _workContext.GetCurrentVendorAsync())?.Id ?? 0)).ToPagedList(searchModel);
+                vendorId: currentVendorId);
+            foreach (var lp in legacyAssociated)
+            {
+                if (lp.Id != product.Id && !orderedIds.Contains(lp.Id))
+                    orderedIds.Add(lp.Id);
+            }
+
+            var fetchedProducts = orderedIds.Count > 0
+                ? (await _productService.GetProductsByIdsAsync(orderedIds.ToArray()))
+                    .Where(p => p != null && !p.Deleted && (currentVendorId == 0 || p.VendorId == currentVendorId))
+                    .ToDictionary(p => p.Id)
+                : new Dictionary<int, Product>();
+
+            var orderedItems = new List<(Product Item, int Order)>();
+            var displayIdx = 1;
+            foreach (var cid in orderedIds)
+            {
+                if (fetchedProducts.TryGetValue(cid, out var child))
+                {
+                    orderedItems.Add((child, displayIdx++));
+                }
+            }
+
+            var pagedItems = orderedItems.ToPagedList(searchModel);
 
             //prepare grid model
-            var model = new AssociatedProductListModel().PrepareToGrid(searchModel, associatedProducts, () =>
+            var model = new AssociatedProductListModel().PrepareToGrid(searchModel, pagedItems, () =>
             {
-                return associatedProducts.Select(associatedProduct =>
+                return pagedItems.Select(entry =>
                 {
+                    var associatedProduct = entry.Item;
                     var associatedProductModel = associatedProduct.ToModel<AssociatedProductModel>();
                     associatedProductModel.ProductName = associatedProduct.Name;
+                    associatedProductModel.Sku = associatedProduct.Sku ?? string.Empty;
+                    associatedProductModel.Price = associatedProduct.Price;
+                    associatedProductModel.StockQuantity = associatedProduct.StockQuantity;
+                    associatedProductModel.Published = associatedProduct.Published;
+                    associatedProductModel.DisplayOrder = entry.Order;
 
                     return associatedProductModel;
                 });
@@ -1965,33 +2004,47 @@ namespace Presentation.Areas.Admin.Factories
             if (await _workContext.GetCurrentVendorAsync() != null)
                 searchModel.SearchVendorId = (await _workContext.GetCurrentVendorAsync()).Id;
 
+            // Bundle items must be Simple products (no nested bundles); pass hasparent=true so standalone products remain selectable across multiple bundles
+            var effectiveProductType = searchModel.SearchProductTypeId > 0
+                ? (ProductType?)searchModel.SearchProductTypeId
+                : ProductType.SimpleProduct;
+
             //get products
             var products = await _productService.SearchProductsAsync(showHidden: true,
                 categoryIds: new List<int> { searchModel.SearchCategoryId },
                 manufacturerIds: new List<int> { searchModel.SearchManufacturerId },
                 storeId: searchModel.SearchStoreId,
                 vendorId: searchModel.SearchVendorId,
-                productType: searchModel.SearchProductTypeId > 0 ? (ProductType?)searchModel.SearchProductTypeId : null,
+                productType: effectiveProductType,
                 keywords: searchModel.SearchProductName,
-                pageIndex: searchModel.Page - 1, pageSize: searchModel.PageSize);
+                pageIndex: searchModel.Page - 1, pageSize: searchModel.PageSize,
+                hasparent: true);
 
             //prepare grid model
             var model = await new AddAssociatedProductListModel().PrepareToGridAsync(searchModel, products, () =>
             {
-                return products.SelectAwait(async product =>
+                return products
+                    .Where(p => p.Id != searchModel.ProductId)
+                    .SelectAwait(async product =>
                 {
                     //fill in model values from the entity
                     var productModel = product.ToModel<ProductModel>();
 
                     //fill in additional values (not existing in the entity)
                     productModel.SeName = await _urlRecordService.GetSeNameAsync(product, 0, true, false);
-                    var parentGroupedProduct = await _productService.GetProductByIdAsync(product.ParentGroupedProductId);
+                    productModel.StockQuantityStr = await GetStockQuantityStringAsync(product);
+                    productModel.AssociatedToProductId = 0;
+                    productModel.AssociatedToProductName = null;
 
-                    if (parentGroupedProduct == null)
-                        return productModel;
-
-                    productModel.AssociatedToProductId = product.ParentGroupedProductId;
-                    productModel.AssociatedToProductName = parentGroupedProduct.Name;
+                    if (product.ParentGroupedProductId > 0)
+                    {
+                        var parentGroupedProduct = await _productService.GetProductByIdAsync(product.ParentGroupedProductId);
+                        if (parentGroupedProduct != null && !parentGroupedProduct.Deleted)
+                        {
+                            productModel.AssociatedToProductId = product.ParentGroupedProductId;
+                            productModel.AssociatedToProductName = parentGroupedProduct.Name;
+                        }
+                    }
 
                     return productModel;
                 });

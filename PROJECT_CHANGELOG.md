@@ -449,3 +449,26 @@
   - اکنون `#daitech-footer-clock` به‌صورت زنده (به‌روزرسانی هر ۱ ثانیه) تاریخ شمسی (`Intl.DateTimeFormat('en-US-u-ca-persian')`) و ساعت محلی سیستم کاربر (`new Date()`) را نمایش می‌دهد (در حالت انگلیسی نیز تاریخ میلادی و ارقام لاتین نمایش داده می‌شود).
   - تراز سه ستون فوتر در دسکتاپ راست‌چین اصلاح شد (`text-md-right` / `text-center` / `text-md-left`).
 - **تست خودکار:** فایل `Back-End/SiteGeek/tests/admin_footer_clock_test.mjs` اضافه و اجرا شد.
+
+---
+
+## ۵۸. بازبینی کامل و رفع جامع مشکلات محصولات باندل (محصول گروهی) در پنل ادمین و API فروشگاه
+
+- **رفع مخفی‌شدن کارت‌های قیمت، موجودی و ارسال برای محصولات باندل (`_CreateOrUpdate.Info.cshtml`):**
+  - در تابع `toggleProductType`، کارت‌های `product-price`، `product-inventory` و `product-shipping` برای `ProductType.GroupedProduct` فعال نگه داشته شدند تا ادمین بتواند قیمت باندل، قیمت خط‌خورده (تخفیف/صرفه‌جویی)، موجودی انبار و مشخصات ارسال باندل را مستقیماً تنظیم کند.
+- **معماری چندبه‌چند (Many-to-Many) برای اقلام باندل (`ProductController.cs`, `ProductModelFactory.cs`, `AssociatedProductModel.cs`):**
+  - لیست مرتب اقلام باندل در `RequiredProductIds` ذخیره می‌شود (با حفظ سازگاری کامل با `ParentGroupedProductId`های قبلی)؛ بنابراین یک محصول ساده می‌تواند همزمان عضو چند باندل باشد بدون آنکه از باندل دیگر حذف شود یا از لیست محصولات فروشگاه ناپدید گردد.
+  - در `ProductModelFactory.SearchProductsAsync` پارامتر `hasparent: true` فعال شد تا محصولات عضو باندل هرگز از `/Admin/Product/List` غیب نشوند و `StockQuantityStr` برای محصولات باندل هم محاسبه شود.
+  - جلوگیری از افزودن خود باندل یا باندل تودرتو (`GroupedProduct` داخل `GroupedProduct`)، حفظ اقلام باندل هنگام ذخیره فرم اصلی ویرایش محصول (`Edit [HttpPost]`)، و پاکسازی خودکار مراجع قدیمی هنگام حذف باندل یا تغییر نوع محصول به ساده.
+- **ارتقای رابط کاربری جدول اقلام باندل و مودال درون‌صفحه‌ای افزودن محصول (`_CreateOrUpdate.Info.cshtml`, `AssociatedProductAddPopup.cshtml`, `ProductController.cs`, `admin.common.js`):**
+  - جایگزینی پاپ‌آپ قدیمی `window.open` با **مودال درون‌صفحه‌ای Bootstrap (`#daitech-bundle-add-modal`) + اکشن AJAX (`AssociatedProductAddAjax`)** دارای جستجوی لحظه‌ای، نمایش قیمت سه‌رقمی، موجودی، نشان «عضو فعلی»، بسته‌شدن فوری و رفرش آنی جدول اقلام و نوار خلاصه باندل بدون ریلود صفحه (به‌همراه اصلاح کامل `AssociatedProductAddPopup` و تایپوی `OpenWindow` به‌عنوان مسیر پشتیبان).
+  - افزودن نوار خلاصه زنده باندل (تعداد اقلام، جمع قیمت تکی به ریال، کمترین موجودی) و دکمه یک‌کلیک **«تنظیم قیمت خط‌خورده و موجودی از اقلام باندل»** (که همزمان حالت ردیابی موجودی را به `ManageStock` تغییر می‌دهد تا فیلد موجودی بلافاصله نمایان شود).
+  - افزودن ستون‌های کد کالا (`SKU`)، قیمت سه‌رقمی، موجودی رنگی و وضعیت انتشار به جدول `#associatedproducts-grid`.
+  - رفع نمایش متن اضافی «مرتبط شده به محصول» زیر محصولات آزاد در پاپ‌آپ.
+- **لیست محصولات، آیکون‌ها، استایل و فارسی‌سازی کامل (`List.cshtml`, `_Table.Definition.cshtml`, `daitech-rtl.css?v=daitech13`, `DaitechPersianLocalizationSeeder.cs`):**
+  - نمایش قیمت سه‌رقمی و نشان نارنجی `باندل` کنار نام محصولات باندل در `/Admin/Product/List`.
+  - اصلاح آیکون‌های FontAwesome 5 در `_Table.Definition.cshtml` (`fa-pencil-alt` و `fa-trash-alt`) و یکنواخت‌سازی ارتفاع و فلش `<select>`ها در کل پنل ادمین.
+  - فارسی‌سازی کامل عناوین و پیام‌های باندل (`محصولات داخل باندل`، `افزودن محصول به باندل`، `قالب محصول ساده`، `قالب محصول گروهی (باندل)`، `شناسه کالا (SKU)`، `مشخصات فنی`، `نمایش`، `به‌روزرسانی`، `انصراف`).
+- **هماهنگی API فروشگاه و امنیت سبد خرید (`ProductsController.cs`, `StorefrontController.cs`):**
+  - حذف fallback اشتباه `RelatedProductIds` به‌عنوان اقلام باندل، محاسبه خودکار قیمت و صرفه‌جویی باندل (و fallback امن به جمع قیمت اقلام در نبود قیمت دستی)، fallback تصویر باندل به اولین محصول زیرمجموعه، و جلوگیری از افزودن محصول یا باندل `۰ تومانی` به سبد خرید.
+- **تست خودکار:** فایل `Back-End/SiteGeek/tests/admin_bundle_products_test.mjs` اضافه و اجرا شد.

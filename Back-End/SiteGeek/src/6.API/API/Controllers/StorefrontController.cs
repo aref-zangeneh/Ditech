@@ -412,7 +412,8 @@ public class StorefrontController : ControllerBase
             var variantLabel = string.Join(" / ", variantNames);
 
             var mappedDisc = activeProdDiscounts.TryGetValue(p.Id, out var md) ? md : 0m;
-            var baseProductUnitPrice = mappedDisc > 0m ? Math.Max(0m, p.Price - mappedDisc) : p.Price;
+            var rawBasePrice = await ResolveEffectiveBundlePriceAsync(p);
+            var baseProductUnitPrice = mappedDisc > 0m ? Math.Max(0m, rawBasePrice - mappedDisc) : rawBasePrice;
             var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
                 ? item.CurrentPrice.Value
                 : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
@@ -565,6 +566,36 @@ public class StorefrontController : ControllerBase
         public List<int> SelectedAttributeValueIds { get; set; } = new();
     }
 
+    private async Task<decimal> ResolveEffectiveBundlePriceAsync(Product product)
+    {
+        if (product.Price > 0 || product.ProductTypeId != (int)ProductType.GroupedProduct)
+            return product.Price;
+
+        var childIds = new List<int>();
+        if (!string.IsNullOrWhiteSpace(product.RequiredProductIds))
+        {
+            foreach (var part in product.RequiredProductIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(part, out var pid) && pid > 0 && pid != product.Id && !childIds.Contains(pid))
+                    childIds.Add(pid);
+            }
+        }
+
+        var legacyChildren = await _productRepository.GetAllAsync(
+            q => q.Where(p => p.ParentGroupedProductId == product.Id && p.Published && !p.Deleted),
+            includeDeleted: false);
+        foreach (var lc in legacyChildren)
+            if (!childIds.Contains(lc.Id)) childIds.Add(lc.Id);
+
+        if (childIds.Count == 0)
+            return 0m;
+
+        var children = await _productRepository.GetAllAsync(
+            q => q.Where(p => childIds.Contains(p.Id) && p.Published && !p.Deleted),
+            includeDeleted: false);
+        return children.Sum(c => c.Price);
+    }
+
     private async Task<(string AttributesXml, decimal EffectivePrice, int AvailableStock)> ResolveProductVariantAsync(
         Product product,
         List<int>? selectedAttributeValueIds)
@@ -573,7 +604,8 @@ public class StorefrontController : ControllerBase
         var attributesXml = string.Empty;
         var prodDiscMap = await LoadActiveProductDiscountMapAsync(new[] { product });
         var mappedDisc = prodDiscMap.TryGetValue(product.Id, out var md) ? md : 0m;
-        decimal effectivePrice = mappedDisc > 0m ? Math.Max(0m, product.Price - mappedDisc) : product.Price;
+        var rawBasePrice = await ResolveEffectiveBundlePriceAsync(product);
+        decimal effectivePrice = mappedDisc > 0m ? Math.Max(0m, rawBasePrice - mappedDisc) : rawBasePrice;
         int availableStock = product.StockQuantity;
 
         if (selectedIds.Count > 0)
@@ -644,6 +676,9 @@ public class StorefrontController : ControllerBase
 
         var (attributesXml, effectivePrice, availableStock) =
             await ResolveProductVariantAsync(product, request.SelectedAttributeValueIds);
+
+        if (effectivePrice <= 0)
+            return BadRequest(new { message = "قیمت این محصول هنوز ثبت نشده و امکان افزودن به سبد خرید وجود ندارد" });
 
         if (availableStock <= 0)
             return BadRequest(new { message = "این تنوع محصول در حال حاضر ناموجود است" });
