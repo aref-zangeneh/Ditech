@@ -1,6 +1,7 @@
 ﻿using Application.Localization.Interfaces;
 using Application.Logging;
 using Application.Messages.Interfaces;
+using Application.Messages.Providers;
 using Application.Security;
 using Application.Stores;
 using Domain.Entities.Messages;
@@ -8,9 +9,12 @@ using Framework.Controllers;
 using Framework.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Messages;
+using SharedKernel.Settings.Messages;
 
 namespace Presentation.Areas.Admin.Controllers
 {
@@ -97,7 +101,7 @@ namespace Presentation.Areas.Admin.Controllers
 
             //prepare model
             var model = await _smsTemplateModelFactory.PrepareSMSTemplateModelAsync(null, smsTemplate);
-            model.AvailableSMSAccounts = _sMSAccountService.GetAllSMSAccountsAsync().Result.Select(m => new SelectListItem { Value = m.Id.ToString(), Text = m.OperatorName });
+            await PopulateProviderLinesAsync(model, smsTemplate.Id);
             return View(model);
         }
 
@@ -118,6 +122,8 @@ namespace Presentation.Areas.Admin.Controllers
                 smsTemplate = model.ToEntity(smsTemplate);
 
                 await _smsTemplateService.UpdateSMSTemplateAsync(smsTemplate);
+                var cfgService = HttpContext.RequestServices.GetRequiredService<ISmsProviderConfigService>();
+                await cfgService.SaveTemplateSenderLineAsync(smsTemplate.Id, model.SenderLineNumber);
 
                 //activity log
                 await _customerActivityService.InsertActivityAsync("EditSMSTemplate",
@@ -131,10 +137,7 @@ namespace Presentation.Areas.Admin.Controllers
                 return RedirectToAction("Edit", new { id = smsTemplate.Id });
             }
 
-            //prepare model
-            // model = await _smsTemplateModelFactory.PrepareSMSTemplateModelAsync(model, smsTemplate, true);
-
-            //if we got this far, something failed, redisplay form
+            await PopulateProviderLinesAsync(model, smsTemplate.Id);
             return View(model);
         }
 
@@ -171,7 +174,7 @@ namespace Presentation.Areas.Admin.Controllers
 
             //prepare model
             var model = await _smsTemplateModelFactory.PrepareSMSTemplateModelAsync(new SMSTemplateModel(), null);
-            model.AvailableSMSAccounts = _sMSAccountService.GetAllSMSAccountsAsync().Result.Select(m => new SelectListItem { Value = m.Id.ToString(), Text = m.OperatorName });
+            await PopulateProviderLinesAsync(model, 0);
             return View(model);
         }
 
@@ -187,6 +190,8 @@ namespace Presentation.Areas.Admin.Controllers
                 var smsTemplate = model.ToEntity<SMSTemplate>();
 
                 await _smsTemplateService.InsertSMSTemplateAsync(smsTemplate);
+                var cfgService = HttpContext.RequestServices.GetRequiredService<ISmsProviderConfigService>();
+                await cfgService.SaveTemplateSenderLineAsync(smsTemplate.Id, model.SenderLineNumber);
 
                 //activity log
                 await _customerActivityService.InsertActivityAsync("AddNewSMSTemplate",
@@ -199,9 +204,39 @@ namespace Presentation.Areas.Admin.Controllers
 
             //prepare model
             model = await _smsTemplateModelFactory.PrepareSMSTemplateModelAsync(model, null, true);
-            //await _staticCacheManager.ClearAsync();
-            //if we got this far, something failed, redisplay form
+            await PopulateProviderLinesAsync(model, 0);
             return View(model);
+        }
+
+        private async Task PopulateProviderLinesAsync(SMSTemplateModel model, int templateId)
+        {
+            var accounts = await _sMSAccountService.GetAllSMSAccountsAsync();
+            var cfgService = HttpContext.RequestServices.GetRequiredService<ISmsProviderConfigService>();
+
+            var items = new List<SelectListItem>();
+            var providerLines = new List<object>();
+
+            foreach (var acc in accounts)
+            {
+                var cfg = await cfgService.GetConfigAsync(acc);
+                var title = $"{(string.IsNullOrWhiteSpace(cfg.DisplayName) ? acc.OperatorName : cfg.DisplayName)} ({SmsProviderTypes.GetPersianName(cfg.ProviderType)})";
+                items.Add(new SelectListItem { Value = acc.Id.ToString(), Text = title });
+                providerLines.Add(new
+                {
+                    accountId = acc.Id,
+                    lines = cfg.GetActiveLines().Select(l => new
+                    {
+                        number = l.Number,
+                        label = string.IsNullOrWhiteSpace(l.Label) ? SmsLineTypes.GetPersianLabel(l.LineType) : l.Label,
+                        isDefault = l.IsDefault
+                    }).ToList()
+                });
+            }
+
+            model.AvailableSMSAccounts = items;
+            model.ProvidersLinesJson = JsonConvert.SerializeObject(providerLines);
+            if (templateId > 0 && string.IsNullOrWhiteSpace(model.SenderLineNumber))
+                model.SenderLineNumber = await cfgService.GetTemplateSenderLineAsync(templateId);
         }
 
         //[HttpPost, ActionName("Edit")]

@@ -27,6 +27,8 @@ namespace Presentation.Areas.Admin.Models.Messages
         public bool IsActive { get; set; }
         [SiteGeekResourceDisplayName("Admin.Configuration.SMSAccounts.Fields.IsSMSAccount")]
         public string SMSAccountName { get; set; }
+        public string SenderLineNumber { get; set; } = string.Empty;
+        public string ProvidersLinesJson { get; set; } = "[]";
         public IEnumerable<SelectListItem> AvailableSMSAccounts { get; set; }
 
         #endregion

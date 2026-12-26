@@ -1,86 +1,538 @@
 ﻿@using Framework.Infrastructure
 @using Framework.TagHelpers.Admin
 @using Microsoft.AspNetCore.Mvc.TagHelpers
+@using SharedKernel.Settings.Messages
 @model Presentation.Areas.Admin.Models.Messages.SMSAccountModel
 
-<div asp-validation-summary="All"></div>
+<div asp-validation-summary="All" class="text-danger mb-2"></div>
 <input asp-for="Id" type="hidden" />
+<input asp-for="ProviderType" type="hidden" id="dt-sms-provider-type" />
+<input asp-for="ProviderSettingsJson" type="hidden" id="dt-sms-settings-json" />
+<input asp-for="SenderLinesJson" type="hidden" id="dt-sms-lines-json" />
+<input asp-for="SenderNumber" type="hidden" id="dt-sms-legacy-sender" />
+<input asp-for="Token" type="hidden" id="dt-sms-legacy-token" />
 
 <section class="content">
     <div class="container-fluid">
         <div class="form-horizontal">
             <div class="cards-group">
                 @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSAccountDetailsTop, additionalData = Model })
+
+                <!-- Card 1: Provider Selection & General Info -->
                 <div class="card card-default">
+                    <div class="card-header">
+                        <h3 class="card-title"><i class="fas fa-broadcast-tower text-warning ml-2"></i> انتخاب ارائه‌دهنده و اطلاعات پایه</h3>
+                    </div>
                     <div class="card-body">
-                        <div class="form-group row" id="OperatorName-area">
+                        <div class="form-group row">
                             <div class="col-md-3">
-                                <sitegeek-label asp-for="OperatorName" />
+                                <label class="col-form-label font-weight-bold">سرویس‌دهنده پیامک (Provider)</label>
                             </div>
                             <div class="col-md-9">
-                                <sitegeek-editor asp-for="OperatorName" asp-required="true" />
-                                <span asp-validation-for="OperatorName"></span>
+                                <div class="dt-sms-provider-cards" id="dt-sms-provider-cards"></div>
+                                <div class="dt-sms-doc-panel mt-3" id="dt-sms-doc-panel"></div>
                             </div>
                         </div>
-                        <div class="form-group row" id="SenderNumber-area">
+
+                        <div class="form-group row">
                             <div class="col-md-3">
-                                <sitegeek-label asp-for="SenderNumber" />
+                                <label class="col-form-label" for="OperatorName">عنوان نمایشی حساب</label>
                             </div>
-                            <div class="col-md-9">
-                                <sitegeek-editor asp-for="SenderNumber" asp-required="true" />
-                                <span asp-validation-for="SenderNumber"></span>
+                            <div class="col-md-6">
+                                <input asp-for="OperatorName" class="form-control" placeholder="مثلاً: کاوه‌نگار اصلی دای‌تک" required />
+                                <span asp-validation-for="OperatorName" class="text-danger"></span>
                             </div>
                         </div>
-                        <div class="form-group row" id="Token-area">
+
+                        <div class="form-group row">
                             <div class="col-md-3">
-                                <sitegeek-label asp-for="Token" />
+                                <label class="col-form-label" for="IsEnabled">وضعیت فعال بودن</label>
                             </div>
-                            <div class="col-md-9">
-                                <sitegeek-editor asp-for="Token" asp-required="true" />
-                                <span asp-validation-for="Token"></span>
-                            </div>
-                        </div>
-                        <div class="form-group row" id="IsDefault-area">
-                            <div class="col-md-3">
-                                <sitegeek-label asp-for="IsDefault" />
-                            </div>
-                            <div class="col-md-9">
-                                <sitegeek-editor asp-for="IsDefaultSMSAccount" />
-                                <span asp-validation-for="IsDefaultSMSAccount"></span>
+                            <div class="col-md-9 d-flex align-items-center flex-wrap" style="gap: 24px;">
+                                <div class="custom-control custom-switch">
+                                    <input type="checkbox" class="custom-control-input" asp-for="IsEnabled" id="IsEnabled" />
+                                    <label class="custom-control-label" for="IsEnabled">این ارائه‌دهنده فعال باشد</label>
+                                </div>
+                                <div class="custom-control custom-switch">
+                                    <input type="checkbox" class="custom-control-input" asp-for="IsDefaultSMSAccount" id="IsDefaultSMSAccount" />
+                                    <label class="custom-control-label" for="IsDefaultSMSAccount">تنظیم به‌عنوان ارائه‌دهنده پیش‌فرض کل سیستم</label>
+                                </div>
+                                <div class="custom-control custom-switch">
+                                    <input type="checkbox" class="custom-control-input" asp-for="SandboxMode" id="SandboxMode" />
+                                    <label class="custom-control-label text-warning font-weight-bold" for="SandboxMode">حالت آزمایشی (Sandbox — ارسال شبیه‌سازی‌شده بدون کسر اعتبار)</label>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                @if (Model.Id > 0) {
+                <!-- Card 2: Dynamic Provider Connection Settings -->
+                <div class="card card-default">
+                    <div class="card-header">
+                        <h3 class="card-title"><i class="fas fa-sliders-h text-primary ml-2"></i> تنظیمات اتصال و احراز هویت وب‌سرویس (<span id="dt-sms-active-provider-name"></span>)</h3>
+                    </div>
+                    <div class="card-body" id="dt-sms-dynamic-fields">
+                        <!-- Rendered dynamically from SmsProviderSchemaRegistry -->
+                    </div>
+                </div>
+
+                <!-- Card 3: Multi-Line Sender Numbers Manager -->
+                <div class="card card-default">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <h3 class="card-title mb-0"><i class="fas fa-phone-square-alt text-success ml-2"></i> شماره‌های ارسال‌کننده (امکان تعریف چند خط برای این ارائه‌دهنده)</h3>
+                        <button type="button" class="btn btn-sm btn-success" id="btn-add-sms-line">
+                            <i class="fas fa-plus ml-1"></i> افزودن شماره خط جدید
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted mb-3" style="font-size: 12.5px;">
+                            می‌توانید چندین شماره خط (خدماتی، تبلیغاتی یا اشتراکی) برای این سرویس‌دهنده تعریف کنید. هنگام ارسال پیامک یا تنظیم قالب‌ها، امکان انتخاب هر یک از خطوط فعال وجود خواهد داشت.
+                        </p>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-sm dt-excel-ignore mb-0" id="dt-sms-lines-table">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th style="width: 23%;">شماره خط ارسال‌کننده *</th>
+                                        <th style="width: 25%;">عنوان / برچسب خط</th>
+                                        <th style="width: 22%; min-width: 145px;">نوع خط</th>
+                                        <th style="width: 10%; text-align:center;">پیش‌فرض</th>
+                                        <th style="width: 10%; text-align:center;">فعال</th>
+                                        <th style="width: 10%; text-align:center;">حذف</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dt-sms-lines-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 4: Live Credit Check & Test SMS (Edit mode only) -->
+                @if (Model.Id > 0)
+                {
                     <div class="card card-default" id="test-sms-area">
-                        <div class="card-header">
-                            @T("Admin.Configuration.SMSAccounts.SendTestSMS")
+                        <div class="card-header d-flex align-items-center justify-content-between">
+                            <h3 class="card-title mb-0"><i class="fas fa-vial text-info ml-2"></i> استعلام اعتبار و ارسال پیامک آزمایشی</h3>
+                            <button type="button" id="btn-check-sms-credit" class="btn btn-sm btn-outline-info">
+                                <i class="fas fa-wallet ml-1"></i> استعلام اعتبار و تست اتصال
+                            </button>
                         </div>
                         <div class="card-body">
+                            <div id="dt-sms-credit-result" class="alert d-none mb-3" style="font-size: 13px;"></div>
+
                             <div class="form-group row">
                                 <div class="col-md-3">
-                                    <sitegeek-label asp-for="SendTestSMSTo" />
+                                    <label class="col-form-label" for="SendTestFromLine">شماره خط برای ارسال آزمایشی</label>
                                 </div>
-                                <div class="col-md-9">
-                                    <div class="input-group">
-                                        <sitegeek-editor asp-for="SendTestSMSTo" />
-                                        <div class="input-group-append">
-                                            <button type="submit" name="sendtestsms" class="btn btn-info">
-                                                @T("Admin.Configuration.SMSAccounts.SendTestSMS.Button")
-                                            </button>
+                                <div class="col-md-6">
+                                    <select asp-for="SendTestFromLine" id="SendTestFromLine" class="form-control">
+                                        @foreach (var line in Model.SenderLines.Where(l => l.IsActive))
+                                        {
+                                            <option value="@line.Number" selected="@(line.Number == Model.SendTestFromLine || (string.IsNullOrEmpty(Model.SendTestFromLine) && line.IsDefault))">
+                                                @line.Number — @(string.IsNullOrWhiteSpace(line.Label) ? SmsLineTypes.GetPersianLabel(line.LineType) : line.Label) @(line.IsDefault ? "★" : "")
+                                            </option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="form-group row">
+                                <div class="col-md-3">
+                                    <label class="col-form-label" for="SendTestSMSTo">شماره موبایل گیرنده تست</label>
+                                </div>
+                                <div class="col-md-6">
+                                    <input asp-for="SendTestSMSTo" class="form-control" dir="ltr" placeholder="09123456789" />
+                                </div>
+                            </div>
+
+                            <div class="form-group row">
+                                <div class="col-md-3">
+                                    <label class="col-form-label" for="SendTestMessage">متن پیامک آزمایشی</label>
+                                </div>
+                                <div class="col-md-6">
+                                    <textarea asp-for="SendTestMessage" rows="2" class="form-control"></textarea>
+                                </div>
+                            </div>
+
+                            <div class="form-group row">
+                                <div class="col-md-3"></div>
+                                <div class="col-md-6">
+                                    <div class="custom-control custom-checkbox mb-2">
+                                        <input type="checkbox" class="custom-control-input" asp-for="SendTestUseTemplate" id="SendTestUseTemplate" />
+                                        <label class="custom-control-label" for="SendTestUseTemplate">ارسال آزمایشی با الگوی خدماتی / OTP</label>
+                                    </div>
+                                    <div id="dt-test-template-box" style="display:none;" class="p-3 border rounded bg-light mb-3">
+                                        <div class="form-group mb-2">
+                                            <label class="small font-weight-bold">نام یا شناسه الگو (template / templateId / bodyId)</label>
+                                            <input asp-for="SendTestTemplateId" class="form-control form-control-sm" dir="ltr" placeholder="verify-otp / 123456" />
+                                        </div>
+                                        <div class="form-group mb-0">
+                                            <label class="small font-weight-bold">پارامترها (جداشده با ; یا نام=مقدار)</label>
+                                            <input asp-for="SendTestTemplateParams" class="form-control form-control-sm" dir="ltr" placeholder="Code=48291" />
                                         </div>
                                     </div>
-                                    <span asp-validation-for="SendTestSMSTo"></span>
+                                    <button type="submit" name="sendtestsms" class="btn btn-info">
+                                        <i class="fas fa-paper-plane ml-1"></i> ارسال پیامک آزمایشی
+                                    </button>
                                 </div>
                             </div>
                         </div>
                     </div>
                 }
 
-
                 @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSAccountDetailsBottom, additionalData = Model })
             </div>
         </div>
     </div>
 </section>
+
+<textarea class="d-none" id="dt-sms-schemas-data">@(Model.ProviderSchemasJson ?? "[]")</textarea>
+<textarea class="d-none" id="dt-sms-initial-settings">@(Model.ProviderSettingsJson ?? "{}")</textarea>
+<textarea class="d-none" id="dt-sms-initial-lines">@(Model.SenderLinesJson ?? "[]")</textarea>
+
+<script>
+(function () {
+    'use strict';
+    var schemas = [];
+    var currentSettings = {};
+    var senderLines = [];
+    var currentProviderType = document.getElementById('dt-sms-provider-type').value || 'Kavenegar';
+    var isEditMode = @(Model.Id > 0 ? "true" : "false");
+
+    try { schemas = JSON.parse(document.getElementById('dt-sms-schemas-data').value || '[]'); } catch (_) {}
+    try { currentSettings = JSON.parse(document.getElementById('dt-sms-initial-settings').value || '{}'); } catch (_) {}
+    try { senderLines = JSON.parse(document.getElementById('dt-sms-initial-lines').value || '[]'); } catch (_) {}
+
+    if (!Array.isArray(senderLines) || senderLines.length === 0) {
+        senderLines = [{ id: 'line-1', number: '', label: 'خط خدماتی اصلی', lineType: 'service', isDefault: true, isActive: true }];
+    }
+
+    function escapeHtml(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function getSchema(type) {
+        for (var i = 0; i < schemas.length; i++) {
+            if ((schemas[i].ProviderType || '').toLowerCase() === (type || '').toLowerCase()) return schemas[i];
+        }
+        return schemas[0] || null;
+    }
+
+    function getSettingValue(key, defaultVal) {
+        for (var k in currentSettings) {
+            if (Object.prototype.hasOwnProperty.call(currentSettings, k) && k.toLowerCase() === key.toLowerCase()) {
+                return currentSettings[k];
+            }
+        }
+        return defaultVal != null ? defaultVal : '';
+    }
+
+    function setSettingValue(key, val) {
+        for (var k in currentSettings) {
+            if (Object.prototype.hasOwnProperty.call(currentSettings, k) && k.toLowerCase() === key.toLowerCase()) {
+                delete currentSettings[k];
+            }
+        }
+        currentSettings[key] = val;
+        syncHiddenFields();
+    }
+
+    function renderProviderCards() {
+        var host = document.getElementById('dt-sms-provider-cards');
+        if (!host) return;
+        host.innerHTML = schemas.map(function (s) {
+            var active = s.ProviderType.toLowerCase() === currentProviderType.toLowerCase();
+            return '<button type="button" class="dt-sms-provider-card ' + (active ? 'is-selected' : '') + '" data-provider="' + escapeHtml(s.ProviderType) + '">' +
+                '<div class="dt-sms-pcard-top">' +
+                    '<span class="dt-sms-pcard-title">' + escapeHtml(s.PersianTitle) + '</span>' +
+                    '<span class="dt-sms-pcard-en">' + escapeHtml(s.EnglishTitle) + '</span>' +
+                '</div>' +
+                '<div class="dt-sms-pcard-auth">' + escapeHtml(s.AuthSummary) + '</div>' +
+            '</button>';
+        }).join('');
+
+        var buttons = host.querySelectorAll('.dt-sms-provider-card');
+        for (var i = 0; i < buttons.length; i++) {
+            buttons[i].addEventListener('click', function () {
+                var newType = this.getAttribute('data-provider');
+                if (newType === currentProviderType) return;
+                currentProviderType = newType;
+                document.getElementById('dt-sms-provider-type').value = newType;
+
+                var sc = getSchema(newType);
+                // Reset BaseUrl to new provider default when switching provider
+                if (sc) {
+                    setSettingValue('BaseUrl', sc.ProviderType === 'Melipayamak' ? '' : (sc.DefaultBaseUrl || ''));
+                    var opInput = document.getElementById('OperatorName');
+                    if (opInput && (!opInput.value.trim() || !isEditMode)) {
+                        opInput.value = sc.PersianTitle + ' (' + sc.EnglishTitle + ')';
+                    }
+                }
+                renderProviderCards();
+                renderDocPanel();
+                renderDynamicFields();
+            });
+        }
+    }
+
+    function renderDocPanel() {
+        var panel = document.getElementById('dt-sms-doc-panel');
+        var sc = getSchema(currentProviderType);
+        if (!panel || !sc) return;
+
+        document.getElementById('dt-sms-active-provider-name').textContent = sc.PersianTitle + ' — ' + sc.EnglishTitle;
+
+        panel.innerHTML =
+            '<div class="d-flex align-items-center justify-content-between flex-wrap mb-2">' +
+                '<strong><i class="fas fa-book-open text-warning ml-1"></i> خلاصه مستندات رسمی ' + escapeHtml(sc.PersianTitle) + '</strong>' +
+                '<a href="' + escapeHtml(sc.DocsUrl) + '" target="_blank" rel="noopener" class="small text-primary">مشاهده مستندات رسمی <i class="fas fa-external-link-alt mr-1"></i></a>' +
+            '</div>' +
+            '<p class="mb-2 small text-muted">' + escapeHtml(sc.Description) + '</p>' +
+            '<div class="dt-sms-endpoints-grid">' +
+                '<div><span class="badge badge-light border">ارسال ساده</span> <code dir="ltr">' + escapeHtml(sc.SimpleSendEndpointSummary) + '</code></div>' +
+                '<div><span class="badge badge-light border">ارسال الگویی/OTP</span> <code dir="ltr">' + escapeHtml(sc.TemplateSendEndpointSummary) + '</code></div>' +
+                '<div><span class="badge badge-light border">استعلام اعتبار</span> <code dir="ltr">' + escapeHtml(sc.CreditEndpointSummary) + '</code></div>' +
+            '</div>';
+    }
+
+    function shouldShowField(field, sc) {
+        if (!field.DependsOnKey) return true;
+        var depField = null;
+        for (var i = 0; i < sc.Fields.length; i++) {
+            if (sc.Fields[i].Key === field.DependsOnKey) { depField = sc.Fields[i]; break; }
+        }
+        var currentDepVal = getSettingValue(field.DependsOnKey, depField ? depField.DefaultValue : '');
+        return String(currentDepVal || '').toLowerCase() === String(field.DependsOnValue || '').toLowerCase();
+    }
+
+    function renderDynamicFields() {
+        var container = document.getElementById('dt-sms-dynamic-fields');
+        var sc = getSchema(currentProviderType);
+        if (!container || !sc) return;
+
+        var html = '';
+        for (var i = 0; i < sc.Fields.length; i++) {
+            var f = sc.Fields[i];
+            if (!shouldShowField(f, sc)) continue;
+
+            var val = getSettingValue(f.Key, f.DefaultValue || '');
+            var reqStar = f.Required ? ' <span class="text-danger">*</span>' : '';
+            var fieldId = 'dt-sms-field-' + f.Key;
+
+            html += '<div class="form-group row" data-field-key="' + escapeHtml(f.Key) + '">';
+            html += '<div class="col-md-3"><label class="col-form-label" for="' + fieldId + '">' + escapeHtml(f.Label) + reqStar + '</label></div>';
+            html += '<div class="col-md-7">';
+
+            if (f.InputType === 'select') {
+                html += '<select class="form-control dt-sms-dyn-input" data-val="false" id="' + fieldId + '" data-key="' + escapeHtml(f.Key) + '">';
+                (f.Options || []).forEach(function (opt) {
+                    var sel = String(val).toLowerCase() === String(opt.Value).toLowerCase() ? ' selected' : '';
+                    html += '<option value="' + escapeHtml(opt.Value) + '"' + sel + '>' + escapeHtml(opt.Label) + '</option>';
+                });
+                html += '</select>';
+            } else if (f.InputType === 'checkbox') {
+                var chk = String(val).toLowerCase() === 'true' ? ' checked' : '';
+                html += '<div class="custom-control custom-switch pt-2">' +
+                    '<input type="checkbox" class="custom-control-input dt-sms-dyn-input" data-val="false" id="' + fieldId + '" data-key="' + escapeHtml(f.Key) + '"' + chk + ' />' +
+                    '<label class="custom-control-label" for="' + fieldId + '">فعال</label>' +
+                '</div>';
+            } else if (f.InputType === 'password') {
+                html += '<div class="input-group">' +
+                    '<input type="password" class="form-control dt-sms-dyn-input" data-val="false" dir="ltr" autocomplete="new-password" id="' + fieldId + '" data-key="' + escapeHtml(f.Key) + '" value="' + escapeHtml(val) + '" placeholder="' + escapeHtml(f.Placeholder || '') + '" />' +
+                    '<div class="input-group-append"><button type="button" class="btn btn-outline-secondary dt-toggle-pwd" data-target="' + fieldId + '" title="نمایش / مخفی کردن"><i class="far fa-eye"></i></button></div>' +
+                '</div>';
+            } else {
+                var modeAttr = f.InputType === 'number' ? ' inputmode="numeric"' : '';
+                html += '<input type="text"' + modeAttr + ' class="form-control dt-sms-dyn-input" data-val="false" dir="ltr" id="' + fieldId + '" data-key="' + escapeHtml(f.Key) + '" value="' + escapeHtml(val) + '" placeholder="' + escapeHtml(f.Placeholder || '') + '" />';
+            }
+
+            if (f.HelpText) {
+                html += '<small class="form-text text-muted">' + escapeHtml(f.HelpText) + '</small>';
+            }
+            html += '</div></div>';
+        }
+
+        container.innerHTML = html;
+
+        // Bind events on dynamic controls
+        var inputs = container.querySelectorAll('.dt-sms-dyn-input');
+        for (var j = 0; j < inputs.length; j++) {
+            var el = inputs[j];
+            var evName = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
+            el.addEventListener(evName, function () {
+                var key = this.getAttribute('data-key');
+                var newVal = this.type === 'checkbox' ? (this.checked ? 'true' : 'false') : this.value;
+                setSettingValue(key, newVal);
+                // Re-render if a controller field like ApiMode changed
+                if (key === 'ApiMode') {
+                    renderDynamicFields();
+                }
+            });
+        }
+
+        var toggles = container.querySelectorAll('.dt-toggle-pwd');
+        for (var t = 0; t < toggles.length; t++) {
+            toggles[t].addEventListener('click', function () {
+                var target = document.getElementById(this.getAttribute('data-target'));
+                if (!target) return;
+                target.type = target.type === 'password' ? 'text' : 'password';
+                var ic = this.querySelector('i');
+                if (ic) ic.className = target.type === 'password' ? 'far fa-eye' : 'far fa-eye-slash';
+            });
+        }
+
+        syncHiddenFields();
+    }
+
+    function renderSenderLines() {
+        var tbody = document.getElementById('dt-sms-lines-tbody');
+        if (!tbody) return;
+
+        tbody.innerHTML = senderLines.map(function (line, idx) {
+            return '<tr data-idx="' + idx + '">' +
+                '<td><input type="text" class="form-control form-control-sm dt-line-number" dir="ltr" placeholder="مثلاً: 10008663" value="' + escapeHtml(line.number || line.Number || '') + '" /></td>' +
+                '<td><input type="text" class="form-control form-control-sm dt-line-label" placeholder="مثلاً: خط خدماتی OTP" value="' + escapeHtml(line.label || line.Label || '') + '" /></td>' +
+                '<td><select class="form-control form-control-sm dt-line-type">' +
+                    '<option value="service"' + ((line.lineType || line.LineType) === 'service' ? ' selected' : '') + '>خط خدماتی</option>' +
+                    '<option value="promotional"' + ((line.lineType || line.LineType) === 'promotional' ? ' selected' : '') + '>خط تبلیغاتی</option>' +
+                    '<option value="shared"' + ((line.lineType || line.LineType) === 'shared' ? ' selected' : '') + '>خط اشتراکی</option>' +
+                '</select></td>' +
+                '<td class="text-center align-middle"><input type="radio" name="dt-default-line-radio" class="dt-line-default"' + ((line.isDefault || line.IsDefault) ? ' checked' : '') + ' /></td>' +
+                '<td class="text-center align-middle"><input type="checkbox" class="dt-line-active"' + ((line.isActive !== false && line.IsActive !== false) ? ' checked' : '') + ' /></td>' +
+                '<td class="text-center align-middle"><button type="button" class="btn btn-xs btn-outline-danger dt-line-remove" title="حذف خط"><i class="far fa-trash-alt"></i></button></td>' +
+            '</tr>';
+        }).join('');
+
+        var rows = tbody.querySelectorAll('tr');
+        for (var i = 0; i < rows.length; i++) {
+            (function (tr) {
+                var idx = parseInt(tr.getAttribute('data-idx'), 10);
+                tr.querySelector('.dt-line-number').addEventListener('input', function () {
+                    senderLines[idx].number = this.value;
+                    syncHiddenFields();
+                });
+                tr.querySelector('.dt-line-label').addEventListener('input', function () {
+                    senderLines[idx].label = this.value;
+                    syncHiddenFields();
+                });
+                tr.querySelector('.dt-line-type').addEventListener('change', function () {
+                    senderLines[idx].lineType = this.value;
+                    syncHiddenFields();
+                });
+                tr.querySelector('.dt-line-default').addEventListener('change', function () {
+                    for (var k = 0; k < senderLines.length; k++) senderLines[k].isDefault = (k === idx);
+                    syncHiddenFields();
+                });
+                tr.querySelector('.dt-line-active').addEventListener('change', function () {
+                    senderLines[idx].isActive = this.checked;
+                    syncHiddenFields();
+                });
+                tr.querySelector('.dt-line-remove').addEventListener('click', function () {
+                    if (senderLines.length <= 1) {
+                        alert('حداقل یک شماره خط ارسال‌کننده باید برای ارائه‌دهنده باقی بماند.');
+                        return;
+                    }
+                    senderLines.splice(idx, 1);
+                    if (!senderLines.some(function (l) { return l.isDefault; }) && senderLines.length > 0) {
+                        senderLines[0].isDefault = true;
+                    }
+                    renderSenderLines();
+                    syncHiddenFields();
+                });
+            })(rows[i]);
+        }
+
+        syncHiddenFields();
+    }
+
+    function syncHiddenFields() {
+        var normalizedLines = senderLines.map(function (l, i) {
+            return {
+                id: l.id || l.Id || ('line-' + (i + 1)),
+                number: String(l.number != null ? l.number : (l.Number || '')).trim(),
+                label: String(l.label != null ? l.label : (l.Label || '')).trim(),
+                lineType: l.lineType || l.LineType || 'service',
+                isDefault: !!(l.isDefault || l.IsDefault),
+                isActive: l.isActive !== false && l.IsActive !== false
+            };
+        });
+
+        document.getElementById('dt-sms-provider-type').value = currentProviderType;
+        document.getElementById('dt-sms-settings-json').value = JSON.stringify(currentSettings);
+        document.getElementById('dt-sms-lines-json').value = JSON.stringify(normalizedLines);
+
+        var defLine = normalizedLines.find(function (l) { return l.isDefault && l.number; })
+            || normalizedLines.find(function (l) { return l.number; });
+        document.getElementById('dt-sms-legacy-sender').value = defLine ? defLine.number : '';
+
+        var secretVal = currentProviderType === 'Melipayamak'
+            ? (getSettingValue('ApiMode', 'ClassicRest') === 'ConsoleApi' ? getSettingValue('ApiToken', '') : getSettingValue('Password', ''))
+            : getSettingValue('ApiKey', '');
+        document.getElementById('dt-sms-legacy-token').value = secretVal || '';
+    }
+
+    document.getElementById('btn-add-sms-line').addEventListener('click', function () {
+        senderLines.push({
+            id: 'line-' + Date.now(),
+            number: '',
+            label: '',
+            lineType: 'promotional',
+            isDefault: senderLines.length === 0,
+            isActive: true
+        });
+        renderSenderLines();
+    });
+
+    // Live credit check button
+    var checkCreditBtn = document.getElementById('btn-check-sms-credit');
+    if (checkCreditBtn) {
+        checkCreditBtn.addEventListener('click', function () {
+            var box = document.getElementById('dt-sms-credit-result');
+            var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+            var orig = checkCreditBtn.innerHTML;
+            checkCreditBtn.disabled = true;
+            checkCreditBtn.innerHTML = '<i class="fas fa-spinner fa-spin ml-1"></i> در حال استعلام...';
+
+            fetch('@Url.Action("CheckCredit", "SMS")?id=@Model.Id', {
+                method: 'POST',
+                headers: { 'RequestVerificationToken': tokenEl ? tokenEl.value : '' }
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                box.className = 'alert mb-3 ' + (data.success ? 'alert-success' : 'alert-danger');
+                box.innerHTML = '<i class="fas ' + (data.success ? 'fa-check-circle' : 'fa-exclamation-circle') + ' ml-1"></i>' + escapeHtml(data.message || '');
+            })
+            .catch(function (err) {
+                box.className = 'alert alert-danger mb-3';
+                box.textContent = 'خطا در ارتباط با سرور: ' + err.message;
+            })
+            .finally(function () {
+                checkCreditBtn.disabled = false;
+                checkCreditBtn.innerHTML = orig;
+            });
+        });
+    }
+
+    // Test SMS template toggle
+    var testTplChk = document.getElementById('SendTestUseTemplate');
+    if (testTplChk) {
+        var toggleTpl = function () {
+            document.getElementById('dt-test-template-box').style.display = testTplChk.checked ? '' : 'none';
+        };
+        testTplChk.addEventListener('change', toggleTpl);
+        toggleTpl();
+    }
+
+    // Ensure hidden JSON inputs are synced right before form submit
+    var form = document.querySelector('form[action*="/SMS/"]');
+    if (form) {
+        form.addEventListener('submit', function () { syncHiddenFields(); });
+    }
+
+    renderProviderCards();
+    renderDocPanel();
+    renderDynamicFields();
+    renderSenderLines();
+})();
+</script>

@@ -63,14 +63,18 @@ public class SMSAccountService : ISMSAccountService
 
     public async Task<SMSAccount> GetIsDefaultSMSAccount()
     {
-        var isDefaultSMSId =
-            await _settingService
+        var defaultId = await _settingService
             .GetSettingByKeyAsync<int>("smsaccountsettings.defaultsmsaccountid");
 
-        var query = from s in _smsAccountRepository.Table
-                    where s.IsDefault == true
-                    select s;
-        return await query.FirstAsync();
+        if (defaultId > 0)
+        {
+            var bySetting = await GetSMSAccountByIdAsync(defaultId);
+            if (bySetting != null)
+                return bySetting;
+        }
+
+        var all = await GetAllSMSAccountsAsync();
+        return all.FirstOrDefault(s => s.IsDefault) ?? all.FirstOrDefault();
     }
 
     public async Task<SMSAccount> GetSMSAccountByIdAsync(int smsAccountId)

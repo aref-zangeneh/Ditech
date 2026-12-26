@@ -5,6 +5,7 @@ using Application.Customers.Interfaces;
 using Application.Discounts.Interfaces;
 using Application.Localization.Interfaces;
 using Application.Messages.Interfaces;
+using Application.Messages.Providers;
 using Application.Messages.Tokens;
 using Application.Orders.Interfaces;
 using Application.Stores;
@@ -52,6 +53,8 @@ public partial class WorkflowSMSService : IWorkflowSMSService
     private readonly ISMSSender _smsSender;
     private readonly IQueuedSMSService _queuedSMSService;
     private readonly ICustomerClubService _customerClubService;
+    private readonly ISmsProviderConfigService _smsProviderConfigService;
+    private readonly ISmsGatewayDispatcher _smsGatewayDispatcher;
 
     #endregion
 
@@ -75,7 +78,9 @@ public partial class WorkflowSMSService : IWorkflowSMSService
         IStoreService storeService,
         ITokenizer tokenizer, ISMSSender smsSender,
         IQueuedSMSService queuedSMSService,
-        ICustomerClubService customerClubService)
+        ICustomerClubService customerClubService,
+        ISmsProviderConfigService smsProviderConfigService = null,
+        ISmsGatewayDispatcher smsGatewayDispatcher = null)
     {
         _commonSettings = commonSettings;
         _smsAccountSettings = smsAccountSettings;
@@ -98,6 +103,8 @@ public partial class WorkflowSMSService : IWorkflowSMSService
         _queuedSMSService = queuedSMSService;
         _customerService = customerService;
         _customerClubService = customerClubService;
+        _smsProviderConfigService = smsProviderConfigService;
+        _smsGatewayDispatcher = smsGatewayDispatcher;
     }
 
     #endregion
@@ -189,15 +196,27 @@ public partial class WorkflowSMSService : IWorkflowSMSService
         {
             try
             {
+                var templateSenderLine = _smsProviderConfigService != null && smsTemplate.Id > 0
+                    ? await _smsProviderConfigService.GetTemplateSenderLineAsync(smsTemplate.Id)
+                    : string.Empty;
+                var effectiveFrom = !string.IsNullOrWhiteSpace(templateSenderLine)
+                    ? templateSenderLine
+                    : (!string.IsNullOrWhiteSpace(smsAccount?.SenderNumber) ? smsAccount.SenderNumber : fromUser);
+
                 if (!useQueuedSMS)
                 {
+                    if (_smsGatewayDispatcher != null && !string.IsNullOrWhiteSpace(templateSenderLine))
+                    {
+                        var sendRes = await _smsGatewayDispatcher.SendDirectAsync(smsAccount, templateSenderLine, toPhone, bodyReplaced.Trim());
+                        return sendRes.Success ? 1 : 0;
+                    }
                     return await _smsSender.SendSMSAsync(smsAccount, toPhone, bodyReplaced.Trim(), null);
                 }
                 else
                 {
                     await _queuedSMSService.InsertQueuedSMSAsync(new QueuedSMS
                     {
-                        From = fromUser,
+                        From = effectiveFrom,
                         Priority = QueuedEmailPriority.Low,
                         To = toPhone,
                         Body = bodyReplaced,

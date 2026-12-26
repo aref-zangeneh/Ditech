@@ -604,6 +604,14 @@ public partial class AdminMenu : IAdminMenu
                         },
                         new()
                         {
+                            SystemName = "Send SMS",
+                            Title = "ارسال پیامک",
+                            PermissionNames = new List<string> { "ManageSMSAccounts", "SendMarketingSMS" },
+                            Url = GetMenuItemUrl("SMS", "Send"),
+                            IconClass = "fas fa-paper-plane"
+                        },
+                        new()
+                        {
                             SystemName = "Stores",
                             Title = await _localizationService.GetResourceAsync("Admin.Configuration.Stores"),
                             PermissionNames = new List<string> { "ManageStores" },

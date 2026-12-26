@@ -25,6 +25,10 @@
             @T("Admin.System.QueuedSMS")
         </h1>
         <div class="float-right">
+            <a asp-controller="SMS" asp-action="Send" class="btn btn-success ml-1">
+                <i class="fas fa-paper-plane"></i>
+                ارسال پیامک جدید
+            </a>
             <button type="button" id="delete-selected" class="btn btn-danger">
                 <i class="far fa-trash-alt"></i>
                 @T("Admin.System.QueuedSMS.DeleteSelected")

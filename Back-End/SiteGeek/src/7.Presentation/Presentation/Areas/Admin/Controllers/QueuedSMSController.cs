@@ -1,11 +1,13 @@
 ﻿using Application.Helpers;
 using Application.Localization.Interfaces;
 using Application.Messages.Interfaces;
+using Application.Messages.Providers;
 using Application.Security;
 using Domain.Entities.Messages;
 using Framework.Controllers;
 using Framework.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Presentation.Areas.Admin.Factories;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Messages;
@@ -157,6 +159,36 @@ namespace Presentation.Areas.Admin.Controllers
             _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.System.QueuedSMSs.Requeued"));
 
             return RedirectToAction("Edit", new { id = requeuedSMS.Id });
+        }
+
+        [HttpPost, ActionName("Edit"), FormValueRequired("sendnow")]
+        public virtual async Task<IActionResult> SendNow(QueuedSMSModel queuedSMSModel)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMessageQueue))
+                return AccessDeniedView();
+
+            var queuedSMS = await _queuedSMSService.GetQueuedSMSByIdAsync(queuedSMSModel.Id);
+            if (queuedSMS == null)
+                return RedirectToAction("List");
+
+            var dispatcher = HttpContext.RequestServices.GetRequiredService<ISmsGatewayDispatcher>();
+            var senderLine = !string.IsNullOrWhiteSpace(queuedSMS.From) && queuedSMS.From.All(c => char.IsDigit(c) || c == '+')
+                ? queuedSMS.From
+                : null;
+
+            var res = await dispatcher.SendAsync(
+                smsAccountId: queuedSMS.SMSAccountId,
+                senderLineNumber: senderLine,
+                receptor: queuedSMS.To,
+                message: queuedSMS.Body,
+                queuedSms: queuedSMS);
+
+            if (res.Success)
+                _notificationService.SuccessNotification(res.Message);
+            else
+                _notificationService.ErrorNotification(res.Message);
+
+            return RedirectToAction("Edit", new { id = queuedSMS.Id });
         }
 
         [HttpPost]

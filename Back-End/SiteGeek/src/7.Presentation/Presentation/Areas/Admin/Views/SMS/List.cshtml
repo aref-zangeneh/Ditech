@@ -8,22 +8,22 @@
 @model Presentation.Areas.Admin.Models.Messages.SMSAccountSearchModel
 
 @{
-    //page title
-    ViewBag.PageTitle = T("Admin.Configuration.SMSAccounts").Text;
-    //active menu item (system name)
-    Html.SetActiveMenuItemSystemName("SMSAccount");
-    string editQueryString = string.Empty;
+    ViewBag.PageTitle = "حساب‌ها و سرویس‌دهندگان پیامکی";
+    Html.SetActiveMenuItemSystemName("SMS accounts");
 }
-
 
 <div class="content-header clearfix">
     <h1 class="float-left">
-        @T("Admin.Configuration.SMSAccounts")
+        حساب‌ها و سرویس‌دهندگان پیامکی
     </h1>
     <div class="float-right">
+        <a asp-action="Send" class="btn btn-success ml-1">
+            <i class="fas fa-paper-plane"></i>
+            ارسال پیامک
+        </a>
         <a asp-action="Create" class="btn btn-primary">
             <i class="fas fa-plus-square"></i>
-            @T("Admin.Common.AddNew")
+            افزودن ارائه‌دهنده جدید
         </a>
         @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.SMSAccountListButtons })
     </div>
@@ -35,74 +35,101 @@
             <div class="cards-group">
                 <div class="card card-default">
                     <div class="card-body">
-                        <sitegeek-doc-reference asp-string-resource="@T("Admin.Documentation.Reference.SMSAccounts", "SMSAccounts" + "OnAdmin")" />
+                        <div class="alert alert-light border mb-3" style="font-size: 13px; color: #334155;">
+                            <i class="fas fa-sms text-warning ml-1"></i>
+                            در این بخش می‌توانید ارائه‌دهندگان رسمی پیامک (<strong>کاوه‌نگار</strong>، <strong>SMS.ir</strong> و <strong>ملی‌پیامک</strong>) را با تنظیمات اختصاصی هر سرویس تعریف کرده و برای هر کدام <strong>چندین شماره خط ارسال‌کننده</strong> (خدماتی، تبلیغاتی و اشتراکی) ثبت نمایید.
+                        </div>
 
-                        @await Html.PartialAsync("Table", new DataTablesModel {
-                       Name = "smsaccount-grid",
-                       UrlRead = new DataUrl("List", "SMS", null),
-                       SearchButtonId = "search-smsaccount",
-                       Length = Model.PageSize,
-                       LengthMenu = Model.AvailablePageSizes,
-                       ColumnCollection = new List<ColumnProperty>
+                        @await Html.PartialAsync("Table", new DataTablesModel
+                        {
+                            Name = "smsaccount-grid",
+                            UrlRead = new DataUrl("List", "SMS", null),
+                            SearchButtonId = "search-smsaccount",
+                            Length = Model.PageSize,
+                            LengthMenu = Model.AvailablePageSizes,
+                            ColumnCollection = new List<ColumnProperty>
                             {
                                 new ColumnProperty(nameof(SMSAccountModel.OperatorName))
                                 {
-                                    Title = T("Admin.Configuration.SMSAccounts.Fields.OperatorName").Text,
-                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll
+                                    Title = "عنوان حساب",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll
                                 },
-
-                                new ColumnProperty(nameof(SMSAccountModel.SenderNumber))
+                                new ColumnProperty(nameof(SMSAccountModel.ProviderDisplayTitle))
                                 {
-                                    Title = T("Admin.Configuration.SMSAccounts.Fields.SenderNumber").Text,
-                                    //Width = "100",
-                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll//,
-                                    //Render = new RenderBoolean()
+                                    Title = "ارائه‌دهنده",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderCustom("renderProviderBadge")
                                 },
-                                //new ColumnProperty(nameof(SMSAccountModel.Token))
-                                //{
-                                //    Title = T("Admin.Configuration.SMSAccounts.Fields.Token").Text,
-                                //    //Width = "100",
-                                //    ClassName =  SiteGeekColumnClassDefaults.CenterAll//,
-                                //    //Render = new RenderBoolean()
-                                //},
+                                new ColumnProperty(nameof(SMSAccountModel.SenderLinesSummary))
+                                {
+                                    Title = "شماره‌های ارسال‌کننده",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderCustom("renderSenderLinesSummary")
+                                },
+                                new ColumnProperty(nameof(SMSAccountModel.StatusSummary))
+                                {
+                                    Title = "وضعیت",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderCustom("renderSmsStatusBadge")
+                                },
                                 new ColumnProperty(nameof(SMSAccountModel.IsDefaultSMSAccount))
                                 {
-                                    Title = T("Admin.Configuration.SMSAccounts.Fields.IsDefaultSMSAccount").Text,
-                                    //Width = "100",
-                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll,
-                                    Render = new RenderBoolean(),
-                                    Editable = true,
-                                    EditType = EditType.Checkbox
+                                    Title = "پیش‌فرض سیستم",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderBoolean()
                                 },
                                 new ColumnProperty(nameof(SMSAccountModel.Id))
                                 {
-                                    Title = T("Admin.Common.Edit").Text,
-                                    Width = "100",
-                                    ClassName =  SiteGeekColumnClassDefaults.Button + " column-edit",
-                                    Render = new RenderCustom("renderColumnEdit")
-                                },
-                                new ColumnProperty(nameof(SMSAccountModel.Id))
-                                {
-                                    Title = T("Admin.Configuration.SMSAccounts.Fields.MarkAsDefaultSMS").Text,
-                                    Width = "300",
-                                    ClassName =  SiteGeekColumnClassDefaults.CenterAll + " column-default",
-                        Render = new RenderButtonCustom(SiteGeekButtonClassDefaults.Success, T("Admin.Configuration.SMSAccounts.Fields.MarkAsDefaultSMS").Text)
-                                    {
-                                        Url = Url.Content("~/Admin/SMS/MarkAsDefaultSMS/")
-                                    }
-                                },
+                                    Title = "عملیات",
+                                    Width = "175",
+                                    ClassName = SiteGeekColumnClassDefaults.CenterAll,
+                                    Render = new RenderCustom("renderSmsAccountActions")
+                                }
                             }
-                   })
+                        })
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </section>
+
 <script>
-    function renderColumnEdit(data, type, row, meta) {
-        return '<a href="@Url.Content("~/Admin/SMS/Edit/")' + data + '@(editQueryString)" class="btn btn-default"><i class="fas fa-pencil-alt"></i>@T("Admin.Common.Edit").Text</a>';
+    function renderProviderBadge(data, type, row) {
+        if (type !== 'display') return data;
+        var colors = {
+            'Kavenegar': 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;',
+            'SmsIr': 'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;',
+            'Melipayamak': 'background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;'
+        };
+        var st = colors[row.ProviderType] || 'background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;';
+        return '<span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;' + st + '">' + (data || row.ProviderType || '-') + '</span>';
+    }
+
+    function renderSenderLinesSummary(data, type, row) {
+        if (type !== 'display') return data;
+        var count = row.SenderLinesCount || 0;
+        var badge = '<span class="badge badge-secondary ml-1">' + count + ' خط</span> ';
+        return badge + '<span class="dt-cell-ellipsis" dir="ltr" title="' + (data || '') + '" style="max-width:160px;font-size:12px;color:#334155;">' + (data || '-') + '</span>';
+    }
+
+    function renderSmsStatusBadge(data, type, row) {
+        if (type !== 'display') return data;
+        if (!row.IsEnabled) {
+            return '<span class="dt-order-pill dt-pill-danger">غیرفعال</span>';
+        }
+        if (row.SandboxMode) {
+            return '<span class="dt-order-pill dt-pill-warning">فعال (Sandbox)</span>';
+        }
+        return '<span class="dt-order-pill dt-pill-success">فعال</span>';
+    }
+
+    function renderSmsAccountActions(data, type, row) {
+        var html = '<a href="@Url.Content("~/Admin/SMS/Edit/")' + data + '" class="btn btn-sm btn-default ml-1"><i class="fas fa-pencil-alt ml-1"></i>ویرایش</a>';
+        html += '<a href="@Url.Content("~/Admin/SMS/Send?accountId=")' + data + '" class="btn btn-sm btn-outline-success ml-1" title="ارسال پیامک با این ارائه‌دهنده"><i class="fas fa-paper-plane"></i></a>';
+        if (!row.IsDefaultSMSAccount) {
+            html += '<a href="@Url.Content("~/Admin/SMS/MarkAsDefaultSMS/")' + data + '" class="btn btn-sm btn-outline-primary">پیش‌فرض</a>';
+        }
+        return html;
     }
 </script>
-<sitegeek-alert asp-alert-id="publishSelectedFailed" />
-<sitegeek-alert asp-alert-id="unpublishSelectedFailed" />

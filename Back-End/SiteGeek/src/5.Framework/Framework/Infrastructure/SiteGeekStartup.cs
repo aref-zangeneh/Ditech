@@ -250,6 +250,12 @@ public partial class SiteGeekStartup : ISiteGeekStartup
         //services.AddScoped<IUploadService, UploadService>();
         services.AddScoped<IThemeProvider, ThemeProvider>();
         services.AddScoped<ISMSAccountService, SMSAccountService>();
+        services.AddScoped<Application.Messages.Providers.ISmsProviderConfigService, Application.Messages.Providers.SmsProviderConfigService>();
+        services.AddScoped<Application.Messages.Providers.ISmsGatewayProvider, Application.Messages.Providers.KavenegarSmsProvider>();
+        services.AddScoped<Application.Messages.Providers.ISmsGatewayProvider, Application.Messages.Providers.SmsIrSmsProvider>();
+        services.AddScoped<Application.Messages.Providers.ISmsGatewayProvider, Application.Messages.Providers.MelipayamakSmsProvider>();
+        services.AddScoped<Application.Messages.Providers.ISmsGatewayDispatcher, Application.Messages.Providers.SmsGatewayDispatcher>();
+        services.AddScoped<ISMSSender, SMSSender>();
         services.AddScoped<IThemeContext, ThemeContext>();
         services.AddScoped<IExternalAuthenticationService, ExternalAuthenticationService>();
         services.AddSingleton<IRoutePublisher, RoutePublisher>();

@@ -133,7 +133,7 @@
 
 @if (!string.IsNullOrWhiteSpace(pendingImportReportJson))
 {
-    <script type="application/json" id="dt-pending-excel-report">@Html.Raw(pendingImportReportJson)</script>
+    <textarea class="d-none" id="dt-pending-excel-report">@pendingImportReportJson</textarea>
 }
 
 <script>
@@ -189,6 +189,7 @@
         'measuredimension-grid': { key: 'measuredimension', title: 'واحدهای ابعاد', canImport: true },
         'email-accounts-grid': { key: 'emailaccount', title: 'حساب‌های ایمیل', canImport: true },
         'sms-accounts-grid': { key: 'sms', title: 'پنل‌های پیامک', canImport: true },
+        'smsaccount-grid': { key: 'sms', title: 'پنل‌های پیامک', canImport: true },
         'templates-grid': { key: 'messagetemplate', title: 'قالب‌های ایمیل', canImport: true },
         'sms-templates-grid': { key: 'smstemplate', title: 'قالب‌های پیامک', canImport: true },
         'schedule-tasks-grid': { key: 'scheduletask', title: 'وظایف زمان‌بندی‌شده', canImport: true },
@@ -815,7 +816,7 @@
         var el = document.getElementById('dt-pending-excel-report');
         if (!el) return;
         try {
-            var report = JSON.parse(el.textContent || '{}');
+            var report = JSON.parse(el.value || el.textContent || '{}');
             if (report && (report.Message || report.message || report.TotalRows !== undefined || report.totalRows !== undefined)) {
                 renderImportReport(report);
                 document.getElementById('dt-excel-upload-another-btn').style.display = 'none';

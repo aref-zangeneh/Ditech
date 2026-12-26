@@ -1,113 +1,56 @@
 ﻿using Application.Logging;
 using Application.Messages.Interfaces;
+using Application.Messages.Providers;
 using Domain.Entities.Messages;
 
 namespace Application.Messages
 {
     /// <summary>
-    /// SMS sender
+    /// Multi-provider SMS sender backed by Kavenegar, SMS.ir and Melipayamak providers.
     /// </summary>
     public partial class SMSSender : ISMSSender
     {
-        #region Fields
         private readonly ILogger _logger;
         private readonly ISMSAccountService _accountService;
         private readonly IQueuedSMSService _queuedSmsService;
+        private readonly ISmsGatewayDispatcher _dispatcher;
 
-        #endregion
-
-        #region Ctor
-
-        public SMSSender(ILogger logger, ISMSAccountService smsAccountService, IQueuedSMSService queuedSmsService)
+        public SMSSender(
+            ILogger logger,
+            ISMSAccountService smsAccountService,
+            IQueuedSMSService queuedSmsService,
+            ISmsGatewayDispatcher dispatcher)
         {
-            this._logger = logger;
-            this._accountService = smsAccountService;
+            _logger = logger;
+            _accountService = smsAccountService;
             _queuedSmsService = queuedSmsService;
+            _dispatcher = dispatcher;
         }
 
-        #endregion
-
-        #region Methods
         public async Task<int> SendSMSAsync(SMSAccount smsAccount, string receptor, string body, QueuedSMS queuedSms = null)
         {
-            // TODO:This method should be revised
+            var senderOverride = queuedSms != null && !string.IsNullOrWhiteSpace(queuedSms.From) && queuedSms.From.All(c => char.IsDigit(c) || c == '+')
+                ? queuedSms.From
+                : null;
 
-            //try
-            //{
-            //    Kavenegar.KavenegarApi api = new Kavenegar.KavenegarApi(smsAccount.Token);
-            //    var result = await api.Send(smsAccount.SenderNumber, receptor, body);
-            //    int[] statusRange = { 1, 2, 4, 5, 200 };
-            //    bool statusInRange = false;
-            //    foreach ( var status in statusRange )
-            //    {
-            //        if (result.Status == status)
-            //        { 
-            //            statusInRange = true;
-            //            if (queuedSms != null)
-            //            {
-            //                queuedSms.ReferenceId = result.Messageid;
-            //                queuedSms.StatusId = result.Status;
-            //                await _queuedSmsService.UpdateQueuedSMSAsync(queuedSms);
-            //            }
-            //            break;
-            //        }
-            //    }
-            //    if(!statusInRange)
-            //    {
-            //        await _logger.InsertLogAsync(Core.Domain.Logging.LogLevel.Error, "Send sms failed", result.Message);
-            //        queuedSms.StatusId = 300;
-            //        await _queuedSmsService.UpdateQueuedSMSAsync(queuedSms);
-            //        return 0;
-            //    }
-            //    return 1;
-            //}
-            //catch (Kavenegar.Core.Exceptions.ApiException ex)
-            //{
-            //    await _logger.InsertLogAsync(Core.Domain.Logging.LogLevel.Error, "Send sms failed", ex.StackTrace);
-            //    queuedSms.StatusId = 400;
-            //    await _queuedSmsService.UpdateQueuedSMSAsync(queuedSms);
-            //    return 0;
-            //}
-            //catch (Kavenegar.Core.Exceptions.HttpException ex)
-            //{
-            //    await _logger.InsertLogAsync(Core.Domain.Logging.LogLevel.Error, "Send sms failed : SMS service not available", ex.StackTrace);
-            //    queuedSms.StatusId = 500;
-            //    await _queuedSmsService.UpdateQueuedSMSAsync(queuedSms);
-            //    return 0;
-            //}
-            return 0;
+            var result = await _dispatcher.SendDirectAsync(smsAccount, senderOverride, receptor, body, queuedSms);
+            return result.Success ? 1 : 0;
         }
-
 
         public async Task<int?> GetMessageStatus(QueuedSMS queuedSms)
         {
-            // TODO:This method should be revised
+            if (queuedSms == null || queuedSms.ReferenceId == 0)
+                return null;
 
-            //if (queuedSms == null)
-            //    return null;
+            var status = await _dispatcher.GetDeliveryStatusAsync(queuedSms);
+            if (status.Success && status.StatusCode.HasValue)
+            {
+                queuedSms.StatusId = status.StatusCode.Value;
+                await _queuedSmsService.UpdateQueuedSMSAsync(queuedSms);
+                return status.StatusCode.Value;
+            }
 
-            //var smsAccount = await _accountService.GetSMSAccountByIdAsync(queuedSms.SMSAccountId);
-            //if (smsAccount == null)
-            //    return null;
-
-            //if(queuedSms.ReferenceId == 0)
-            //    return null;
-
-            //bool getStatus = false;
-            //if(!queuedSms.StatusId.HasValue)
-            //    getStatus = true;
-            //else
-            //{
-            //    if(queuedSms.StatusId.Value == 1 || queuedSms.StatusId.Value == 2 || queuedSms.StatusId.Value == 4 || queuedSms.StatusId.Value == 5)
-            //        getStatus = true;
-
-            //}
-            //Kavenegar.KavenegarApi api = new Kavenegar.KavenegarApi(smsAccount.Token);
-            //var status = await api.Status(new List<string>() { queuedSms.ReferenceId.ToString() });
-            //return (int)status.FirstOrDefault().Status;
-            return 0;
+            return queuedSms.StatusId;
         }
-
-        #endregion
     }
 }

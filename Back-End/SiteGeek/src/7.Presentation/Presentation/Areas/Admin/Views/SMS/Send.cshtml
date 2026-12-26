@@ -1,0 +1,372 @@
+@using Framework.UI
+@model Presentation.Areas.Admin.Models.Messages.SendSmsPageModel
+
+@{
+    ViewBag.PageTitle = "مرکز ارسال پیامک";
+    Html.SetActiveMenuItemSystemName("Send SMS");
+}
+
+<div class="content-header clearfix">
+    <h1 class="float-left">
+        <i class="fas fa-paper-plane text-warning ml-2"></i>
+        مرکز ارسال پیامک
+    </h1>
+    <div class="float-right">
+        <a asp-action="List" class="btn btn-default ml-1">
+            <i class="fas fa-cogs ml-1"></i>
+            مدیریت سرویس‌دهندگان پیامک
+        </a>
+        <a asp-controller="QueuedSMS" asp-action="List" class="btn btn-outline-secondary">
+            <i class="fas fa-list-alt ml-1"></i>
+            صف و تاریخچه پیامک‌ها
+        </a>
+    </div>
+</div>
+
+<section class="content">
+    <div class="container-fluid">
+        @if (!Model.AvailableProviders.Any())
+        {
+            <div class="alert alert-warning">
+                <i class="fas fa-exclamation-triangle ml-1"></i>
+                هیچ ارائه‌دهنده پیامک فعالی تعریف نشده است. ابتدا از بخش
+                <a asp-action="Create" class="font-weight-bold text-dark"><u>افزودن حساب پیامکی</u></a>
+                یکی از سرویس‌های کاوه‌نگار، SMS.ir یا ملی‌پیامک را تنظیم کنید.
+            </div>
+        }
+        else
+        {
+            <div class="row">
+                <div class="col-lg-8">
+                    <div class="card card-default">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-sliders-h text-primary ml-2"></i> انتخاب ارائه‌دهنده، شماره خط و متن پیامک</h3>
+                        </div>
+                        <div class="card-body">
+                            <form id="dt-send-sms-form">
+                                <div class="form-row">
+                                    <div class="form-group col-md-6">
+                                        <label class="font-weight-bold" for="send-sms-provider">۱. ارائه‌دهنده پیامک (Provider) <span class="text-danger">*</span></label>
+                                        <select id="send-sms-provider" class="form-control">
+                                            @foreach (var item in Model.AvailableProviders)
+                                            {
+                                                <option value="@item.Value" selected="@item.Selected">@item.Text</option>
+                                            }
+                                        </select>
+                                        <small class="form-text text-muted" id="send-sms-provider-meta"></small>
+                                    </div>
+                                    <div class="form-group col-md-6">
+                                        <label class="font-weight-bold" for="send-sms-line">۲. شماره خط ارسال‌کننده <span class="text-danger">*</span></label>
+                                        <select id="send-sms-line" class="form-control" dir="ltr"></select>
+                                        <small class="form-text text-muted" id="send-sms-line-meta">خطوط فعال مربوط به ارائه‌دهنده انتخاب‌شده</small>
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="font-weight-bold d-block">۳. روش ارسال پیامک</label>
+                                    <div class="btn-group btn-group-toggle" data-toggle="buttons" id="send-mode-group">
+                                        <label class="btn btn-outline-primary active">
+                                            <input type="radio" name="sendMode" value="simple" checked />
+                                            <i class="fas fa-comment-alt ml-1"></i> پیامک متنی ساده
+                                        </label>
+                                        <label class="btn btn-outline-primary">
+                                            <input type="radio" name="sendMode" value="template" />
+                                            <i class="fas fa-key ml-1"></i> پیامک الگویی / خدماتی (OTP / Verify)
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Simple Text Mode -->
+                                <div id="dt-send-simple-section">
+                                    <div class="form-group">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <label class="font-weight-bold mb-0" for="send-sms-body">متن پیامک <span class="text-danger">*</span></label>
+                                            <span class="badge badge-light border" id="dt-sms-char-counter">۰ کاراکتر • ۱ صفحه پیامک</span>
+                                        </div>
+                                        <textarea id="send-sms-body" rows="4" class="form-control" placeholder="متن پیامک خود را اینجا بنویسید..."></textarea>
+                                    </div>
+                                </div>
+
+                                <!-- Pattern / Template Mode -->
+                                <div id="dt-send-template-section" style="display:none;" class="p-3 border rounded bg-light mb-3">
+                                    <div class="form-group">
+                                        <label class="font-weight-bold" id="dt-tpl-id-label" for="send-sms-tpl-id">نام یا شناسه الگو <span class="text-danger">*</span></label>
+                                        <input type="text" id="send-sms-tpl-id" class="form-control" dir="ltr" placeholder="مثلاً: verify-otp" />
+                                    </div>
+                                    <div class="form-group mb-0">
+                                        <label class="font-weight-bold" for="send-sms-tpl-params">پارامترهای الگو</label>
+                                        <textarea id="send-sms-tpl-params" rows="3" class="form-control" dir="ltr" placeholder="Code=48291"></textarea>
+                                        <small class="form-text text-muted" id="dt-tpl-params-hint"></small>
+                                    </div>
+                                </div>
+
+                                <div class="form-row">
+                                    <div class="form-group col-md-7">
+                                        <label class="font-weight-bold" for="send-sms-receptors">۴. شماره موبایل گیرندگان <span class="text-danger">*</span></label>
+                                        <textarea id="send-sms-receptors" rows="3" class="form-control" dir="ltr" placeholder="09123456789&#10;09351234567"></textarea>
+                                        <small class="form-text text-muted">می‌توانید چند شماره را در خطوط جداگانه یا با کاما وارد کنید (اعداد فارسی و +98 خودکار تبدیل می‌شوند).</small>
+                                    </div>
+                                    <div class="form-group col-md-5">
+                                        <label class="font-weight-bold" for="send-sms-role">ارسال گروهی به نقش کاربری (اختیاری)</label>
+                                        <select id="send-sms-role" class="form-control">
+                                            @foreach (var r in Model.AvailableCustomerRoles)
+                                            {
+                                                <option value="@r.Value">@r.Text</option>
+                                            }
+                                        </select>
+                                        <div class="custom-control custom-switch mt-3">
+                                            <input type="checkbox" class="custom-control-input" id="send-sms-queue-only" />
+                                            <label class="custom-control-label" for="send-sms-queue-only">فقط در صف پیامک‌ها ثبت شود (عدم ارسال آنی)</label>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center justify-content-between pt-2 border-top">
+                                    <button type="submit" id="btn-dispatch-sms" class="btn btn-primary px-4">
+                                        <i class="fas fa-paper-plane ml-1"></i>
+                                        ارسال پیامک
+                                    </button>
+                                    <button type="button" id="btn-send-check-credit" class="btn btn-outline-info btn-sm">
+                                        <i class="fas fa-wallet ml-1"></i>
+                                        استعلام اعتبار ارائه‌دهنده انتخابی
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-4">
+                    <div class="card card-default">
+                        <div class="card-header">
+                            <h3 class="card-title"><i class="fas fa-info-circle text-info ml-2"></i> مشخصات ارائه‌دهنده انتخابی</h3>
+                        </div>
+                        <div class="card-body" id="dt-send-provider-info" style="font-size: 13px;"></div>
+                    </div>
+
+                    <div id="dt-send-credit-box" class="alert d-none" style="font-size: 13px;"></div>
+                </div>
+            </div>
+
+            <!-- Live Dispatch Result Panel -->
+            <div class="card card-default d-none" id="dt-send-result-card">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <h3 class="card-title mb-0"><i class="fas fa-clipboard-check text-success ml-2"></i> گزارش نتیجه ارسال پیامک</h3>
+                    <span id="dt-send-result-meta" class="badge badge-light border"></span>
+                </div>
+                <div class="card-body">
+                    <div id="dt-send-result-banner" class="alert mb-3"></div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered dt-excel-ignore mb-0">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th>گیرنده</th>
+                                    <th class="text-center">وضعیت</th>
+                                    <th class="text-center">کد پیگیری</th>
+                                    <th>توضیحات / پاسخ ارائه‌دهنده</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dt-send-result-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+<textarea class="d-none" id="dt-send-providers-data">@(Model.ProvidersJson ?? "[]")</textarea>
+<textarea class="d-none" id="dt-send-schemas-data">@(Model.SchemasJson ?? "[]")</textarea>
+
+<script>
+(function () {
+    'use strict';
+    var providers = [];
+    var schemas = [];
+    try { providers = JSON.parse(document.getElementById('dt-send-providers-data').value || '[]'); } catch (_) {}
+    try { schemas = JSON.parse(document.getElementById('dt-send-schemas-data').value || '[]'); } catch (_) {}
+
+    var providerSelect = document.getElementById('send-sms-provider');
+    var lineSelect = document.getElementById('send-sms-line');
+    if (!providerSelect || !lineSelect) return;
+
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function getSelectedProvider() {
+        var id = parseInt(providerSelect.value, 10);
+        for (var i = 0; i < providers.length; i++) {
+            if (providers[i].AccountId === id) return providers[i];
+        }
+        return providers[0] || null;
+    }
+
+    function getSchema(type) {
+        for (var i = 0; i < schemas.length; i++) {
+            if ((schemas[i].ProviderType || '').toLowerCase() === (type || '').toLowerCase()) return schemas[i];
+        }
+        return null;
+    }
+
+    function refreshLinesForSelectedProvider() {
+        var p = getSelectedProvider();
+        if (!p) return;
+
+        var lines = p.Lines || [];
+        if (lines.length === 0) {
+            lineSelect.innerHTML = '<option value="">خط فعالی برای این ارائه‌دهنده ثبت نشده است</option>';
+        } else {
+            lineSelect.innerHTML = lines.map(function (l) {
+                var txt = l.Number + ' — ' + l.Label + ' (' + l.LineTypeTitle + ')' + (l.IsDefault ? ' ★ پیش‌فرض' : '');
+                return '<option value="' + esc(l.Number) + '"' + (l.IsDefault ? ' selected' : '') + '>' + esc(txt) + '</option>';
+            }).join('');
+        }
+
+        var sc = getSchema(p.ProviderType);
+        document.getElementById('send-sms-provider-meta').textContent =
+            p.SandboxMode ? 'حالت آزمایشی (Sandbox) فعال است — ارسال شبیه‌سازی می‌شود.' : 'ارسال واقعی از طریق وب‌سرویس رسمی ' + p.ProviderPersianTitle;
+
+        if (sc) {
+            document.getElementById('dt-tpl-id-label').innerHTML = esc(sc.TemplateIdLabel) + ' <span class="text-danger">*</span>';
+            var tplInput = document.getElementById('send-sms-tpl-id');
+            tplInput.placeholder = sc.TemplateIdPlaceholder || '';
+            if (p.DefaultTemplateHint && !tplInput.value.trim()) tplInput.value = p.DefaultTemplateHint;
+            document.getElementById('dt-tpl-params-hint').textContent = sc.TemplateParamsHint || '';
+
+            document.getElementById('dt-send-provider-info').innerHTML =
+                '<div class="mb-2"><strong>حساب:</strong> ' + esc(p.DisplayName) + '</div>' +
+                '<div class="mb-2"><strong>ارائه‌دهنده:</strong> ' + esc(p.ProviderPersianTitle) + '</div>' +
+                '<div class="mb-2"><strong>تعداد خطوط فعال:</strong> ' + lines.length + ' خط</div>' +
+                '<div class="mb-2"><strong>روش احراز هویت:</strong> ' + esc(sc.AuthSummary) + '</div>' +
+                '<div class="mb-2"><strong>ارسال ساده:</strong><br/><code dir="ltr" style="font-size:11px;">' + esc(sc.SimpleSendEndpointSummary) + '</code></div>' +
+                '<div class="mb-0"><strong>ارسال الگویی:</strong><br/><code dir="ltr" style="font-size:11px;">' + esc(sc.TemplateSendEndpointSummary) + '</code></div>';
+        }
+    }
+
+    providerSelect.addEventListener('change', function () {
+        document.getElementById('send-sms-tpl-id').value = '';
+        refreshLinesForSelectedProvider();
+    });
+
+    // Mode switch
+    var modeRadios = document.querySelectorAll('input[name="sendMode"]');
+    for (var i = 0; i < modeRadios.length; i++) {
+        modeRadios[i].addEventListener('change', function () {
+            var isTpl = this.value === 'template';
+            document.getElementById('dt-send-simple-section').style.display = isTpl ? 'none' : '';
+            document.getElementById('dt-send-template-section').style.display = isTpl ? '' : 'none';
+        });
+    }
+
+    // Character & SMS parts counter
+    var bodyEl = document.getElementById('send-sms-body');
+    var counterEl = document.getElementById('dt-sms-char-counter');
+    bodyEl.addEventListener('input', function () {
+        var txt = bodyEl.value || '';
+        var isUnicode = /[^\x00-\x7F]/.test(txt);
+        var singleLimit = isUnicode ? 70 : 160;
+        var multiLimit = isUnicode ? 67 : 153;
+        var len = txt.length;
+        var parts = len === 0 ? 1 : (len <= singleLimit ? 1 : Math.ceil(len / multiLimit));
+        counterEl.textContent = len + ' کاراکتر • ' + parts + ' صفحه پیامک (' + (isUnicode ? 'فارسی/یونیکد' : 'انگلیسی') + ')';
+    });
+
+    // Check Credit
+    document.getElementById('btn-send-check-credit').addEventListener('click', function () {
+        var p = getSelectedProvider();
+        if (!p) return;
+        var btn = this;
+        var box = document.getElementById('dt-send-credit-box');
+        var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+        var orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin ml-1"></i> در حال استعلام...';
+
+        fetch('@Url.Action("CheckCredit", "SMS")?id=' + p.AccountId, {
+            method: 'POST',
+            headers: { 'RequestVerificationToken': tokenEl ? tokenEl.value : '' }
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            box.className = 'alert ' + (data.success ? 'alert-success' : 'alert-danger');
+            box.innerHTML = '<i class="fas ' + (data.success ? 'fa-check-circle' : 'fa-times-circle') + ' ml-1"></i>' + esc(data.message || '');
+        })
+        .finally(function () {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        });
+    });
+
+    // Submit Send SMS
+    document.getElementById('dt-send-sms-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = document.getElementById('btn-dispatch-sms');
+        var tokenEl = document.querySelector('input[name="__RequestVerificationToken"]');
+        var selectedMode = (document.querySelector('input[name="sendMode"]:checked') || {}).value || 'simple';
+
+        var payload = {
+            SmsAccountId: parseInt(providerSelect.value, 10) || 0,
+            SenderLineNumber: lineSelect.value || '',
+            SendMode: selectedMode,
+            ReceptorsRaw: document.getElementById('send-sms-receptors').value || '',
+            CustomerRoleId: parseInt(document.getElementById('send-sms-role').value, 10) || 0,
+            MessageBody: document.getElementById('send-sms-body').value || '',
+            TemplateIdOrName: document.getElementById('send-sms-tpl-id').value || '',
+            TemplateParametersRaw: document.getElementById('send-sms-tpl-params').value || '',
+            QueueOnly: document.getElementById('send-sms-queue-only').checked
+        };
+
+        var orig = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin ml-1"></i> در حال ارسال...';
+
+        fetch('@Url.Action("SendAjax", "SMS")', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'RequestVerificationToken': tokenEl ? tokenEl.value : ''
+            },
+            body: JSON.stringify(payload)
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            var card = document.getElementById('dt-send-result-card');
+            card.classList.remove('d-none');
+
+            var banner = document.getElementById('dt-send-result-banner');
+            banner.className = 'alert mb-3 ' + (res.success && (!res.failed || res.failed === 0) ? 'alert-success' : (res.success ? 'alert-warning' : 'alert-danger'));
+            banner.innerHTML = '<i class="fas ' + (res.success ? 'fa-check-circle' : 'fa-exclamation-circle') + ' ml-1"></i>' + esc(res.message || '');
+
+            document.getElementById('dt-send-result-meta').textContent =
+                (res.providerTitle || '') + (res.senderNumber ? ' | خط: ' + res.senderNumber : '');
+
+            var rows = res.results || [];
+            document.getElementById('dt-send-result-tbody').innerHTML = rows.map(function (r) {
+                var pill = r.success
+                    ? (r.queued ? '<span class="dt-order-pill dt-pill-info">در صف</span>' : '<span class="dt-order-pill dt-pill-success">موفق</span>')
+                    : '<span class="dt-order-pill dt-pill-danger">ناموفق</span>';
+                return '<tr>' +
+                    '<td dir="ltr">' + esc(r.receptor) + '</td>' +
+                    '<td class="text-center">' + pill + '</td>' +
+                    '<td class="text-center" dir="ltr">' + (r.referenceId ? esc(r.referenceId) : '-') + '</td>' +
+                    '<td>' + esc(r.message || r.statusText || '') + '</td>' +
+                '</tr>';
+            }).join('');
+
+            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        })
+        .catch(function (err) {
+            alert('خطا در ارسال درخواست: ' + err.message);
+        })
+        .finally(function () {
+            btn.disabled = false;
+            btn.innerHTML = orig;
+        });
+    });
+
+    refreshLinesForSelectedProvider();
+})();
+</script>

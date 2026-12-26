@@ -491,3 +491,26 @@
   - تزریق خودکار نوار ابزار «خروجی اکسل» و «به‌روزرسانی با اکسل» بالای **تمامی جداول پنل ادمین** (جداول DataTables، جداول ساده Razor و جداول گزارش خواندنی).
   - مودال بارگذاری اکسل دارای لینک دانلود الگوی فعلی، Drag & Drop، رفرش خودکار جدول پس از به‌روزرسانی و **پنل گزارش کامل نتیجه** شامل ۴ کارت آماری (کل ردیف‌ها، به‌روزرسانی موفق، رکورد جدید، دارای خطا)، نشانگر ستون‌های اعمال‌شده/ردشده، جدول تفکیکی ردیف‌های مشکل‌دار (`ردیف اکسل`، `شناسه/عنوان`، `دلیل دقیق مشکل`) و دکمه کپی گزارش خطاها.
 - **تست خودکار و بررسی زنده:** فایل `Back-End/SiteGeek/tests/admin_universal_excel_test.mjs` اضافه و اجرا شد؛ خروجی `.xlsx` بخش‌های مختلف از نظر وجود `Vazirmatn` و `rightToLeft="1"` در XML بررسی و بارگذاری جزئی محصول (با ردیف سالم و ردیف‌های خطادار) به صورت زنده تست و ریستور شد.
+
+---
+
+## ۶۰. پیاده‌سازی سیستم داینامیک سرویس‌دهندگان پیامک (کاوه‌نگار، SMS.ir و ملی‌پیامک)، مدیریت چندخطی و مرکز ارسال پیامک
+
+- **معماری داینامیک تنظیمات ارائه‌دهندگان و چند شماره خط (`SmsProviderModels.cs`, `SmsProviderConfigService.cs`):**
+  - تعریف رجیستری فراداده‌ای `SmsProviderSchemaRegistry` مطابق مستندات رسمی هر سه سرویس:
+    - **کاوه‌نگار (`Kavenegar`):** احراز هویت `ApiKey` در مسیر URL، `BaseUrl`، `DefaultVerifyTemplate`، `VerifyDeliveryType` (`sms`/`call`) و `TimeoutSeconds`.
+    - **SMS.ir (`SmsIr` — REST v1):** احراز هویت هدر `X-API-KEY`، `BaseUrl`، `DefaultTemplateId`، `DefaultParameterName` و `TimeoutSeconds`.
+    - **ملی‌پیامک (`Melipayamak`):** پشتیبانی از هر دو نسخه رسمی **REST کلاسیک** (`rest.payamak-panel.com` با `Username` + `Password`/`ApiKey` + `IsFlash`) و **کنسول جدید** (`console.melipayamak.com` با `ApiToken`) به‌همراه `DefaultBodyId` و `BaseUrl`.
+  - امکان تعریف **نامحدود شماره خط ارسال‌کننده** برای هر ارائه‌دهنده (`SmsSenderLine`: شماره خط، عنوان/برچسب، نوع خط `خدماتی`/`تبلیغاتی`/`اشتراکی`، خط پیش‌فرض و وضعیت فعال/غیرفعال) همراه با اعتبارسنجی جلوگیری از خط تکراری و نبود فیلدهای الزامی.
+  - پشتیبانی از حالت آزمایشی (**Sandbox Mode**) برای تست کامل بدون کسر اعتبار واقعی.
+- **درایورهای رسمی ارتباط با وب‌سرویس و دیسپچر مرکزی (`KavenegarSmsProvider.cs`, `SmsIrSmsProvider.cs`, `MelipayamakSmsProvider.cs`, `SmsGatewayDispatcher.cs`, `SMSSender.cs`, `SMSAccountService.cs`, `WorkflowSMSService.cs`, `SiteGeekStartup.cs`):**
+  - پیاده‌سازی کامل متدهای ارسال ساده، ارسال الگویی/خدماتی (OTP/Verify)، استعلام اعتبار و استعلام وضعیت تحویل برای هر سه ارائه‌دهنده به‌همراه ترجمه فارسی کدهای خطای رسمی هر سرویس.
+  - نرمال‌سازی خودکار شماره‌های موبایل ایران (تبدیل ارقام فارسی، `+98`، `0098` و `9...` به `09...`)، ثبت خودکار تاریخچه ارسال در `QueuedSMS` با شماره خط دقیق، و رفع باگ‌های قدیمی `SMSSender`، `SMSAccountService.GetIsDefaultSMSAccount` و `SMSController.Delete`.
+- **رابط کاربری داینامیک پنل ادمین و مرکز ارسال پیامک (`SMSController.cs`, `SMSTemplateController.cs`, `QueuedSMSController.cs`, `AdminMenu.cs`, `Views/SMS/*`, `Views/SMSTemplate/_CreateOrUpdate.cshtml`, `Views/QueuedSMS/*`, `daitech-rtl.css?v=daitech16`):**
+  - بازطراحی فرم افزودن/ویرایش حساب پیامکی با کارت‌های انتخاب ارائه‌دهنده، نمایش زنده مستندات REST، رندر ۱۰۰٪ داینامیک فیلدهای هر سرویس، جدول چندخطی شماره‌های ارسال‌کننده، استعلام اعتبار لحظه‌ای (`CheckCredit`) و ارسال پیامک آزمایشی با انتخاب خط.
+  - ایجاد صفحه اختصاصی **«مرکز ارسال پیامک» (`/Admin/SMS/Send`)** با منوی جدید در سایدبار، انتخاب ارائه‌دهنده + لیست آبشاری (Cascading) شماره‌های خط فعال همان ارائه‌دهنده، انتخاب حالت ساده (با شمارنده کاراکتر/صفحه) یا الگویی، ارسال گروهی/نقش کاربری، حالت ارسال فوری یا صف و نمایش جدول گزارش لحظه‌ای هر گیرنده.
+  - افزودن انتخاب خط اختصاصی به قالب‌های پیامک (`SMSTemplate`) و دکمه «ارسال فوری» به صف پیامک‌ها (`QueuedSMS`).
+- **تست‌های خودکار و زنده:**
+  - تست معماری و ساختار: `Back-End/SiteGeek/tests/admin_sms_providers_test.mjs`
+  - تست زنده E2E (۹ سناریو با سرور شبیه‌ساز HTTP برای کاوه‌نگار، SMS.ir، ملی‌پیامک کلاسیک و ملی‌پیامک کنسول + چندخطی + Sandbox + صف + قالب): `Back-End/SiteGeek/tests/integration/test_sms_providers_e2e.py`
+  - تست بصری مرورگر روی `/Admin/SMS/Create`، `/Admin/SMS/List` و `/Admin/SMS/Send` (با رفع خطای `<script type="application/json">`، رفع باگ jQuery Validate روی `TimeoutSeconds` و بهبود ریسپانسیو selectها).

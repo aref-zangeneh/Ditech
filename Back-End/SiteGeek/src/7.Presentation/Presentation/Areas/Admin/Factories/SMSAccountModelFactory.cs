@@ -1,84 +1,92 @@
 ﻿using Application.Messages.Interfaces;
+using Application.Messages.Providers;
 using Domain.Entities.Messages;
 using Framework.Models.Extensions;
+using Newtonsoft.Json;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Messages;
+using SharedKernel.Extensions.Data;
 using SharedKernel.Settings.Messages;
 
 namespace Presentation.Areas.Admin.Factories
 {
     /// <summary>
-    /// Represents the sms account model factory implementation
+    /// Represents the dynamic multi-provider SMS account model factory implementation.
     /// </summary>
     public partial class SMSAccountModelFactory : ISMSAccountModelFactory
     {
-        #region Fields
-
         private readonly SMSAccountSettings _smsAccountSettings;
         private readonly ISMSAccountService _smsAccountService;
+        private readonly ISmsProviderConfigService _configService;
 
-        #endregion
-
-        #region Ctor
-
-        public SMSAccountModelFactory(ISMSAccountService smsAccountService, SMSAccountSettings smsAccountSettings)
+        public SMSAccountModelFactory(
+            ISMSAccountService smsAccountService,
+            SMSAccountSettings smsAccountSettings,
+            ISmsProviderConfigService configService)
         {
             _smsAccountService = smsAccountService;
             _smsAccountSettings = smsAccountSettings;
+            _configService = configService;
         }
 
-        #endregion
-
-        #region Methods
-
-        /// <summary>
-        /// Prepare sms account search model
-        /// </summary>
-        /// <param name="searchModel">SMS account search model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the sms account search model
-        /// </returns>
         public virtual Task<SMSAccountSearchModel> PrepareSMSAccountSearchModelAsync(SMSAccountSearchModel searchModel)
         {
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 
-            //prepare page parameters
             searchModel.SetGridPageSize();
-
             return Task.FromResult(searchModel);
         }
 
-        /// <summary>
-        /// Prepare paged sms account list model
-        /// </summary>
-        /// <param name="searchModel">SMS account search model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the sms account list model
-        /// </returns>
         public virtual async Task<SMSAccountListModel> PrepareSMSAccountListModelAsync(SMSAccountSearchModel searchModel)
         {
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 
-            //get sms accounts
             var smsAccounts = (await _smsAccountService.GetAllSMSAccountsAsync()).ToPagedList(searchModel);
 
-            //prepare grid model
-            var model = new SMSAccountListModel().PrepareToGrid(searchModel, smsAccounts, () =>
+            var model = await new SMSAccountListModel().PrepareToGridAsync(searchModel, smsAccounts, () =>
             {
-                return smsAccounts.Select(smsAccount =>
+                return smsAccounts.SelectAwait(async smsAccount =>
                 {
-                    //fill in model values from the entity
                     var smsAccountModel = smsAccount.ToModel<SMSAccountModel>();
-                    smsAccountModel.OperatorName = smsAccount.OperatorName;
-                    smsAccountModel.SenderNumber = smsAccount.SenderNumber;
-                    smsAccountModel.Token = smsAccount.Token;
+                    var cfg = await _configService.GetConfigAsync(smsAccount);
+
+                    smsAccountModel.OperatorName = !string.IsNullOrWhiteSpace(cfg?.DisplayName)
+                        ? cfg.DisplayName
+                        : smsAccount.OperatorName;
+                    smsAccountModel.ProviderType = cfg?.ProviderType ?? SmsProviderTypes.Kavenegar;
+                    smsAccountModel.ProviderDisplayTitle = SmsProviderTypes.GetPersianName(smsAccountModel.ProviderType);
+                    smsAccountModel.IsEnabled = cfg?.IsEnabled ?? true;
+                    smsAccountModel.SandboxMode = cfg?.SandboxMode ?? false;
+
+                    var lines = cfg?.SenderLines ?? new List<SmsSenderLine>();
+                    var activeLines = cfg?.GetActiveLines() ?? new List<SmsSenderLine>();
+                    smsAccountModel.SenderLines = lines;
+                    smsAccountModel.SenderLinesCount = activeLines.Count;
+
+                    var defaultNum = cfg?.ResolveSenderNumber(null, smsAccount.SenderNumber) ?? smsAccount.SenderNumber;
+                    smsAccountModel.SenderNumber = defaultNum;
+
+                    if (lines.Count > 0)
+                    {
+                        var shown = lines.Take(3).Select(l =>
+                            l.IsDefault ? $"{l.Number} ★" : l.Number);
+                        smsAccountModel.SenderLinesSummary = string.Join(" ، ", shown) +
+                            (lines.Count > 3 ? $" (+{lines.Count - 3} خط دیگر)" : string.Empty);
+                    }
+                    else
+                    {
+                        smsAccountModel.SenderLinesSummary = smsAccount.SenderNumber;
+                    }
+
+                    smsAccountModel.StatusSummary = !smsAccountModel.IsEnabled
+                        ? "غیرفعال"
+                        : (smsAccountModel.SandboxMode ? "فعال (آزمایشی / Sandbox)" : "فعال");
+
+                    smsAccountModel.Token = string.Empty; // never expose raw token in list grid
                     smsAccountModel.IsDefault = smsAccount.IsDefault;
-                    //fill in additional values (not existing in the entity)
-                    smsAccountModel.IsDefaultSMSAccount = smsAccount.Id == _smsAccountSettings.DefaultSMSAccountId;
+                    smsAccountModel.IsDefaultSMSAccount = smsAccount.Id == _smsAccountSettings.DefaultSMSAccountId || smsAccount.IsDefault;
 
                     return smsAccountModel;
                 });
@@ -87,32 +95,72 @@ namespace Presentation.Areas.Admin.Factories
             return model;
         }
 
-        /// <summary>
-        /// Prepare sms account model
-        /// </summary>
-        /// <param name="model">SMS account model</param>
-        /// <param name="smsAccount">SMS account</param>
-        /// <param name="excludeProperties">Whether to exclude populating of some properties of model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the sms account model
-        /// </returns>
-        public virtual Task<SMSAccountModel> PrepareSMSAccountModelAsync(SMSAccountModel model,
-            SMSAccount smsAccount, bool excludeProperties = false)
+        public virtual async Task<SMSAccountModel> PrepareSMSAccountModelAsync(
+            SMSAccountModel model,
+            SMSAccount smsAccount,
+            bool excludeProperties = false)
         {
-            //fill in model values from the entity
-            if (smsAccount != null)
+            model ??= new SMSAccountModel();
+
+            if (smsAccount != null && !excludeProperties)
             {
-                model ??= smsAccount.ToModel<SMSAccountModel>();
-                model.IsDefaultSMSAccount = smsAccount.Id == _smsAccountSettings.DefaultSMSAccountId;
+                model = smsAccount.ToModel<SMSAccountModel>();
+                var cfg = await _configService.GetConfigAsync(smsAccount);
+
+                model.OperatorName = !string.IsNullOrWhiteSpace(cfg?.DisplayName) ? cfg.DisplayName : smsAccount.OperatorName;
+                model.ProviderType = cfg?.ProviderType ?? SmsProviderTypes.Kavenegar;
+                model.ProviderDisplayTitle = SmsProviderTypes.GetPersianName(model.ProviderType);
+                model.IsEnabled = cfg?.IsEnabled ?? true;
+                model.SandboxMode = cfg?.SandboxMode ?? false;
+                model.ProviderSettings = cfg?.Settings ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                model.SenderLines = cfg?.SenderLines ?? new List<SmsSenderLine>();
+                model.SenderLinesCount = cfg?.GetActiveLines().Count ?? 0;
+                model.SenderNumber = cfg?.ResolveSenderNumber(null, smsAccount.SenderNumber) ?? smsAccount.SenderNumber;
+                model.IsDefaultSMSAccount = smsAccount.Id == _smsAccountSettings.DefaultSMSAccountId || smsAccount.IsDefault;
+                model.ProviderSettingsJson = JsonConvert.SerializeObject(model.ProviderSettings);
+                model.SenderLinesJson = JsonConvert.SerializeObject(model.SenderLines);
+                model.SendTestFromLine = model.SenderNumber;
             }
-            //set default values for the new model
-            //if (smsAccount == null)
-            //    model.Port = 25;
+            else if (smsAccount == null && !excludeProperties)
+            {
+                model.ProviderType = SmsProviderTypes.Kavenegar;
+                model.IsEnabled = true;
+                model.SandboxMode = false;
+                model.ProviderSettings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["BaseUrl"] = SmsProviderSchemaRegistry.GetByType(SmsProviderTypes.Kavenegar).DefaultBaseUrl,
+                    ["VerifyDeliveryType"] = "sms",
+                    ["TimeoutSeconds"] = "15"
+                };
+                model.SenderLines = new List<SmsSenderLine>
+                {
+                    new()
+                    {
+                        Number = string.Empty,
+                        Label = "خط خدماتی اصلی",
+                        LineType = SmsLineTypes.Service,
+                        IsDefault = true,
+                        IsActive = true
+                    }
+                };
+                model.ProviderSettingsJson = JsonConvert.SerializeObject(model.ProviderSettings);
+                model.SenderLinesJson = JsonConvert.SerializeObject(model.SenderLines);
+            }
+            else if (smsAccount != null && excludeProperties)
+            {
+                // Preserve existing lines for Test SMS panel if validation failed on edit
+                if (model.SenderLines == null || model.SenderLines.Count == 0)
+                {
+                    var cfg = await _configService.GetConfigAsync(smsAccount);
+                    model.SenderLines = cfg?.SenderLines ?? new List<SmsSenderLine>();
+                }
+            }
 
-            return Task.FromResult(model);
+            if (string.IsNullOrWhiteSpace(model.SendTestMessage))
+                model.SendTestMessage = "سلام، این یک پیامک آزمایشی از پنل مدیریت دای‌تک است.";
+
+            model.ProviderSchemasJson = JsonConvert.SerializeObject(SmsProviderSchemaRegistry.GetAll());
+            return model;
         }
-
-        #endregion
     }
 }
