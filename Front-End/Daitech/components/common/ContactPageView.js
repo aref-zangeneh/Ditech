@@ -22,7 +22,7 @@ const DEFAULT_CONTACT_INFO = {
   primaryPhone: "۰۲۱-۹۱۳۱۴۰۱۴",
   secondaryPhone: "۰۹۱۹۶۷۸۲۲۵۴",
   workingHours: "شنبه تا چهارشنبه، ساعت ۹ تا ۱۷",
-  email: "info@daitech.com",
+  email: "info@daitech.ir",
   formTitle: "فرم ارسال پیام",
 };
 

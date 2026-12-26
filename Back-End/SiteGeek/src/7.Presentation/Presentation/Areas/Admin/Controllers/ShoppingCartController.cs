@@ -46,6 +46,14 @@ namespace Presentation.Areas.Admin.Controllers
             return View(model);
         }
 
+        public virtual async Task<IActionResult> CurrentWishlists()
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageCurrentCarts))
+                return AccessDeniedView();
+
+            return RedirectToAction(nameof(CurrentCarts));
+        }
+
         [HttpPost]
         public virtual async Task<IActionResult> CurrentCarts(ShoppingCartSearchModel searchModel)
         {

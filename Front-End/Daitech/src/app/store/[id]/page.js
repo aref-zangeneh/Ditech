@@ -70,7 +70,7 @@ export default function ProductDetailPage() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [dissatisfiedOpen, setDissatisfiedOpen] = useState(false);
   const [brandLogoFailed, setBrandLogoFailed] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState(DEFAULT_DISCOUNT_SECONDS);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [cartFeedback, setCartFeedback] = useState(null);
   const [wishlistFeedback, setWishlistFeedback] = useState(null);
   const [reviewFeedback, setReviewFeedback] = useState(null);
@@ -99,13 +99,13 @@ export default function ProductDetailPage() {
   useEffect(() => {
     const rawEnd = product?.specialPriceEndDateUtc || product?.discountEndDateUtc;
     const parsedEnd = rawEnd ? Date.parse(rawEnd) : NaN;
-    const targetMs =
-      Number.isFinite(parsedEnd) && parsedEnd > Date.now()
-        ? parsedEnd
-        : Date.now() + DEFAULT_DISCOUNT_SECONDS * 1000;
+    if (!Number.isFinite(parsedEnd) || parsedEnd <= Date.now()) {
+      setRemainingSeconds(0);
+      return;
+    }
 
     const updateRemaining = () => {
-      const diffSec = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+      const diffSec = Math.max(0, Math.floor((parsedEnd - Date.now()) / 1000));
       setRemainingSeconds(diffSec);
       return diffSec;
     };
@@ -243,7 +243,7 @@ export default function ProductDetailPage() {
       ? originalPrice - effectivePrice
       : 0;
   const clubPoints =
-    Number(product.customerClubPoint) > 0 ? Number(product.customerClubPoint) : 1200;
+    Number(product.customerClubPoint) > 0 ? Number(product.customerClubPoint) : 0;
 
   const matchedBrand = Array.isArray(brandsData) && product.brand
     ? brandsData.find(
@@ -266,7 +266,7 @@ export default function ProductDetailPage() {
       ? satisfactionData.satisfiedCount
       : typeof product.satisfiedCount === "number" && product.satisfiedCount > 0
       ? product.satisfiedCount
-      : Math.max(12, Math.round((product.point || 4.7) * 9));
+      : 0;
 
   const productHighlights = Array.isArray(product.highlights)
     ? product.highlights.filter(Boolean)

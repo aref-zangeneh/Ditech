@@ -82,7 +82,6 @@ export default function RecommendedProductsSlider({
                 }}
                 slidesPerView={4}
                 spaceBetween={16}
-                grabCursor
                 breakpoints={{
                   1024: { slidesPerView: 4, spaceBetween: 16 },
                   1280: { slidesPerView: 5, spaceBetween: 16 },

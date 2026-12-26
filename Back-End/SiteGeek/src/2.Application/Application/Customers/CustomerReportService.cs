@@ -107,7 +107,6 @@ public partial class CustomerReportService : ICustomerReportService
         var query1 = from c in _customerRepository.Table
                      join o in _orderRepository.Table on c.Id equals o.CustomerId
                      join a in _addressRepository.Table on o.BillingAddressId equals a.Id
-                     join ccrm in _customerCustomerRoleMappingRepository.Table on c.Id equals ccrm.CustomerId
                      where (!createdFromUtc.HasValue || createdFromUtc.Value <= o.CreatedOnUtc) &&
                      (!createdToUtc.HasValue || createdToUtc.Value >= o.CreatedOnUtc) &&
                      (!orderStatusId.HasValue || orderStatusId == o.OrderStatusId) &&
@@ -115,9 +114,8 @@ public partial class CustomerReportService : ICustomerReportService
                      (!shippingStatusId.HasValue || shippingStatusId == o.ShippingStatusId) &&
                      (billingCityId == 0 || billingCityId == a.CityId) &&
                      (billingProvinceId == 0 || billingProvinceId == a.StateProvinceId) &&
-                     !_customerCustomerRoleMappingRepository.Table
-                     .Where(role => ccrm.CustomerId == role.CustomerId)
-                     .Any(role => adminRoleIdsArrayToSanitize.Contains(role.CustomerRoleId)) &&
+                     (adminRoleIdsArrayToSanitize.Count == 0 || !_customerCustomerRoleMappingRepository.Table
+                         .Any(role => role.CustomerId == c.Id && adminRoleIdsArrayToSanitize.Contains(role.CustomerRoleId))) &&
                      !o.Deleted &&
                      !c.Deleted
                      select new { c, o, a };
@@ -131,14 +129,13 @@ public partial class CustomerReportService : ICustomerReportService
                          OrderCount = g.Count(),
                          ProvinceName = (from sp in _stateProvinceRepository.Table
                                          where sp.Id == g.First().a.StateProvinceId
-                                         select sp.Name).FirstOrDefault(),
+                                         select sp.Name).FirstOrDefault() ?? g.Select(x => x.a.County).FirstOrDefault(),
                          CityName = g.Select(x => x.a.City).FirstOrDefault(),
                      };
         query2 = orderBy switch
         {
             OrderByEnum.OrderByQuantity => query2.OrderByDescending(x => x.OrderCount),
-            OrderByEnum.OrderByTotalAmount => query2.OrderByDescending(x => x.OrderTotal),
-            _ => throw new ArgumentException("Wrong orderBy parameter", nameof(orderBy)),
+            _ => query2.OrderByDescending(x => x.OrderTotal),
         };
         var tmp = await query2.ToPagedListAsync(pageIndex, pageSize);
         return new PagedList<BestCustomerReportLine>(tmp.Select(x => new BestCustomerReportLine

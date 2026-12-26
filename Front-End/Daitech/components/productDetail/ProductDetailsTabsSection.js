@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { formatPrice } from "@/lib/formatPrice";
+import sanitizeHtml from "@/utils/sanitizeHtml";
 
 const REVIEWS_PER_PAGE = 4;
 
@@ -139,6 +140,7 @@ export default function ProductDetailsTabsSection({
   const [votedIds, setVotedIds] = useState(() => new Set());
   const [replyingTo, setReplyingTo] = useState(null);
   const [reviewText, setReviewText] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
   const [reviewValidationError, setReviewValidationError] = useState("");
   const textareaRef = useRef(null);
   const sortMenuRef = useRef(null);
@@ -248,14 +250,23 @@ export default function ProductDetailsTabsSection({
     ? sortedReviews
     : sortedReviews.slice((safePage - 1) * REVIEWS_PER_PAGE, safePage * REVIEWS_PER_PAGE);
 
-  const handleVote = (reviewId) => {
+  const handleVote = async (reviewId) => {
     setVotedIds((prev) => {
       const next = new Set(prev);
       if (next.has(reviewId)) next.delete(reviewId);
       else next.add(reviewId);
       return next;
     });
-    onVoteReview?.(reviewId);
+    try {
+      await onVoteReview?.(reviewId);
+    } catch {
+      setVotedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(reviewId)) next.delete(reviewId);
+        else next.add(reviewId);
+        return next;
+      });
+    }
   };
 
   const handleReplyClick = (rev) => {
@@ -291,12 +302,13 @@ export default function ProductDetailsTabsSection({
     const ok = await onSubmitReview?.({
       author: authorName,
       text: finalText,
-      rating: 5,
+      rating: reviewRating,
       replyToReviewId: replyingTo?.id,
       replyToAuthor: replyingTo?.author,
     });
     if (ok !== false) {
       setReviewText("");
+      setReviewRating(5);
       setReplyingTo(null);
       setReviewPage(1);
     }
@@ -548,7 +560,7 @@ export default function ProductDetailsTabsSection({
                       className={`text-[13px] leading-[30px] text-[#6F7285] whitespace-pre-line ${
                         expandDesc ? "" : "line-clamp-6"
                       }`}
-                      dangerouslySetInnerHTML={{ __html: product.description }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.description) }}
                     />
                     {product.description.replace(/<[^>]*>/g, "").trim().length >= 240 && (
                       <button
@@ -865,8 +877,6 @@ export default function ProductDetailsTabsSection({
                                     <SupportBadgeIcon />
                                     <span>پشتیبانی</span>
                                   </span>
-                                  <span className="w-[6px] h-[6px] rounded-[1.5px] bg-[#F57313] shrink-0" />
-                                  <span>{formatPersianDate(rev.createdOnUtc)}</span>
                                 </div>
 
                                 <p className="text-[13px] text-[#292A33] leading-[30px]">
@@ -988,6 +998,36 @@ export default function ProductDetailsTabsSection({
                         </button>
                       </div>
                     )}
+
+                    <div className="space-y-2">
+                      <span className="block text-[13px] text-[#292A33]">
+                        امتیاز شما به این محصول
+                      </span>
+                      <div className="flex items-center gap-1.5" role="radiogroup" aria-label="امتیاز محصول">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            aria-label={`${star} ستاره`}
+                            aria-checked={reviewRating === star}
+                            role="radio"
+                            className="p-0.5 cursor-pointer transition-transform hover:scale-110"
+                          >
+                            <svg
+                              width="22"
+                              height="22"
+                              viewBox="0 0 24 24"
+                              fill={star <= reviewRating ? "#F57313" : "none"}
+                              stroke={star <= reviewRating ? "#F57313" : "#CBD5E1"}
+                              strokeWidth="1.8"
+                            >
+                              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                            </svg>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
                     <div className="space-y-2.5">
                       <label

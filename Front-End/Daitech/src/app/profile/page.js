@@ -42,17 +42,18 @@ function ProfileContent() {
 
   const tabParam = searchParams.get("tab") || "info";
   const activeTab = VALID_TABS.has(tabParam) ? tabParam : "info";
-  const demoParam = searchParams.get("demo"); // "filled" | "empty" | null
+  const allowDemoPreview = process.env.NODE_ENV !== "production";
+  const demoParam = allowDemoPreview ? searchParams.get("demo") : null; // "filled" | "empty" | null
   const orderIdParam = searchParams.get("orderId");
   const viewParam = searchParams.get("view") || ""; // "add" | "success"
+  const amountParam = Number(searchParams.get("amount") || 0);
 
-  // Allow direct preview links (?demo=filled, ?demo=empty, ?orderId=demo, ?view=add, ?view=success)
-  // without blocking on login so every Figma screen can be inspected immediately.
   const isDemoPreview = Boolean(
-    demoParam === "filled" ||
-      demoParam === "empty" ||
-      orderIdParam === "demo" ||
-      (!apiUser && (viewParam === "add" || viewParam === "success"))
+    allowDemoPreview &&
+      (demoParam === "filled" ||
+        demoParam === "empty" ||
+        orderIdParam === "demo" ||
+        (!apiUser && (viewParam === "add" || viewParam === "success")))
   );
   const demoState = demoParam === "empty" ? "empty" : "filled";
   const isLiveUser = Boolean(apiUser) && !demoParam;
@@ -64,30 +65,35 @@ function ProfileContent() {
   const [demoUser, setDemoUser] = useState(DEMO_USER);
   const [addedWalletDelta, setAddedWalletDelta] = useState(0);
   const [addedTransactions, setAddedTransactions] = useState([]);
+  const [walletChargeError, setWalletChargeError] = useState("");
   const [lastChargedAmount, setLastChargedAmount] = useState(
-    viewParam === "success" ? 400000 : 0
+    viewParam === "success" && amountParam > 0 ? amountParam : 0
   );
 
   useEffect(() => {
-    if (viewParam === "success" && lastChargedAmount === 0) {
-      setLastChargedAmount(400000);
+    if (viewParam === "success" && amountParam > 0) {
+      setLastChargedAmount(amountParam);
     } else if (viewParam !== "success" && lastChargedAmount > 0 && activeTab !== "wallet") {
       setLastChargedAmount(0);
     }
-  }, [viewParam, activeTab, lastChargedAmount]);
+  }, [viewParam, amountParam, activeTab, lastChargedAmount]);
 
   useEffect(() => {
     if (!isLoading && !apiUser && !isDemoPreview) {
-      router.replace("/login?next=/profile");
+      const currentQuery = searchParams.toString();
+      const target = currentQuery ? `/profile?${currentQuery}` : "/profile";
+      router.replace(`/login?redirect=${encodeURIComponent(target)}`);
     }
-  }, [isLoading, apiUser, isDemoPreview, router]);
+  }, [isLoading, apiUser, isDemoPreview, router, searchParams]);
 
   const effectiveUser = apiUser || (isDemoPreview ? demoUser : null);
 
   const loyaltyPoints = useMemo(() => {
     if (isDemoPreview && !apiUser) return demoUser.loyaltyPoints;
     if (typeof liveClub?.points === "number") return liveClub.points;
-    const fromExtras = Number(checkoutExtras?.loyalty?.points);
+    const fromExtras = Number(
+      checkoutExtras?.loyalty?.pointsBalance ?? checkoutExtras?.loyalty?.points
+    );
     if (Number.isFinite(fromExtras) && fromExtras > 0) return fromExtras;
     return Number(apiUser?.loyaltyPoints ?? apiUser?.pointsBalance ?? 0);
   }, [isDemoPreview, apiUser, demoUser.loyaltyPoints, liveClub, checkoutExtras]);
@@ -110,10 +116,22 @@ function ProfileContent() {
   };
 
   const handleWalletCharge = async (amount, sourceLabel = "پرداخت آنلاین", alreadyPersisted = false) => {
+    setWalletChargeError("");
     if (isLiveUser && !alreadyPersisted) {
       try {
-        await chargeWallet.mutateAsync({ amount, description: sourceLabel });
-      } catch {
+        const res = await chargeWallet.mutateAsync({ amount, description: sourceLabel });
+        if (res?.requiresGatewayRedirect && res?.paymentRedirectUrl) {
+          if (/^https?:\/\//i.test(res.paymentRedirectUrl)) {
+            window.location.assign(res.paymentRedirectUrl);
+          } else {
+            router.push(res.paymentRedirectUrl);
+          }
+          return;
+        }
+      } catch (err) {
+        setWalletChargeError(
+          err?.response?.data?.message || "خطا در اتصال به درگاه پرداخت. لطفاً مجدداً تلاش کنید."
+        );
         return;
       }
     } else if (!isLiveUser) {
@@ -254,21 +272,7 @@ function ProfileContent() {
           {activeTab === "wallet" && (
             <Wallet
               balance={sidebarWalletBalance}
-              transactions={
-                viewParam === "success" && displayedTransactions.length === 0
-                  ? [
-                      {
-                        id: "tx-success-1",
-                        type: "credit",
-                        label: "افزایش اعتبار",
-                        amount: lastChargedAmount || 400000,
-                        dateTime: "۱۷:۴۵ / ۱۲ اردیبهشت ۱۴۰۴",
-                        description: "پرداخت آنلاین",
-                        orderId: null,
-                      },
-                    ]
-                  : displayedTransactions
-              }
+              transactions={displayedTransactions}
               view={
                 viewParam === "add"
                   ? "add"
@@ -277,11 +281,14 @@ function ProfileContent() {
                   : "main"
               }
               lastChargedAmount={lastChargedAmount}
-              onChangeView={(nextView) =>
-                nextView === "main"
+              isSubmitting={chargeWallet.isPending}
+              chargeError={walletChargeError}
+              onChangeView={(nextView) => {
+                setWalletChargeError("");
+                return nextView === "main"
                   ? navigateProfile("wallet")
-                  : navigateProfile("wallet", { view: nextView })
-              }
+                  : navigateProfile("wallet", { view: nextView });
+              }}
               onChargeSuccess={(amount) =>
                 handleWalletCharge(amount, "پرداخت آنلاین")
               }

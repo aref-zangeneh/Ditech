@@ -110,7 +110,6 @@ export default function QuickAccessoriesSection({ products = [] }) {
             navigation={{ prevEl: prevBtn, nextEl: nextBtn }}
             slidesPerView={1.35}
             spaceBetween={16}
-            grabCursor
             breakpoints={{
               480: { slidesPerView: 2.1, spaceBetween: 16 },
               768: { slidesPerView: 3, spaceBetween: 18 },

@@ -84,7 +84,7 @@ function TierCard({ tier, stretch = false }) {
   );
 }
 
-const CustomerClub = ({ points = 23, clubData = null }) => {
+const CustomerClub = ({ points = 0, clubData = null }) => {
   const fallbackProgress = resolveClubProgress(points);
   const tiersList =
     Array.isArray(clubData?.tiers) && clubData.tiers.length > 0

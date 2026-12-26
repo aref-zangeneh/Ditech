@@ -513,7 +513,30 @@ public partial class OrderReportService : IOrderReportService
     /// A task that represents the asynchronous operation
     /// The task result contains the result
     /// </returns>
-    private IQueryable<SalesSummaryReportLine> ssReport;
+    private static readonly string[] PersianMonthNames =
+    {
+        "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+        "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"
+    };
+
+    private static string FormatJalaliDay(DateTime utcDate)
+    {
+        var tehran = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcDate, DateTimeKind.Utc), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+        var pc = new PersianCalendar();
+        var y = pc.GetYear(tehran);
+        var m = pc.GetMonth(tehran);
+        var d = pc.GetDayOfMonth(tehran);
+        return $"{d} {PersianMonthNames[m - 1]} {y}";
+    }
+
+    private static string FormatJalaliMonth(DateTime utcDate)
+    {
+        var tehran = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcDate, DateTimeKind.Utc), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+        var pc = new PersianCalendar();
+        var y = pc.GetYear(tehran);
+        var m = pc.GetMonth(tehran);
+        return $"{PersianMonthNames[m - 1]} {y}";
+    }
 
     public virtual async Task<IPagedList<SalesSummaryReportLine>> SalesSummaryReportAsync(
         int categoryId = 0,
@@ -538,27 +561,20 @@ public partial class OrderReportService : IOrderReportService
         if (ps.HasValue)
             paymentStatusId = (int)ps.Value;
 
-        //var orderItems = SearchOrderItems(categoryId, manufacturerId, storeId, vendorId, createdFromUtc, createdToUtc, os, ps, null, billingStateProvinceId);
+        var query = _orderRepository.Table.Where(o => !o.Deleted);
 
-        var query = _orderRepository.Table;
-        query = query.Where(o => !o.Deleted);
-
-        //filter by date
         if (createdFromUtc.HasValue)
             query = query.Where(o => createdFromUtc.Value <= o.CreatedOnUtc);
 
         if (createdToUtc.HasValue)
             query = query.Where(o => createdToUtc.Value >= o.CreatedOnUtc);
 
-        //filter by order status
         if (orderStatusId.HasValue)
             query = query.Where(o => o.OrderStatusId == orderStatusId);
 
-        //filter by payment status
         if (paymentStatusId.HasValue)
             query = query.Where(o => o.PaymentStatusId == paymentStatusId);
 
-        //filter by category
         if (categoryId > 0)
             query = from o in query
                     join oi in _orderItemRepository.Table on o.Id equals oi.OrderId
@@ -567,7 +583,6 @@ public partial class OrderReportService : IOrderReportService
                     where pc.CategoryId == categoryId
                     select o;
 
-        //filter by manufacturer
         if (manufacturerId > 0)
             query = from o in query
                     join oi in _orderItemRepository.Table on o.Id equals oi.OrderId
@@ -576,160 +591,116 @@ public partial class OrderReportService : IOrderReportService
                     where pm.ManufacturerId == manufacturerId
                     select o;
 
-        //filter by stateProvince
         if (billingStateProvinceId > 0)
             query = from o in query
                     join oba in _addressRepository.Table on o.BillingAddressId equals oba.Id
-                    where
-                        billingStateProvinceId <= 0 || oba.StateProvinceId == billingStateProvinceId
+                    where oba.StateProvinceId == billingStateProvinceId
                     select o;
 
-        //filter by product
         if (productId > 0)
             query = from o in query
                     join oi in _orderItemRepository.Table on o.Id equals oi.OrderId
                     where oi.ProductId == productId
                     select o;
 
-        //filter by store
         if (storeId > 0)
             query = query.Where(o => o.StoreId == storeId);
 
         var primaryStoreCurrency = await _currencyService.GetCurrencyByIdAsync(_currencySettings.PrimaryStoreCurrencyId);
+        var workingLanguageId = (await _workContext.GetWorkingLanguageAsync()).Id;
 
-        var items = groupBy switch
-        {
-            GroupByOptions.Day => from oq in query
-                                  group oq by $"{oq.CreatedOnUtc.Year}-{oq.CreatedOnUtc.Month}-{oq.CreatedOnUtc.Day}" into result
-                                  let orderItems = _orderItemRepository.Table.Where(oi => oi.OrderId == result.FirstOrDefault().Id)
-                                  select new
-                                  {
-                                      OrderSummary = result.Key,
-                                      OrderSummaryType = groupBy,
-                                      OrderCount = result.Count(),
-                                      OrderShippingExclTaxSum = result.Sum(o => o.OrderShippingExclTax),
-                                      OrderPaymentFeeExclTaxSum = result.Sum(o => o.PaymentMethodAdditionalFeeExclTax),
-                                      OrderTaxSum = result.Sum(o => o.OrderTax),
-                                      OrderTotalSum = result.Sum(o => o.OrderTotal),
-                                      OrederRefundedAmountSum = result.Sum(o => o.RefundedAmount),
-                                      OrderTotalCost = orderItems.Sum(oi => (decimal?)oi.OriginalProductCost * oi.Quantity)
-                                  },
-            GroupByOptions.Week => from oq in query
-                                   group oq by $"{oq.CreatedOnUtc.Year}-{oq.CreatedOnUtc.Month}-{oq.CreatedOnUtc.Day - (int)oq.CreatedOnUtc.DayOfWeek}" into result
-                                   let orderItems = _orderItemRepository.Table.Where(oi => oi.OrderId == result.FirstOrDefault().Id)
-                                   select new
-                                   {
-                                       OrderSummary = result.Key,
-                                       OrderSummaryType = groupBy,
-                                       OrderCount = result.Count(),
-                                       OrderShippingExclTaxSum = result.Sum(o => o.OrderShippingExclTax),
-                                       OrderPaymentFeeExclTaxSum = result.Sum(o => o.PaymentMethodAdditionalFeeExclTax),
-                                       OrderTaxSum = result.Sum(o => o.OrderTax),
-                                       OrderTotalSum = result.Sum(o => o.OrderTotal),
-                                       OrederRefundedAmountSum = result.Sum(o => o.RefundedAmount),
-                                       OrderTotalCost = orderItems.Sum(oi => (decimal?)oi.OriginalProductCost * oi.Quantity)
-                                   },
-            GroupByOptions.Month => from oq in query
-                                    group oq by $"{oq.CreatedOnUtc.Year}-{oq.CreatedOnUtc.Month}" into result
-                                    let orderItems = _orderItemRepository.Table.Where(oi => oi.OrderId == result.FirstOrDefault().Id)
-                                    select new
-                                    {
-                                        OrderSummary = result.Key,
-                                        OrderSummaryType = groupBy,
-                                        OrderCount = result.Count(),
-                                        OrderShippingExclTaxSum = result.Sum(o => o.OrderShippingExclTax),
-                                        OrderPaymentFeeExclTaxSum = result.Sum(o => o.PaymentMethodAdditionalFeeExclTax),
-                                        OrderTaxSum = result.Sum(o => o.OrderTax),
-                                        OrderTotalSum = result.Sum(o => o.OrderTotal),
-                                        OrederRefundedAmountSum = result.Sum(o => o.RefundedAmount),
-                                        OrderTotalCost = orderItems.Sum(oi => (decimal?)oi.OriginalProductCost * oi.Quantity)
-                                    },
-            _ => default
-        };
+        var filteredOrders = (await query.Distinct().ToListAsync())
+            .OrderByDescending(o => o.CreatedOnUtc)
+            .ThenByDescending(o => o.Id)
+            .ToList();
 
-        if (groupBy != GroupByOptions.Orders)
+        var orderIds = filteredOrders.Select(o => o.Id).ToList();
+        var costByOrderId = orderIds.Count > 0
+            ? (await _orderItemRepository.Table
+                .Where(oi => orderIds.Contains(oi.OrderId))
+                .ToListAsync())
+                .GroupBy(oi => oi.OrderId)
+                .ToDictionary(g => g.Key, g => g.Sum(oi => oi.OriginalProductCost * oi.Quantity))
+            : new Dictionary<int, decimal>();
+
+        var tehranTz = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+        var persianCal = new PersianCalendar();
+
+        List<SalesSummaryReportLine> allLines;
+        if (groupBy == GroupByOptions.Orders)
         {
-            ssReport =
-            from orderItem in items
-            orderby orderItem.OrderSummary descending
-            select new SalesSummaryReportLine
+            allLines = new List<SalesSummaryReportLine>();
+            foreach (var order in filteredOrders)
             {
-                Summary = orderItem.OrderSummary,
-                SummaryType = (int)orderItem.OrderSummaryType,
-                NumberOfOrders = orderItem.OrderCount,
-                Profit = orderItem.OrderTotalSum
-                     - orderItem.OrderShippingExclTaxSum
-                     - orderItem.OrderPaymentFeeExclTaxSum
-                     - orderItem.OrderTaxSum
-                     - orderItem.OrederRefundedAmountSum
-                     - Convert.ToDecimal(orderItem.OrderTotalCost),
-                Shipping = orderItem.OrderShippingExclTaxSum.ToString(CultureInfo.CurrentCulture),
-                Tax = orderItem.OrderTaxSum.ToString(CultureInfo.CurrentCulture),
-                OrderTotal = orderItem.OrderTotalSum.ToString(CultureInfo.CurrentCulture)
-            };
-        }
-        else if (groupBy == GroupByOptions.Orders)
-        {
-            ssReport = from order in query
-                       orderby order.Id descending
-                       select new SalesSummaryReportLine
-                       {
-                           Profit = order.OrderTotal,
-                           OrderTotal = order.OrderTotal.ToString(),
-                           NumberOfOrders = 1,
-                           Shipping = order.OrderShippingInclTax.ToString(),
-                           SummaryType = (int)groupBy,
-                           Summary = order.CreatedOnUtc.ToString("dd,MMMM,yyyy")
-                       };
+                var orderCost = costByOrderId.TryGetValue(order.Id, out var c) ? c : 0m;
+                var profit = order.OrderTotal - order.OrderShippingExclTax - order.PaymentMethodAdditionalFeeExclTax - order.OrderTax - order.RefundedAmount - orderCost;
+                allLines.Add(new SalesSummaryReportLine
+                {
+                    Summary = $"{FormatJalaliDay(order.CreatedOnUtc)} (#{order.CustomOrderNumber})",
+                    SummaryType = (int)groupBy,
+                    NumberOfOrders = 1,
+                    Profit = profit,
+                    ProfitStr = await _priceFormatter.FormatPriceAsync(profit, true, false),
+                    Shipping = await _priceFormatter.FormatShippingPriceAsync(order.OrderShippingInclTax, true, primaryStoreCurrency, workingLanguageId, false),
+                    Tax = await _priceFormatter.FormatPriceAsync(order.OrderTax, true, false),
+                    OrderTotal = await _priceFormatter.FormatPriceAsync(order.OrderTotal, true, false)
+                });
+            }
         }
         else
         {
-            throw new ArgumentNullException();
-        }
-
-        var report = ssReport.ToPagedListAsync(pageIndex, pageSize);
-        var dayFormat = "MMM dd, yyyy";
-
-        foreach (var reportLine in report.Result)
-        {
-            var isCorrectDate =
-                DateTime.TryParseExact(reportLine.Summary, "yyyy-MM-dd", null, DateTimeStyles.None, out var date) ||
-                DateTime.TryParseExact(reportLine.Summary, "yyyy-M-d", null, DateTimeStyles.None, out date) ||
-                DateTime.TryParseExact(reportLine.Summary, "yyyy-MM", null, DateTimeStyles.None, out date) ||
-                DateTime.TryParseExact(reportLine.Summary, "yyyy-M", null, DateTimeStyles.None, out date);
-
-            if (groupBy == GroupByOptions.Week)
+            var grouped = filteredOrders.GroupBy(o =>
             {
-                if (!isCorrectDate)
+                var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(o.CreatedOnUtc, DateTimeKind.Utc), tehranTz);
+                return groupBy switch
                 {
-                    var data = reportLine.Summary.Replace("--", "-").Split("-").Select(int.Parse).ToList();
-                    date = new DateTime(data[0], data[1], 1).AddDays((data[2] + 1) * -1);
-                }
+                    GroupByOptions.Week => GetPersianWeekStart(local.Date),
+                    GroupByOptions.Month => persianCal.ToDateTime(persianCal.GetYear(local), persianCal.GetMonth(local), 1, 0, 0, 0, 0),
+                    _ => local.Date
+                };
+            }).OrderByDescending(g => g.Key);
 
-                var date1 = date.ToString(dayFormat);
-                var date2 = date.AddDays(6).ToString(dayFormat);
-                reportLine.Summary = $"{date1} - {date2}";
-            }
-            else if (isCorrectDate)
+            allLines = new List<SalesSummaryReportLine>();
+            foreach (var g in grouped)
             {
-                var dateFormat = groupBy switch
+                var orderShippingSum = g.Sum(o => o.OrderShippingExclTax);
+                var orderPaymentFeeSum = g.Sum(o => o.PaymentMethodAdditionalFeeExclTax);
+                var orderTaxSum = g.Sum(o => o.OrderTax);
+                var orderTotalSum = g.Sum(o => o.OrderTotal);
+                var orderRefundedSum = g.Sum(o => o.RefundedAmount);
+                var totalCost = g.Sum(o => costByOrderId.TryGetValue(o.Id, out var c) ? c : 0m);
+                var profit = orderTotalSum - orderShippingSum - orderPaymentFeeSum - orderTaxSum - orderRefundedSum - totalCost;
+
+                var bucketUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(g.Key, DateTimeKind.Unspecified), tehranTz);
+                var summaryLabel = groupBy switch
                 {
-                    GroupByOptions.Day => dayFormat,
-                    GroupByOptions.Month => "MMMM, yyyy",
-                    _ => ""
+                    GroupByOptions.Week => $"{FormatJalaliDay(bucketUtc)} تا {FormatJalaliDay(bucketUtc.AddDays(6))}",
+                    GroupByOptions.Month => FormatJalaliMonth(bucketUtc),
+                    _ => FormatJalaliDay(bucketUtc)
                 };
 
-                reportLine.Summary = date.ToString(dateFormat);
+                allLines.Add(new SalesSummaryReportLine
+                {
+                    Summary = summaryLabel,
+                    SummaryType = (int)groupBy,
+                    NumberOfOrders = g.Count(),
+                    Profit = profit,
+                    ProfitStr = await _priceFormatter.FormatPriceAsync(profit, true, false),
+                    Shipping = await _priceFormatter.FormatShippingPriceAsync(orderShippingSum, true, primaryStoreCurrency, workingLanguageId, false),
+                    Tax = await _priceFormatter.FormatPriceAsync(orderTaxSum, true, false),
+                    OrderTotal = await _priceFormatter.FormatPriceAsync(orderTotalSum, true, false)
+                });
             }
-
-            reportLine.ProfitStr = await _priceFormatter.FormatPriceAsync(reportLine.Profit, true, false);
-            reportLine.Shipping = await _priceFormatter
-                .FormatShippingPriceAsync(Convert.ToDecimal(reportLine.Shipping), true, primaryStoreCurrency, (await _workContext.GetWorkingLanguageAsync()).Id, false);
-            reportLine.Tax = await _priceFormatter.FormatPriceAsync(Convert.ToDecimal(reportLine.Tax), true, false);
-            reportLine.OrderTotal = await _priceFormatter.FormatPriceAsync(Convert.ToDecimal(reportLine.OrderTotal), true, false);
         }
 
-        return report.Result;
+        return new PagedList<SalesSummaryReportLine>(allLines, pageIndex, pageSize);
+    }
+
+    private static DateTime GetPersianWeekStart(DateTime localDate)
+    {
+        // Persian week starts on Saturday (DayOfWeek.Saturday = 6)
+        var diff = ((int)localDate.DayOfWeek - (int)DayOfWeek.Saturday + 7) % 7;
+        return localDate.AddDays(-diff);
     }
 
     /// <summary>

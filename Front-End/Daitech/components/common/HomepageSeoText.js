@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import arrowDown from "../../public/images/icon/arrow-down-orange.svg";
 import { useTopic } from "@/hooks/useTopic";
+import sanitizeHtml from "@/utils/sanitizeHtml";
 
 const DEFAULT_TITLE = "خرید ویدئو پروژکتور";
 const DEFAULT_BODY = `<p>اگر به دنبال خرید پروژکتور برای کلاس درس، اتاق کنفرانس یا سینمای خانگی خود هستید، باید نکات مختلفی را در نظر بگیرید تا بسته به بودجه خود بهترین انتخاب ممکن را داشته باشید. از جمله این ویژگی‌ها می‌توان به کنتراست، رزولوشن، شدت روشنایی و امکانات مختلف دستگاه پرداخت که هر کدام از آن‌ها در قیمت ویدئو پروژکتور موثر هستند.</p><p>علاوه بر مشخصات خود دستگاه، باید به دنبال فروشگاه ویدئو پروژکتوری باشید که محصولات خود را با قیمت مناسب و گارانتی در اختیار شما قرار می‌دهد. برای خرید می‌توانید به صورت حضوری به یک فروشگاه مراجعه کرده و یا از وب سایت‌های معتبر خرید خود را انجام دهید. البته لازم به ذکر است که خرید اینترنتی ویدئو پروژکتور باعث صرفه‌جویی در وقت شما شده و به شما اجازه می‌دهد پیش از خرید، تمام امکانات و مشخصات دستگاه را در سایت بررسی کرده و گزینه‌ای مناسب انتخاب کنید.</p>`;
@@ -45,7 +46,7 @@ export default function HomepageSeoText() {
 
           <div
             className="font-[400] text-[13px] text-[#6F7285] leading-[30px] space-y-2.5 [&_h2]:text-[15px] [&_h2]:font-[600] [&_h2]:text-[#292A33] [&_h2]:mt-4 [&_h3]:text-[14px] [&_h3]:font-[600] [&_h3]:text-[#292A33] [&_h3]:mt-4 [&_strong]:font-[600] [&_strong]:text-[#292A33] [&_a]:text-[#F57313] [&_a]:underline"
-            dangerouslySetInnerHTML={{ __html: bodyHtml }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(bodyHtml) }}
           />
 
           {!expanded && (

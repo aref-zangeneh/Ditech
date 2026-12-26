@@ -110,7 +110,9 @@
                     },
                     y: {
                         display: true,
+                        beginAtZero: true,
                         ticks: {
+                            precision: 0,
                             stepSize: 1
                         },
                         grid: {
@@ -151,13 +153,12 @@
                 success: function (data, textStatus, jqXHR) {
                     for (var i = 0; i < data.length; i++) {
                         osLabels.push(data[i].date);
-                        osData.push(data[i].value);
+                        osData.push(Number(data[i].value) || 0);
                     }
 
                     if (!window.orderStatistics) {
                         osConfig.data.labels = osLabels;
                         osConfig.data.datasets[0].data = osData;
-                        osConfig.data.scales =
                         window.orderStatistics = new Chart(document.getElementById("@prefix-chart").getContext("2d"), osConfig);
                     } else {
                         window.orderStatistics.config.data.labels = osLabels;

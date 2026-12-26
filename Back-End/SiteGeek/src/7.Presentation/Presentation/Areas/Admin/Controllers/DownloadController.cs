@@ -1,4 +1,5 @@
 ﻿using Application.Media.Interfaces;
+using Application.Security;
 using Domain;
 using Domain.Entities.Media;
 using Microsoft.AspNetCore.Mvc;
@@ -15,6 +16,7 @@ namespace Presentation.Areas.Admin.Controllers
         private readonly ILogger _logger;
         private readonly ISiteGeekFileProvider _fileProvider;
         private readonly IWorkContext _workContext;
+        private readonly IPermissionService _permissionService;
 
         #endregion
 
@@ -23,12 +25,14 @@ namespace Presentation.Areas.Admin.Controllers
         public DownloadController(IDownloadService downloadService,
             ILogger logger,
             ISiteGeekFileProvider fileProvider,
-            IWorkContext workContext)
+            IWorkContext workContext,
+            IPermissionService permissionService)
         {
             _downloadService = downloadService;
             _logger = logger;
             _fileProvider = fileProvider;
             _workContext = workContext;
+            _permissionService = permissionService;
         }
 
         #endregion
@@ -37,14 +41,22 @@ namespace Presentation.Areas.Admin.Controllers
 
         public virtual async Task<IActionResult> DownloadFile(Guid downloadGuid)
         {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
+                return AccessDeniedView();
+
             var download = await _downloadService.GetDownloadByGuidAsync(downloadGuid);
             if (download == null)
                 return Content("No download record found with the specified id");
 
-            //A warning (SCS0027 - Open Redirect) from the "Security Code Scan" analyzer may appear at this point. 
-            //In this case, it is not relevant. Url may not be local.
             if (download.UseDownloadUrl)
-                return new RedirectResult(download.DownloadUrl);
+            {
+                if (!Uri.TryCreate(download.DownloadUrl, UriKind.Absolute, out var parsed)
+                    || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+                {
+                    return BadRequest("آدرس دانلود معتبر نیست.");
+                }
+                return new RedirectResult(parsed.ToString());
+            }
 
             //use stored data
             if (download.DownloadBinary == null)
@@ -61,17 +73,20 @@ namespace Presentation.Areas.Admin.Controllers
         }
 
         [HttpPost]
-        //do not validate request token (XSRF)
-        [IgnoreAntiforgeryToken]
         public virtual async Task<IActionResult> SaveDownloadUrl(string downloadUrl)
         {
-            //don't allow to save empty download object
-            if (string.IsNullOrEmpty(downloadUrl))
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
+                return Json(new { success = false, message = "شما دسترسی مجاز برای این عملیات را ندارید." });
+
+            //don't allow to save empty or non-HTTP(S) download object
+            if (string.IsNullOrWhiteSpace(downloadUrl)
+                || !Uri.TryCreate(downloadUrl.Trim(), UriKind.Absolute, out var parsedUri)
+                || (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
             {
                 return Json(new
                 {
                     success = false,
-                    message = "Please enter URL"
+                    message = "لطفاً یک آدرس معتبر با پیشوند http:// یا https:// وارد کنید."
                 });
             }
 
@@ -80,7 +95,7 @@ namespace Presentation.Areas.Admin.Controllers
             {
                 DownloadGuid = Guid.NewGuid(),
                 UseDownloadUrl = true,
-                DownloadUrl = downloadUrl,
+                DownloadUrl = parsedUri.ToString(),
                 IsNew = true
             };
             await _downloadService.InsertDownloadAsync(download);
@@ -93,13 +108,25 @@ namespace Presentation.Areas.Admin.Controllers
         [IgnoreAntiforgeryToken]
         public virtual async Task<IActionResult> AsyncUpload()
         {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
+                return Json(new { success = false, message = "شما دسترسی مجاز برای بارگذاری فایل را ندارید." });
+
             var httpPostedFile = Request.Form.Files.FirstOrDefault();
             if (httpPostedFile == null)
             {
                 return Json(new
                 {
                     success = false,
-                    message = "No file uploaded"
+                    message = "فایلی برای بارگذاری ارسال نشده است."
+                });
+            }
+
+            if (httpPostedFile.Length > 20 * 1024 * 1024)
+            {
+                return Json(new
+                {
+                    success = false,
+                    message = "حجم فایل نباید بیشتر از ۲۰ مگابایت باشد."
                 });
             }
 

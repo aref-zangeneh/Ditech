@@ -7,13 +7,13 @@ import { toPersianDigits } from "./profileDemoData";
 
 const DEFAULT_SELLER = {
   sellerName: "فروشگاه تخصصی دای‌تک (DaiTech)",
-  nationalId: "14009876543",
-  economicCode: "411654321987",
-  registrationNumber: "584120",
+  nationalId: "",
+  economicCode: "",
+  registrationNumber: "",
   province: "تهران",
   city: "تهران",
-  postalCode: "1511943111",
-  address: "تهران، خیابان ولیعصر، بالاتر از میدان ونک، پلاک ۲۵۴۰، واحد ۴",
+  postalCode: "",
+  address: "تهران، میدان ولیعصر، خیابان فلسطین",
   phone: "021-91314014",
   website: "daitech.ir",
   invoiceTitle: "صورتحساب فروش کالا",
@@ -186,9 +186,21 @@ export async function downloadOrderInvoicePdf(orderId, orderNumber) {
     setTimeout(() => window.URL.revokeObjectURL(url), 1500);
     return { ok: true };
   } catch (err) {
+    let serverMsg = "";
+    try {
+      if (err?.response?.data instanceof Blob) {
+        const txt = await err.response.data.text();
+        const parsed = JSON.parse(txt);
+        serverMsg = parsed?.message || "";
+      } else {
+        serverMsg = err?.response?.data?.message || "";
+      }
+    } catch {
+      serverMsg = "";
+    }
     return {
       ok: false,
-      error: err?.response?.data?.message || "دریافت فایل PDF فاکتور با خطا مواجه شد.",
+      error: serverMsg || "دریافت فایل PDF فاکتور با خطا مواجه شد.",
     };
   }
 }

@@ -115,7 +115,7 @@ export default function StoreCatalogView({
     brand: brandParam ? [brandParam] : [],
     tag: tagParam,
     price: { min: initialMin, max: initialMax },
-    inStock: false,
+    inStock: defaultDiscounted,
     hasWarranty: false,
     onlyDiscounted: discountedParam,
   });
@@ -186,7 +186,7 @@ export default function StoreCatalogView({
       brand: [],
       tag: "",
       price: { min: 0, max: undefined },
-      inStock: false,
+      inStock: defaultDiscounted,
       hasWarranty: false,
       onlyDiscounted: defaultDiscounted,
     });

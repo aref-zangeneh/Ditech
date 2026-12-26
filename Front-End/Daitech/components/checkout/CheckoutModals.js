@@ -1047,53 +1047,76 @@ export function GiftCardModal({
         <p className="text-[15px] font-[400] text-[#292A33]">کارت‌های هدیه من</p>
 
         <div className="flex flex-col gap-[16px]">
-          {savedCards.map((card) => (
-            <div
-              key={card.id}
-              className="bg-white border border-[#E6E7EF] rounded-[16px] p-[16px] sm:p-[20px] flex flex-col gap-[36px]"
-            >
-              {/* Top Row: Gift Icon + Title + Green Valid Badge + Expiry */}
-              <div className="flex flex-col gap-[8px]">
-                <div className="flex items-center justify-between gap-[8px]">
-                  <div className="flex items-center gap-[8px]">
-                    <img
-                      src="/images/checkout/gift-card.svg"
-                      alt=""
-                      width={22}
-                      height={18}
-                      className="w-[22px] h-[18px] shrink-0"
-                    />
-                    <span className="text-[13px] font-[400] text-[#292A33]">
-                      {card.title}
+          {savedCards.map((card) => {
+            const rawStatus = String(card.status || "valid").toLowerCase();
+            const isCardValid =
+              rawStatus === "valid" || rawStatus === "معتبر" || rawStatus === "active";
+            const statusLabel =
+              rawStatus === "used"
+                ? "استفاده‌شده"
+                : rawStatus === "expired"
+                ? "منقضی‌شده"
+                : isCardValid
+                ? "معتبر"
+                : card.status;
+            const statusClasses = isCardValid
+              ? "bg-[#14C753]/10 text-[#14C753]"
+              : "bg-[#F1F1FB] text-[#6F7285]";
+            const cardTitle = card.name || card.title || "کارت هدیه دای‌تک";
+            const cardAmount = Number(card.remainingAmount ?? card.amount ?? 0);
+            const cardExpiry = card.expiryDate || card.expiresAt || "بدون محدودیت";
+
+            return (
+              <div
+                key={card.id}
+                className="bg-white border border-[#E6E7EF] rounded-[16px] p-[16px] sm:p-[20px] flex flex-col gap-[36px]"
+              >
+                {/* Top Row: Gift Icon + Title + Status Badge + Expiry */}
+                <div className="flex flex-col gap-[8px]">
+                  <div className="flex items-center justify-between gap-[8px]">
+                    <div className="flex items-center gap-[8px]">
+                      <img
+                        src="/images/checkout/gift-card.svg"
+                        alt=""
+                        width={22}
+                        height={18}
+                        className="w-[22px] h-[18px] shrink-0"
+                      />
+                      <span className="text-[13px] font-[400] text-[#292A33]">
+                        {cardTitle}
+                      </span>
+                    </div>
+                    <span
+                      className={`${statusClasses} h-[24px] px-[8px] rounded-[8px] inline-flex items-center text-[11px] font-[400]`}
+                    >
+                      {statusLabel}
                     </span>
                   </div>
-                  <span className="bg-[#14C753]/10 text-[#14C753] h-[24px] px-[8px] rounded-[8px] inline-flex items-center text-[11px] font-[400]">
-                    {card.status}
-                  </span>
+                  <p className="text-[11px] font-[400] text-[#6F7285] leading-[20px] faNum">
+                    تاریخ انقضا: {cardExpiry}
+                  </p>
                 </div>
-                <p className="text-[11px] font-[400] text-[#6F7285] leading-[20px] faNum">
-                  تاریخ انقضا: {card.expiresAt}
-                </p>
-              </div>
 
-              {/* Bottom: Amount + Orange CTA */}
-              <div className="flex flex-col gap-[16px]">
-                <div className="flex items-baseline justify-end gap-[4px] text-[#F57313]">
-                  <span className="text-[22px] sm:text-[24px] font-[600] leading-none">
-                    {formatPrice(card.amount)}
-                  </span>
-                  <span className="text-[13px] font-[400]">تومان</span>
+                {/* Bottom: Amount + Orange CTA */}
+                <div className="flex flex-col gap-[16px]">
+                  <div className="flex items-baseline justify-end gap-[4px] text-[#F57313]">
+                    <span className="text-[22px] sm:text-[24px] font-[600] leading-none">
+                      {formatPrice(cardAmount)}
+                    </span>
+                    <span className="text-[13px] font-[400]">تومان</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!isCardValid || cardAmount <= 0}
+                    onClick={() => onSelectSavedCard?.(card)}
+                    className="w-full h-[44px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] disabled:bg-[#E6E7EF] disabled:text-[#6F7285] disabled:cursor-not-allowed text-white text-[13px] font-[600] flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    {isCardValid && cardAmount > 0 ? "پرداخت از کارت" : "غیرقابل استفاده"}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onSelectSavedCard?.(card)}
-                  className="w-full h-[44px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] text-white text-[13px] font-[600] flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  پرداخت از کارت
-                </button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </ModalBackdrop>

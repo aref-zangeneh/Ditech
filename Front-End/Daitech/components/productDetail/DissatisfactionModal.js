@@ -43,10 +43,18 @@ export default function DissatisfactionModal({
       return;
     }
     setError("");
-    const ok = await onSubmit?.(text);
-    if (ok !== false) {
-      setReason("");
-      setSubmitted(true);
+    try {
+      const ok = await onSubmit?.(text);
+      if (ok !== false) {
+        setReason("");
+        setSubmitted(true);
+      } else {
+        setError("ثبت بازخورد با خطا مواجه شد. لطفاً مجدداً تلاش کنید.");
+      }
+    } catch (err) {
+      setError(
+        err?.response?.data?.message || "ثبت بازخورد با خطا مواجه شد. لطفاً مجدداً تلاش کنید."
+      );
     }
   };
 

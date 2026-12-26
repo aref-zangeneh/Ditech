@@ -100,14 +100,20 @@ export default function ComparePageView() {
     commitIds(selectedIds.filter((id) => id !== Number(productId)));
   };
 
+  const [cartErrorMsg, setCartErrorMsg] = useState("");
+
   const handleAddToCart = async (productId) => {
     setAddingId(productId);
+    setCartErrorMsg("");
     try {
       await addToCart.mutateAsync({ productId, quantity: 1 });
       setAddedFeedbackId(productId);
       setTimeout(() => setAddedFeedbackId(null), 1800);
-    } catch {
-      // handled silently
+    } catch (err) {
+      setCartErrorMsg(
+        err?.response?.data?.message || "خطا در افزودن محصول به سبد خرید."
+      );
+      setTimeout(() => setCartErrorMsg(""), 3500);
     } finally {
       setAddingId(null);
     }
@@ -139,6 +145,11 @@ export default function ComparePageView() {
       className="w-full max-w-[1340px] mx-auto px-[16px] xl:px-0 pt-[20px] lg:pt-[36px] pb-[60px] lg:pb-[80px] flex flex-col gap-[32px] lg:gap-[48px]"
     >
       {/* Breadcrumb & Top Bar */}
+      {cartErrorMsg && (
+        <div className="bg-red-50 border border-red-200 text-red-600 rounded-[12px] px-4 py-3 text-[13px]">
+          {cartErrorMsg}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav
           aria-label="مسیر صفحه"

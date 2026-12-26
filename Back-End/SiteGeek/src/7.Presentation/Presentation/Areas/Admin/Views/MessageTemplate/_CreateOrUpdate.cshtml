@@ -22,9 +22,14 @@
                     <div class="card-body">
                         @if (Model.Id > 0 && !string.IsNullOrWhiteSpace(Model.Name))
                         {
-                            <div class="margin-bottom">
-                                <em>@T($"Admin.ContentManagement.MessageTemplates.Description.{Model.Name}")</em>
-                            </div>
+                            var descKey = $"Admin.ContentManagement.MessageTemplates.Description.{Model.Name}";
+                            var descText = T(descKey).Text;
+                            if (!string.IsNullOrWhiteSpace(descText) && !string.Equals(descText, descKey, StringComparison.OrdinalIgnoreCase))
+                            {
+                                <div class="margin-bottom">
+                                    <em>@descText</em>
+                                </div>
+                            }
                         }
                         <div class="form-group row">
                             <div class="col-md-3">

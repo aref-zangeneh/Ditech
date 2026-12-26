@@ -921,13 +921,6 @@ public class ProductsController : ControllerBase
             dto.SpecialPriceEndDateUtc = endUtc;
             dto.DiscountEndDateUtc = endUtc;
         }
-        else if (!dto.DiscountEndDateUtc.HasValue && dto.OffPercent.HasValue && dto.OffPercent.Value > 0)
-        {
-            // Synchronized 48-hour promo window for discounted items without an explicit Festival end date
-            var endUtc = DateTime.SpecifyKind(nowUtc.Date.AddDays(2), DateTimeKind.Utc);
-            dto.SpecialPriceEndDateUtc = endUtc;
-            dto.DiscountEndDateUtc = endUtc;
-        }
 
         // Load Custom Highlights & Gift Metadata from GenericAttribute
         var productMetaAttrs = (await _genericAttributeRepository.GetAllAsync(

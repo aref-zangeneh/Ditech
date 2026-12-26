@@ -533,3 +533,30 @@
   - افزودن و اجرای مجموعه تست E2E در `Back-End/SiteGeek/tests/admin_content_excel_delete_confirm.test.mjs` (۹/۹ تست PASS).
   - تست تعاملی مرورگر روی `/Admin/SMSTemplate/List`، `/Admin/MessageTemplate/List`، `/Admin/Product/List` (هر دو مسیر مودال سراسری و دکمه بالای صفحه)، `/Admin/SMS/Create` و `/Admin/FooterSettings` با ۰ خطای کنسول و ۰ خطای HTTP.
 
+---
+
+## ۶۲. رفع جامع تمامی مشکلات گزارش ممیزی کل سیستم (امنیت، بک‌اند، دیتابیس، پنل ادمین و فرانت‌اند)
+
+- **دیتابیس، بوت سرویس API و امنیت پایه (`SiteGeekEngine.cs`, `ApplicationBuilderExtensions.cs`, `ServiceCollectionExtensions.cs`, `Program.cs`, `appsettings.json`, `HealthController.cs`, `DaitechCatalogSeeder.cs`, `DaitechPersianLocalizationSeeder.cs`, `ShippingMethodStateProvinceMappingMigration.cs`):**
+  - تعمیر خودکار ستون‌های جدول `GiftProduct` (`ProductId1`, `ProductId2`, `DisplayOrder` از `citext` به `integer`) که باعث خطای ۵۰۰ در `/api/products/{id}`، `/api/cart` و `/Admin/Product/GiftProductList` می‌شد.
+  - افزودن مایگریشن رسمی `ShippingMethodStateProvinceMappingMigration`، رفع `NullReferenceException` در `StartEngineAsync`، اصلاح Rate Limiter بر پایه IP واقعی کاربر با پالیسی‌های اختصاصی (`auth-strict`, `public-form`, `neshan-proxy`)، افزودن هدرهای امنیتی و هندلر سراسری JSON، حذف نشت جزئیات استثنا در `/api/health`، تنظیم `DisplayFullErrorStack: false` و `AllowedHosts` صریح (شامل `backend` برای پراکسی داخلی داکر).
+- **امنیت API، پرداخت، کیف پول، سبد خرید، احراز هویت و ارسال (`AuthTokenHelper.cs`, `AuthController.cs`, `WalletController.cs`, `CheckoutController.cs`, `StorefrontController.cs`, `OrderInvoiceController.cs`, `AdminPaymentMethodsController.cs`, `BlogsController.cs`, `NeshanMapController.cs`, `ProductsController.cs`, `CorporateSalesController.cs`, `ProductRequestsController.cs`, `ContactController.cs`):**
+  - بستن کامل باگ شارژ رایگان کیف پول (`POST /api/wallet/charge` اکنون نشست پرداخت امضاشده ایجاد کرده و به درگاه هدایت می‌کند + تایید اتمی و Idempotent در `/api/wallet/charge/verify` با `SemaphoreSlim`).
+  - احراز هویت و کنترل مالکیت روی نشست‌های پرداخت سندباکس، عدم تسویه خودکار سفارش‌های آنلاین/اقساطی بدون تایید درگاه، محاسبه زنده قیمت محصول در سبد خرید و ثبت سفارش و محدود کردن ویژگی‌های انتخابی به همان محصول، قفل اتمی `OrderPlacementLock` و جلوگیری از ثبت آدرس یتیم در سفارش‌های ناموفق.
+  - جایگزینی `GUID` مشترک مهمان با کوکی `HttpOnly` امضاشده `dt_guest_sid` (کش‌شده در سطح `HttpContext.Items`) برای جداسازی کامل سبد خرید و فاکتور مهمان‌ها.
+  - باطل‌سازی فوری توکن‌های قبلی JWT در خروج و تغییر رمز (`IatMs <= RevokedBeforeMs`)، الزام تایید OTP برای تغییر شماره موبایل در پروفایل، اتصال ارسال OTP به `ISmsGatewayDispatcher` با سقف تلاش و کول‌داون، محافظت از مهر رسمی فاکتور در `/api/pictures/{id}` با هدرهای `nosniff` و `CSP: sandbox`، مسدودسازی آپلود SVG و بررسی Magic Bytes لوگوها، پاکسازی HTML در `BlogsController`، اتصال روش‌های ارسال به جداول ادمین (با محدودیت تهران برای اکسپرس)، کسر موجودی هدایا، ثبت امتیاز صرفاً پس از تسویه، پذیرش تلفن ثابت در خرید سازمانی و Seed خودکار ۴ مقاله فارسی بلاگ دای‌تک.
+- **پنل ادمین (اکسل، مجوزها، گزارش‌ها، محدودیت پرداخت، نمودارها، ریسپانسیو و فارسی‌سازی):**
+  - تغییر برچسب‌های ارزی اکسل از `(ریال)` به `(تومان)`، ماسک کردن رمزها و کلیدهای حساس در خروجی اکسل، جلوگیری از Formula Injection و مسدود کردن دستکاری مبالغ مالی سفارش در ورود اکسل.
+  - رفع Path Traversal در بکاپ دیتابیس (`MaintenanceService.cs`, `CommonController.cs`)، بازگردانی بررسی مجوز در `PictureController` و `DownloadController` و `QueuedSMSController` و `RoxyFilemanController`، جلوگیری از Open Redirect در `SaveDownloadUrl`، محدودسازی کلیدهای `PreferencesController` و `[NonAction]` کردن `SetAsDefault`.
+  - یکپارچه‌سازی آدرس فروشگاه (`Store.Url` ← `http://localhost:3000`) در `_AdminLayout` و تمامی صفحات ادمین (حذف `localhost:3001` و `ditech.ir`) و پاکسازی برندینگ `سایت‌گیک` و غلط‌های املایی و داده‌های تستی (`اشلق`/`مصطفی`).
+  - بازنویسی `SalesSummaryReportAsync` با تاریخ دقیق شمسی (`PersianCalendar`) و محاسبه صحیح سود همه سفارش‌ها، رفع تکثیر ارقام در `CustomerReportService`، نمایش کامل درگاه‌های داینامیک دای‌تک در `/Admin/Payment/MethodRestrictions`، رفع خطاهای ۴۰۴ در `CustomerUser` و `CurrentWishlists` و بازطراحی `PageNotFound.cshtml`، اصلاح نمودارهای پیشخوان با تاریخ شمسی و مقادیر عددی، اصلاح کارت‌های پروفایل مشتری و باشگاه مشتریان، و رفع اسکرول افقی جداول ادمین در موبایل (`daitech-rtl.css?v=daitech17`).
+- **فرانت‌اند (`Next.js 15` — امنیت XSS، قرارداد DTO، چک‌اوت، کیف پول، سئو و UX):**
+  - ایجاد `src/utils/sanitizeHtml.js` و اعمال روی هر ۵ نقطه `dangerouslySetInnerHTML`.
+  - اصلاح نگاشت فیلدهای علاقه‌مندی‌ها (`favorite.js`)، کارت‌های هدیه (`CheckoutModals.js`)، باشگاه مشتریان (`CartRankingBox.js`, `profile/page.js`)، خرید سازمانی (`CorporateSalesPageView.js`) و حذف داده‌های ساختگی از `orders.js`، `OrderInvoiceModal.js`، `order-response/page.js`، `OrderResponseView.js`، `store/[id]/page.js` و `OffersHeroBanner.js`.
+  - پشتیبانی کامل پرداخت شارژ کیف پول در `/payment/sandbox` و ابطال کش تمام کوئری‌های مرتبط، غیرفعال‌سازی دکمه ثبت سفارش هنگام کمبود موجودی کیف پول یا عدم واجد شرایط بودن BNPL، افزودن دکمه حذف کد تخفیف و کارت هدیه، پاکسازی خودکار توکن منقضی در `axios.js` و حفظ مسیر `redirect` در `/login`.
+  - تبدیل `src/app/layout.js` به Server Component با `metadata` و `viewport` استاندارد (حذف `<title>` تکراری)، افزودن انتخابگر ستاره امتیاز به فرم ثبت دیدگاه، حذف پرکردن ردیف‌های دسته‌بندی با محصولات نامرتبط در `productSlider.js`، اصلاح فونت `.faNum` و حذف فایل‌های مرده بلااستفاده.
+- **تست و تأیید نهایی:**
+  - اجرای ۲۲ تست خودکار یکپارچه روی API، پنل ادمین و SSR فرانت‌اند: **۲۲/۲۲ PASS (۰ خطا)**.
+  - بررسی زنده در مرورگر روی فروشگاه (`http://localhost:3000` در دسکتاپ `1440×900` و موبایل `390×844`) و پنل ادمین (`http://localhost:5002/Admin` در دسکتاپ `1440×900` و موبایل `375×812`): **۱۲/۱۲ PASS با ۰ خطای کنسول، ۰ خطای HTTP و ۰ سرریز افقی**.
+
+

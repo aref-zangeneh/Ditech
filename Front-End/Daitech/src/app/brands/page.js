@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useBrands } from "@/hooks/useBrands";
 import { toPersianDigits } from "@/lib/formatPrice";
+import sanitizeHtml from "@/utils/sanitizeHtml";
 
 export default function BrandsPage() {
   const { data: brands = [], isLoading, isError } = useBrands();
@@ -95,9 +96,9 @@ export default function BrandsPage() {
               </div>
 
               {brand.description && (
-                <p
+                <div
                   className="text-[12px] text-[#6F7285] leading-6 line-clamp-2"
-                  dangerouslySetInnerHTML={{ __html: brand.description }}
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(brand.description) }}
                 />
               )}
 

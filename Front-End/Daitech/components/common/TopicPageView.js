@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useTopic } from "@/hooks/useTopic";
+import sanitizeHtml from "@/utils/sanitizeHtml";
 
 /**
  * Pixel-perfect CMS Text Page Template matching Figma:
@@ -102,7 +103,7 @@ export default function TopicPageView({
         <article className="w-full max-w-[983px] mx-auto px-[14px] sm:px-[24px] lg:px-0">
           <div
             className="text-[#6F7285] text-[13px] font-[400] leading-[30px] text-right flex flex-col gap-[16px] [&_h2]:text-[16px] [&_h2]:font-[600] [&_h2]:text-[#292A33] [&_h2]:leading-[24px] [&_h2]:mt-[14px] first:[&_h2]:mt-0 [&_h3]:text-[15px] [&_h3]:font-[600] [&_h3]:text-[#292A33] [&_h3]:mt-[10px] [&_ul]:list-disc [&_ul]:pr-5 [&_ul]:space-y-2 [&_strong]:font-[600] [&_strong]:text-[#292A33] [&_a]:text-[#F57313] [&_a]:underline"
-            dangerouslySetInnerHTML={{ __html: topic.body }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(topic.body) }}
           />
         </article>
       )}

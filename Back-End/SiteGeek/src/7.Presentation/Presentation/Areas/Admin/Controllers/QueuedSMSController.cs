@@ -80,6 +80,9 @@ namespace Presentation.Areas.Admin.Controllers
         [FormValueRequired("go-to-sms-by-number")]
         public virtual async Task<IActionResult> GoToSMSByNumber(QueuedSMSSearchModel model)
         {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMessageQueue))
+                return AccessDeniedView();
+
             //try to get a queued sms with the specified id
             var queuedSMS = await _queuedSMSService.GetQueuedSMSByIdAsync(model.GoDirectlyToNumber);
             if (queuedSMS == null)
@@ -213,7 +216,7 @@ namespace Presentation.Areas.Admin.Controllers
         public virtual async Task<IActionResult> DeleteSelected(ICollection<int> selectedIds)
         {
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMessageQueue))
-                return AccessDeniedView();
+                return await AccessDeniedDataTablesJson();
 
             if (selectedIds != null)
                 await _queuedSMSService.DeleteQueuedSMSsAsync(await _queuedSMSService.GetQueuedSMSsByIdsAsync(selectedIds.ToArray()));

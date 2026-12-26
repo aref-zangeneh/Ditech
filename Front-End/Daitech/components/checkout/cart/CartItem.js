@@ -184,9 +184,9 @@ export default function CartItem({
   const oldLineTotal = unitOriginal * quantity;
   const hasOff = !isGift && unitOriginal > unitEffective && oldLineTotal > lineTotal;
   const canIncrement =
-    !item.stockQuantity || Number(item.stockQuantity) <= 0
-      ? true
-      : quantity < Number(item.stockQuantity);
+    item.stockQuantity !== undefined && item.stockQuantity !== null
+      ? Number(item.stockQuantity) > 0 && quantity < Number(item.stockQuantity)
+      : true;
 
   const productHref = `/store/${item.productId}`;
   const warrantyText = item.warrantyTitle || "گارانتی خدمات ۲۴ ماهه دای‌تک";

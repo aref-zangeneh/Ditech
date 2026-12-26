@@ -1518,8 +1518,10 @@ public partial class MessageTokenProvider : IMessageTokenProvider
         var product = await _productService.GetProductByIdAsync(subscription.ProductId);
 
         tokens.Add(new Token("BackInStockSubscription.ProductName", product.Name));
-        //var productUrl = await RouteUrlAsync(subscription.StoreId, "Product", new { SeName = await _urlRecordService.GetSeNameAsync(product) });
-        var productShortUrl = "https://ditech.ir" + $"/FBP-{product.Id}";
+        var store = await _storeService.GetStoreByIdAsync(subscription.StoreId) ?? (await _storeService.GetAllStoresAsync()).FirstOrDefault();
+        var baseUrl = (!string.IsNullOrWhiteSpace(store?.Url) && !store.Url.Contains("sitegeek", StringComparison.OrdinalIgnoreCase))
+            ? store.Url.TrimEnd('/') : "https://daitech.ir";
+        var productShortUrl = $"{baseUrl}/store/{product.Id}";
         tokens.Add(new Token("BackInStockSubscription.ProductUrl", productShortUrl, true));
         tokens.Add(new Token("BackInStockSubscription.WarehouseName", subscription.WarehouseId > 0 ? (await _shippingService.GetWarehouseByIdAsync(subscription.WarehouseId)).Name : ""));
 

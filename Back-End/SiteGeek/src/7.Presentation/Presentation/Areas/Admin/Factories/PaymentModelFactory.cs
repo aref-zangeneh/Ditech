@@ -1,11 +1,15 @@
 ﻿using Application.Directory.Interfaces;
 using Application.Localization.Interfaces;
 using Application.Payments.Interfaces;
+using Domain.Entities.Configuration;
+using Domain.Interfaces.Persistence;
 using Framework.Models.Extensions;
+using Newtonsoft.Json;
 using Presentation.Areas.Admin.Infrastructure.Mapper.Extensions;
 using Presentation.Areas.Admin.Models.Directory;
 using Presentation.Areas.Admin.Models.Payments;
 using SharedKernel.Extensions.Data;
+using SharedKernel.Settings.Payment;
 
 namespace Presentation.Areas.Admin.Factories
 {
@@ -14,6 +18,8 @@ namespace Presentation.Areas.Admin.Factories
     /// </summary>
     public partial class PaymentModelFactory : IPaymentModelFactory
     {
+        public const string PaymentRestrictionsSettingKey = "daitech.payment.method.restrictions";
+
         #region Fields
 
         private readonly ICityService _stateProvinceService;
@@ -21,6 +27,8 @@ namespace Presentation.Areas.Admin.Factories
         private readonly IPaymentMethodManager _paymentMethodManager;
         private readonly IPaymentTransactionService _transactionService;
         private readonly ICityService _cityService;
+        private readonly IRepository<Setting> _settingRepository;
+        private readonly IStateProvinceService _provinceService;
 
         #endregion
 
@@ -29,47 +37,35 @@ namespace Presentation.Areas.Admin.Factories
         public PaymentModelFactory(ICityService stateProvinceService,
             ILocalizationService localizationService,
             IPaymentMethodManager paymentMethodManager,
-            ICityService cityService, IPaymentTransactionService transactionService)
+            ICityService cityService,
+            IPaymentTransactionService transactionService,
+            IRepository<Setting> settingRepository,
+            IStateProvinceService provinceService)
         {
             _stateProvinceService = stateProvinceService;
             _localizationService = localizationService;
             _paymentMethodManager = paymentMethodManager;
             _cityService = cityService;
             _transactionService = transactionService;
+            _settingRepository = settingRepository;
+            _provinceService = provinceService;
         }
 
         #endregion
 
         #region Methods
 
-        /// <summary>
-        /// Prepare payment methods model
-        /// </summary>
-        /// <param name="methodsModel">Payment methods model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the payment methods model
-        /// </returns>
         public virtual async Task<PaymentMethodsModel> PreparePaymentMethodsModelAsync(PaymentMethodsModel methodsModel)
         {
             if (methodsModel == null)
                 throw new ArgumentNullException(nameof(methodsModel));
 
-            //prepare nested search models
             await PreparePaymentMethodSearchModelAsync(methodsModel.PaymentsMethod);
             await PreparePaymentMethodRestrictionModelAsync(methodsModel.StatePrevinceId, methodsModel.PaymentMethodRestriction);
 
             return methodsModel;
         }
 
-        /// <summary>
-        /// Prepare paged payment method list model
-        /// </summary>
-        /// <param name="searchModel">Payment method search model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the payment method list model
-        /// </returns>
         public virtual async Task<PaymentMethodListModel> PreparePaymentMethodListModelAsync(PaymentMethodSearchModel searchModel)
         {
             if (searchModel == null)
@@ -103,65 +99,109 @@ namespace Presentation.Areas.Admin.Factories
             return model;
         }
 
-
-        /// <summary>
-        /// Prepare payment method search model
-        /// </summary>
-        /// <param name="searchModel">Payment method search model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the payment method search model
-        /// </returns>
         public virtual Task<PaymentMethodSearchModel> PreparePaymentMethodSearchModelAsync(PaymentMethodSearchModel searchModel)
         {
             if (searchModel == null)
                 throw new ArgumentNullException(nameof(searchModel));
 
-            //prepare page parameters
             searchModel.SetGridPageSize();
 
             return Task.FromResult(searchModel);
         }
 
-        /// <summary>
-        /// Prepare payment method restriction model
-        /// </summary>
-        /// <param name="model">Payment method restriction model</param>
-        /// <returns>
-        /// A task that represents the asynchronous operation
-        /// The task result contains the payment method restriction model
-        /// </returns>
         public virtual async Task<PaymentMethodRestrictionModel> PreparePaymentMethodRestrictionModelAsync(int statePrevinceId, PaymentMethodRestrictionModel model)
         {
             if (model == null)
                 throw new ArgumentNullException(nameof(model));
 
-            var citys = await _cityService.GetCitysByStateProvinceIdAsync(statePrevinceId);
-            model.AvailableCitys = await citys.SelectAwait(async city =>
+            if (statePrevinceId > 0)
             {
-                var cityModel = city.ToModel<CityModel>();
-                //stateProvinceModel.NumberOfStates = (await _cityService.GetCitysByStateProvinceIdAsync(stateProvince.Id))?.Count ?? 0;
+                var citys = await _cityService.GetCitysByStateProvinceIdAsync(statePrevinceId);
+                model.AvailableCitys = citys.Select(city => city.ToModel<CityModel>()).ToList();
+            }
+            else
+            {
+                // Show all Iran provinces when no specific province is selected
+                var provinces = await _provinceService.GetAllStateProvinceAsync(showHidden: true);
+                model.AvailableCitys = provinces.Select(p => new CityModel
+                {
+                    Id = p.Id,
+                    Name = p.Name
+                }).ToList();
+            }
 
-                return cityModel;
-            }).ToListAsync();
+            // Load DaiTech dynamic payment gateways from Setting
+            var pmSetting = (await _settingRepository.GetAllAsync(
+                q => q.Where(s => s.Name.ToLower() == PaymentMethodConfig.SettingKey && s.StoreId == 0)))
+                .FirstOrDefault();
+            var dynamicMethods = PaymentMethodConfig.DeserializeOrDefault(pmSetting?.Value)
+                .OrderBy(m => m.DisplayOrder)
+                .ToList();
+
+            var seenSystemNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var dm in dynamicMethods)
+            {
+                if (string.IsNullOrWhiteSpace(dm.SystemName) || !seenSystemNames.Add(dm.SystemName))
+                    continue;
+                model.AvailablePaymentMethods.Add(new PaymentMethodModel
+                {
+                    FriendlyName = dm.Title,
+                    SystemName = dm.SystemName,
+                    DisplayOrder = dm.DisplayOrder,
+                    IsActive = dm.IsActive
+                });
+            }
 
             foreach (var method in await _paymentMethodManager.LoadActivePaymentMethodsAsync())
             {
-
-                var paymentMethodModel = new PaymentMethodModel
+                var sysName = _paymentMethodManager.GetPaymentMethodSystemName(method);
+                if (string.IsNullOrWhiteSpace(sysName) || !seenSystemNames.Add(sysName))
+                    continue;
+                model.AvailablePaymentMethods.Add(new PaymentMethodModel
                 {
                     FriendlyName = _paymentMethodManager.GetPaymentMethodFriendlyName(method),
-                    SystemName = _paymentMethodManager.GetPaymentMethodSystemName(method),
+                    SystemName = sysName,
                     DisplayOrder = 0,
                     IsActive = _paymentMethodManager.IsPaymentMethodActive(method),
-                    ConfigurationUrl = null,
-                    LogoUrl = null,
                     SupportCapture = method.SupportCapture,
                     SupportPartiallyRefund = method.SupportPartiallyRefund,
                     SupportRefund = method.SupportRefund,
                     SupportVoid = method.SupportVoid,
                     RecurringPaymentType = method.RecurringPaymentType.ToString()
-                };
+                });
+            }
+
+            // Load persisted restriction matrix
+            var restrictionSettingKey = statePrevinceId > 0
+                ? $"{PaymentRestrictionsSettingKey}.province.{statePrevinceId}"
+                : PaymentRestrictionsSettingKey;
+            var restrictionSetting = (await _settingRepository.GetAllAsync(
+                q => q.Where(s => s.Name.ToLower() == restrictionSettingKey && s.StoreId == 0)))
+                .FirstOrDefault();
+            var savedMap = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(restrictionSetting?.Value))
+            {
+                try
+                {
+                    var parsed = JsonConvert.DeserializeObject<Dictionary<string, List<int>>>(restrictionSetting.Value);
+                    if (parsed != null)
+                    {
+                        foreach (var kv in parsed)
+                            savedMap[kv.Key] = new HashSet<int>(kv.Value ?? new List<int>());
+                    }
+                }
+                catch { }
+            }
+
+            foreach (var pm in model.AvailablePaymentMethods)
+            {
+                if (!model.Restricted.ContainsKey(pm.SystemName))
+                    model.Restricted[pm.SystemName] = new Dictionary<int, bool>();
+                savedMap.TryGetValue(pm.SystemName, out var restrictedIds);
+                foreach (var loc in model.AvailableCitys)
+                {
+                    model.Restricted[pm.SystemName][loc.Id] = restrictedIds != null && restrictedIds.Contains(loc.Id);
+                }
             }
 
             return model;

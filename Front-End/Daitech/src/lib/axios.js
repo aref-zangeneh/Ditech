@@ -50,8 +50,12 @@ axiosInstance.interceptors.response.use(
     (error) => {
         if (error.response) {
             const status = error.response.status;
-            if (status === 401) {
-                console.warn('Unauthorized – maybe redirect to login');
+            if (status === 401 && typeof window !== 'undefined') {
+                const hadToken = Boolean(localStorage.getItem('token'));
+                if (hadToken) {
+                    localStorage.removeItem('token');
+                    window.dispatchEvent(new CustomEvent('daitech:auth-expired'));
+                }
             } else if (status === 500) {
                 console.error('Server error:', error.response.data);
             }

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useBlogPost } from "@/hooks/useBlogs";
+import sanitizeHtml from "@/utils/sanitizeHtml";
 
 const FALLBACK_IMAGE = "/images/blog1.png";
 
@@ -117,7 +118,7 @@ export default function BlogDetailPage() {
         {/* Article Rich HTML Body */}
         <div
           className="text-[#292A33] text-[15px] leading-[32px] space-y-4 [&_h2]:text-[18px] [&_h2]:sm:text-[20px] [&_h2]:font-[700] [&_h2]:text-[#292A33] [&_h2]:mt-6 [&_h2]:mb-2 [&_h3]:text-[16px] [&_h3]:font-[600] [&_h3]:mt-4 [&_ul]:list-disc [&_ul]:pr-6 [&_ul]:space-y-2 [&_ol]:list-decimal [&_ol]:pr-6 [&_ol]:space-y-2 [&_strong]:font-[600] [&_strong]:text-[#292A33] [&_img]:rounded-[14px] [&_img]:my-4 [&_img]:max-w-full [&_a]:text-[#F57313] [&_a]:underline"
-          dangerouslySetInnerHTML={{ __html: post.body || "" }}
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.body || "") }}
         />
 
         {/* Store CTA */}
@@ -168,6 +169,11 @@ export default function BlogDetailPage() {
                   <img
                     src={rel.image || FALLBACK_IMAGE}
                     alt={rel.title}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== FALLBACK_IMAGE) {
+                        e.currentTarget.src = FALLBACK_IMAGE;
+                      }
+                    }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>

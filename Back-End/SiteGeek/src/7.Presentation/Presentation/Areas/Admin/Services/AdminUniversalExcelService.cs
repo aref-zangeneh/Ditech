@@ -196,7 +196,7 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
                     }
                     else
                     {
-                        ws.Cells[rowIdx, c + 1].Value = raw;
+                        ws.Cells[rowIdx, c + 1].Value = SanitizeExcelFormulaCell(raw);
                     }
                 }
                 rowIdx++;
@@ -1003,8 +1003,8 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
         {
             "شناسه سفارش", "شماره سفارش", "وضعیت سفارش", "وضعیت پرداخت", "وضعیت ارسال",
             "نام خریدار", "ایمیل خریدار", "شماره تماس", "گیرنده مرسوله", "آدرس ارسال",
-            "جمع کالاها (ریال)", "تخفیف سفارش (ریال)", "تخفیف باشگاه مشتریان (ریال)", "هزینه ارسال (ریال)",
-            "مالیات (ریال)", "مبلغ کل (ریال)", "روش پرداخت", "کد پیگیری تراکنش", "روش ارسال",
+            "جمع کالاها (تومان)", "تخفیف سفارش (تومان)", "تخفیف باشگاه مشتریان (تومان)", "هزینه ارسال (تومان)",
+            "مالیات (تومان)", "مبلغ کل (تومان)", "روش پرداخت", "کد پیگیری تراکنش", "روش ارسال",
             "فاکتور رسمی", "کانال ثبت", "تاریخ ثبت سفارش"
         };
 
@@ -1071,13 +1071,9 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
             ("OrderStatus", new[] { "OrderStatus", "OrderStatusId", "وضعیت سفارش" }),
             ("PaymentStatus", new[] { "PaymentStatus", "PaymentStatusId", "وضعیت پرداخت" }),
             ("ShippingStatus", new[] { "ShippingStatus", "ShippingStatusId", "وضعیت ارسال" }),
-            ("AuthorizationTransactionId", new[] { "AuthorizationTransactionId", "کد پیگیری تراکنش", "شماره تراکنش" }),
             ("ShippingMethod", new[] { "ShippingMethod", "روش ارسال" }),
             ("LegalInvoice", new[] { "LegalInvoice", "فاکتور رسمی" }),
-            ("Channel", new[] { "Channel", "کانال ثبت" }),
-            ("OrderDiscount", new[] { "OrderDiscount", "تخفیف سفارش", "تخفیف سفارش (ریال)" }),
-            ("OrderShippingInclTax", new[] { "OrderShippingInclTax", "هزینه ارسال", "هزینه ارسال (ریال)" }),
-            ("OrderTotal", new[] { "OrderTotal", "مبلغ کل", "مبلغ کل (ریال)" })
+            ("Channel", new[] { "Channel", "کانال ثبت" })
         };
 
         using var xl = new ExcelPackage(excelStream);
@@ -1161,17 +1157,12 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
                     }
                 }
 
-                if (colMap.ContainsKey("AuthorizationTransactionId"))
-                    order.AuthorizationTransactionId = ReadCell(ws, r, colMap, "AuthorizationTransactionId") ?? string.Empty;
                 if (colMap.ContainsKey("ShippingMethod"))
                     order.ShippingMethod = ReadCell(ws, r, colMap, "ShippingMethod") ?? string.Empty;
                 if (colMap.ContainsKey("Channel"))
                     order.Channel = ReadCell(ws, r, colMap, "Channel") ?? string.Empty;
 
                 TryApplyBool(ws, r, colMap, "LegalInvoice", "فاکتور رسمی", v => order.LegalInvoice = v, rowErrors);
-                TryApplyDecimal(ws, r, colMap, "OrderDiscount", "تخفیف سفارش", v => order.OrderDiscount = v, rowErrors, allowNegative: false);
-                TryApplyDecimal(ws, r, colMap, "OrderShippingInclTax", "هزینه ارسال", v => order.OrderShippingInclTax = v, rowErrors, allowNegative: false);
-                TryApplyDecimal(ws, r, colMap, "OrderTotal", "مبلغ کل", v => order.OrderTotal = v, rowErrors, allowNegative: false);
 
                 if (rowErrors.Count > 0)
                 {
@@ -1190,6 +1181,9 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
         }
 
         await _cacheManager.RemoveByPrefixAsync(SiteGeekEntityCacheDefaults<Order>.Prefix);
+        var activitySvc = _sp.GetService<Application.Logging.ICustomerActivityService>();
+        if (activitySvc != null && report.UpdatedCount > 0)
+            await activitySvc.InsertActivityAsync("EditOrder", $"به‌روزرسانی گروهی {report.UpdatedCount} سفارش از طریق اکسل");
         FinalizeReport(report);
         return report;
     }
@@ -2166,11 +2160,16 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
             {
                 for (var c = 0; c < props.Count; c++)
                 {
-                    var val = props[c].GetValue(entity);
-                    if (val is Guid g)
+                    var prop = props[c];
+                    var val = prop.GetValue(entity);
+                    if (ShouldMaskSensitiveCell(entity, prop.Name))
+                        ws.Cells[row, c + 1].Value = MaskedSecretPlaceholder;
+                    else if (val is Guid g)
                         ws.Cells[row, c + 1].Value = g.ToString();
                     else if (val != null && val.GetType().IsEnum)
                         ws.Cells[row, c + 1].Value = val.ToString();
+                    else if (val is string s)
+                        ws.Cells[row, c + 1].Value = SanitizeExcelFormulaCell(s);
                     else
                         ws.Cells[row, c + 1].Value = val;
                 }
@@ -2332,6 +2331,10 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
 
                     var cellObj = ws.Cells[r, colIdx].Value;
                     var cellText = ws.Cells[r, colIdx].Text?.Trim();
+
+                    // Never overwrite masked secrets on re-import
+                    if (string.Equals(cellText, MaskedSecretPlaceholder, StringComparison.Ordinal))
+                        continue;
 
                     if (!TryAssignPropertyValue(entity!, prop, cellObj, cellText, headerName, out var err))
                         rowErrors.Add(err!);
@@ -2629,6 +2632,39 @@ public partial class AdminUniversalExcelService : IAdminUniversalExcelService
         var cleaned = new string((name ?? "گزارش").Where(ch => !invalid.Contains(ch)).ToArray()).Trim();
         if (string.IsNullOrWhiteSpace(cleaned)) cleaned = "گزارش";
         return cleaned.Length > 31 ? cleaned[..31] : cleaned;
+    }
+
+    private const string MaskedSecretPlaceholder = "••••••••";
+
+    private static bool ShouldMaskSensitiveCell(object entity, string propertyName)
+    {
+        if (entity is EmailAccount && propertyName.Equals("Password", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (entity is SMSAccount && (propertyName.Equals("Token", StringComparison.OrdinalIgnoreCase)
+            || propertyName.Equals("Password", StringComparison.OrdinalIgnoreCase)
+            || propertyName.Equals("ApiKey", StringComparison.OrdinalIgnoreCase)
+            || propertyName.Equals("ApiToken", StringComparison.OrdinalIgnoreCase)))
+            return true;
+        if (entity is Setting setting && propertyName.Equals("Value", StringComparison.OrdinalIgnoreCase))
+        {
+            var n = (setting.Name ?? string.Empty).ToLowerInvariant();
+            if (n.Contains("password") || n.Contains("secret") || n.Contains("apikey") || n.Contains("api_key")
+                || n.Contains("token") || n.Contains("privatekey") || n.Contains("neshan")
+                || n.Contains("paymentmethods") || n.Contains("smsproviderconfig"))
+                return true;
+        }
+        return false;
+    }
+
+    private static string SanitizeExcelFormulaCell(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        var first = value[0];
+        if (first == '=' || first == '+' || first == '@' || first == '\t' || first == '\r')
+            return "'" + value;
+        if (first == '-' && !decimal.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out _))
+            return "'" + value;
+        return value;
     }
 
     private static bool IsLikelyCodeOrPhoneHeader(string header)

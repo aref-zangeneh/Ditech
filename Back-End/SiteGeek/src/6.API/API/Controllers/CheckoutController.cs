@@ -3,11 +3,14 @@ using Domain.Entities.Catalog;
 using Domain.Entities.Common;
 using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
+using Domain.Entities.Directory;
 using Domain.Entities.Discounts;
 using Domain.Entities.Discounts.Enums;
 using Domain.Entities.Guaranties;
 using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
+using Domain.Entities.PickupInSStore;
+using Domain.Entities.Shipping;
 using Domain.Entities.Wallet;
 using Domain.Entities.Wallet.Enums;
 using Domain.Interfaces.Persistence;
@@ -16,6 +19,7 @@ using Newtonsoft.Json;
 using SharedKernel.Settings.Integrations;
 using SharedKernel.Settings.Orders;
 using SharedKernel.Settings.Payment;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -33,11 +37,18 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<Guaranty> _guarantyRepository;
     private readonly IRepository<ProductPicture> _productPictureRepository;
     private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
+    private readonly IRepository<ProductAttributeMapping> _productAttributeMappingRepository;
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
     private readonly IRepository<Order> _orderRepository;
     private readonly IRepository<OrderItem> _orderItemRepository;
     private readonly IRepository<Discount> _discountRepository;
     private readonly IRepository<DiscountProductMapping> _discountProductMappingRepository;
+    private readonly IRepository<DiscountUsageHistory> _discountUsageRepository;
+    private readonly IRepository<ShippingMethod> _shippingMethodRepository;
+    private readonly IRepository<ShippingByWeightByTotalRecord> _shippingRateRepository;
+    private readonly IRepository<ShippingMethodStateProvinceMapping> _shippingRestrictionRepository;
+    private readonly IRepository<StorePickupPoint> _pickupPointRepository;
+    private readonly IRepository<StateProvince> _stateProvinceRepository;
     private readonly IRepository<GiftCard> _giftCardRepository;
     private readonly IRepository<GiftCardUsageHistory> _giftCardUsageRepository;
     private readonly IRepository<RewardPointsHistory> _rewardPointsRepository;
@@ -47,6 +58,10 @@ public class CheckoutController : ControllerBase
     private readonly IRepository<Setting> _settingRepository;
     private readonly IRepository<GenericAttribute> _genericAttributeRepository;
     private readonly IConfiguration _configuration;
+    private readonly IHostEnvironment _env;
+
+    private static readonly SemaphoreSlim OrderPlacementLock = new(1, 1);
+    private const string GuestSessionCookieName = "dt_guest_sid";
 
     private static readonly List<ShippingMethodOption> ShippingMethods = new()
     {
@@ -77,11 +92,18 @@ public class CheckoutController : ControllerBase
         IRepository<Guaranty> guarantyRepository,
         IRepository<ProductPicture> productPictureRepository,
         IRepository<ProductAttributeValue> productAttributeValueRepository,
+        IRepository<ProductAttributeMapping> productAttributeMappingRepository,
         IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
         IRepository<Order> orderRepository,
         IRepository<OrderItem> orderItemRepository,
         IRepository<Discount> discountRepository,
         IRepository<DiscountProductMapping> discountProductMappingRepository,
+        IRepository<DiscountUsageHistory> discountUsageRepository,
+        IRepository<ShippingMethod> shippingMethodRepository,
+        IRepository<ShippingByWeightByTotalRecord> shippingRateRepository,
+        IRepository<ShippingMethodStateProvinceMapping> shippingRestrictionRepository,
+        IRepository<StorePickupPoint> pickupPointRepository,
+        IRepository<StateProvince> stateProvinceRepository,
         IRepository<GiftCard> giftCardRepository,
         IRepository<GiftCardUsageHistory> giftCardUsageRepository,
         IRepository<RewardPointsHistory> rewardPointsRepository,
@@ -90,7 +112,8 @@ public class CheckoutController : ControllerBase
         IRepository<GiftProduct> giftProductRepository,
         IRepository<Setting> settingRepository,
         IRepository<GenericAttribute> genericAttributeRepository,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment env)
     {
         _customerRepository = customerRepository;
         _addressRepository = addressRepository;
@@ -100,11 +123,18 @@ public class CheckoutController : ControllerBase
         _guarantyRepository = guarantyRepository;
         _productPictureRepository = productPictureRepository;
         _productAttributeValueRepository = productAttributeValueRepository;
+        _productAttributeMappingRepository = productAttributeMappingRepository;
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
         _orderRepository = orderRepository;
         _orderItemRepository = orderItemRepository;
         _discountRepository = discountRepository;
         _discountProductMappingRepository = discountProductMappingRepository;
+        _discountUsageRepository = discountUsageRepository;
+        _shippingMethodRepository = shippingMethodRepository;
+        _shippingRateRepository = shippingRateRepository;
+        _shippingRestrictionRepository = shippingRestrictionRepository;
+        _pickupPointRepository = pickupPointRepository;
+        _stateProvinceRepository = stateProvinceRepository;
         _giftCardRepository = giftCardRepository;
         _giftCardUsageRepository = giftCardUsageRepository;
         _rewardPointsRepository = rewardPointsRepository;
@@ -114,6 +144,7 @@ public class CheckoutController : ControllerBase
         _settingRepository = settingRepository;
         _genericAttributeRepository = genericAttributeRepository;
         _configuration = configuration;
+        _env = env;
     }
 
     private async Task<List<PaymentMethodConfig>> LoadConfiguredPaymentMethodsAsync()
@@ -258,9 +289,29 @@ public class CheckoutController : ControllerBase
                 return authCustomer;
         }
 
-        var rawGuid = Request.Headers["X-Guest-Id"].FirstOrDefault();
-        if (!Guid.TryParse(rawGuid, out var guestGuid))
-            guestGuid = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        Guid guestGuid = Guid.Empty;
+        var signedCookie = Request.Cookies[GuestSessionCookieName];
+        var verifiedCookieGuid = AuthTokenHelper.VerifyGuestToken(signedCookie, _configuration);
+        if (verifiedCookieGuid.HasValue)
+        {
+            guestGuid = verifiedCookieGuid.Value;
+        }
+        else
+        {
+            var rawGuid = Request.Headers["X-Guest-Id"].FirstOrDefault();
+            if (Guid.TryParse(rawGuid, out var parsed) && parsed != Guid.Empty && parsed != Guid.Parse("11111111-1111-1111-1111-111111111111"))
+                guestGuid = parsed;
+            else
+                guestGuid = Guid.NewGuid();
+
+            Response.Cookies.Append(GuestSessionCookieName, AuthTokenHelper.SignGuestToken(guestGuid, _configuration), new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Expires = DateTimeOffset.UtcNow.AddDays(30)
+            });
+        }
 
         var existing = (await _customerRepository.GetAllAsync(
             q => q.Where(c => c.CustomerGuid == guestGuid && !c.Deleted),
@@ -282,6 +333,43 @@ public class CheckoutController : ControllerBase
         };
         await _customerRepository.InsertAsync(guest, publishEvent: false);
         return guest;
+    }
+
+    private async Task<bool> IsCallerAuthorizedForOrderAsync(Order order)
+    {
+        var authCustomerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
+        if (authCustomerId.HasValue)
+        {
+            if (authCustomerId.Value == order.CustomerId)
+                return true;
+            var cust = await _customerRepository.GetByIdAsync(authCustomerId.Value, includeDeleted: false);
+            if (cust != null && cust.Active && !cust.Deleted)
+            {
+                var roleRepo = HttpContext.RequestServices.GetService<IRepository<CustomerRole>>();
+                var roleMapRepo = HttpContext.RequestServices.GetService<IRepository<CustomerCustomerRoleMapping>>();
+                if (roleRepo != null && roleMapRepo != null)
+                {
+                    var adminRoleIds = (await roleRepo.GetAllAsync(q => q.Where(r => r.SystemName == "Administrators" && r.Active)))
+                        .Select(r => r.Id).ToHashSet();
+                    var mappings = await roleMapRepo.GetAllAsync(q => q.Where(m => m.CustomerId == cust.Id));
+                    if (mappings.Any(m => adminRoleIds.Contains(m.CustomerRoleId)))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        var signedCookie = Request.Cookies[GuestSessionCookieName];
+        var verifiedGuest = AuthTokenHelper.VerifyGuestToken(signedCookie, _configuration);
+        if (verifiedGuest.HasValue)
+        {
+            var guestCustomer = (await _customerRepository.GetAllAsync(
+                q => q.Where(c => c.CustomerGuid == verifiedGuest.Value && !c.Deleted),
+                includeDeleted: false)).FirstOrDefault();
+            return guestCustomer != null && guestCustomer.Id == order.CustomerId;
+        }
+
+        return false;
     }
 
     #region Addresses (Ship To / Delivery Recipients)
@@ -469,14 +557,125 @@ public class CheckoutController : ControllerBase
 
     #region Shipping & Coupon
 
-    [HttpGet("/api/checkout/shipping-methods")]
-    public IActionResult GetShippingMethods([FromQuery] string? province = null, [FromQuery] string? city = null)
+    private async Task<List<ShippingMethodOption>> LoadDynamicShippingMethodsAsync(string? province, string? city, decimal orderSubtotal = 0m, decimal totalWeight = 0m)
     {
         var allowTehran = IsTehranDestination(province, city);
-        var filtered = ShippingMethods
-            .Where(m => !m.TehranOnly || allowTehran)
-            .ToList();
-        return Ok(new { methods = filtered });
+
+        try
+        {
+            var dbMethods = (await _shippingMethodRepository.GetAllAsync(q => q.OrderBy(m => m.DisplayOrder).ThenBy(m => m.Id))).ToList();
+            if (dbMethods.Count > 0)
+            {
+                var provinces = (await _stateProvinceRepository.GetAllAsync(q => q)).ToList();
+                var matchedProvince = !string.IsNullOrWhiteSpace(province)
+                    ? provinces.FirstOrDefault(p =>
+                        string.Equals(p.Name?.Trim(), province.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                        (p.Name != null && province.Trim().Contains(p.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    : null;
+
+                var restrictedMethodIds = new HashSet<int>();
+                if (matchedProvince != null)
+                {
+                    var restrictions = await _shippingRestrictionRepository.GetAllAsync(
+                        q => q.Where(r => r.StateProvinceId == matchedProvince.Id));
+                    restrictedMethodIds = restrictions.Select(r => r.ShippingMethodId).ToHashSet();
+                }
+
+                var rateRules = (await _shippingRateRepository.GetAllAsync(q => q)).ToList();
+                var dynamicOptions = new List<ShippingMethodOption>();
+
+                foreach (var sm in dbMethods)
+                {
+                    if (restrictedMethodIds.Contains(sm.Id))
+                        continue;
+
+                    var nameLower = (sm.Name ?? string.Empty).Trim().ToLowerInvariant();
+                    var isTehranOnly = nameLower.Contains("تهران") || nameLower.Contains("پیک") || nameLower.Contains("اکسپرس") || nameLower.Contains("express");
+                    if (isTehranOnly && !allowTehran)
+                        continue;
+
+                    var slugId = nameLower.Contains("تیپاکس") || nameLower.Contains("tipax") ? "tipax"
+                        : isTehranOnly ? "express"
+                        : nameLower.Contains("پست") || nameLower.Contains("post") || nameLower.Contains("ground") ? "post"
+                        : nameLower.Contains("حضوری") || nameLower.Contains("pickup") ? "pickup"
+                        : $"method-{sm.Id}";
+
+                    // Compute cost from Admin ShippingByWeightByTotalRecord rules if configured
+                    var matchingRule = rateRules
+                        .Where(r => r.ShippingMethodId == sm.Id
+                            && (r.StateProvinceId == 0 || (matchedProvince != null && r.StateProvinceId == matchedProvince.Id))
+                            && (r.WeightTo == 0 || (totalWeight >= r.WeightFrom && totalWeight <= r.WeightTo))
+                            && (r.OrderSubtotalTo == 0 || (orderSubtotal >= r.OrderSubtotalFrom && orderSubtotal <= r.OrderSubtotalTo)))
+                        .OrderByDescending(r => r.StateProvinceId > 0 ? 1 : 0)
+                        .FirstOrDefault();
+
+                    decimal cost;
+                    if (matchingRule != null)
+                    {
+                        cost = matchingRule.AdditionalFixedCost
+                            + (matchingRule.RatePerWeightUnit * Math.Max(0m, totalWeight - matchingRule.LowerWeightLimit))
+                            + Math.Round(orderSubtotal * matchingRule.PercentageRateOfSubtotal / 100m, 0);
+                    }
+                    else
+                    {
+                        cost = slugId switch
+                        {
+                            "express" => 200000m,
+                            "post" => 100000m,
+                            _ => 0m
+                        };
+                    }
+
+                    var title = sm.Name switch
+                    {
+                        "Ground" => "ارسال با پست پیشتاز",
+                        "Next Day Air" => "اکسپرس ویژه تهران",
+                        "2nd Day Air" => "ارسال با تیپاکس",
+                        _ => sm.Name ?? "ارسال استاندارد"
+                    };
+                    var desc = !string.IsNullOrWhiteSpace(sm.Description)
+                        ? sm.Description
+                        : (slugId == "tipax" ? "پرداخت هزینه ارسال هنگام تحویل (پس‌کرایه)"
+                            : slugId == "express" ? "تحویل فوری همان‌روز با پیک اختصاصی دای‌تک"
+                            : "تحویل ۲ تا ۴ روز کاری در سراسر کشور");
+
+                    dynamicOptions.Add(new ShippingMethodOption(slugId, title, desc, Math.Max(0m, cost), isTehranOnly));
+                }
+
+                // Append configured StorePickupPoints if not already present
+                var pickupPoints = (await _pickupPointRepository.GetAllAsync(q => q.OrderBy(p => p.DisplayOrder))).ToList();
+                if (pickupPoints.Count > 0 && !dynamicOptions.Any(o => o.Id == "pickup"))
+                {
+                    var pp = pickupPoints[0];
+                    dynamicOptions.Add(new ShippingMethodOption(
+                        "pickup",
+                        string.IsNullOrWhiteSpace(pp.Name) ? "تحویل حضوری از فروشگاه دای‌تک" : pp.Name,
+                        string.IsNullOrWhiteSpace(pp.Description) ? "رایگان — مراجعه حضوری با کد سفارش" : pp.Description,
+                        Math.Max(0m, pp.PickupFee),
+                        false));
+                }
+                else if (!dynamicOptions.Any(o => o.Id == "pickup"))
+                {
+                    dynamicOptions.Add(ShippingMethods.First(s => s.Id == "pickup"));
+                }
+
+                if (dynamicOptions.Count > 0)
+                    return dynamicOptions;
+            }
+        }
+        catch
+        {
+            // Fall through to default options if DB shipping tables are unavailable
+        }
+
+        return ShippingMethods.Where(m => !m.TehranOnly || allowTehran).ToList();
+    }
+
+    [HttpGet("/api/checkout/shipping-methods")]
+    public async Task<IActionResult> GetShippingMethods([FromQuery] string? province = null, [FromQuery] string? city = null, [FromQuery] decimal subtotal = 0m)
+    {
+        var methods = await LoadDynamicShippingMethodsAsync(province, city, subtotal);
+        return Ok(new { methods });
     }
 
     [HttpPost("/api/checkout/validate-coupon")]
@@ -486,8 +685,9 @@ public class CheckoutController : ControllerBase
         if (string.IsNullOrWhiteSpace(code))
             return BadRequest(new { message = "لطفاً کد تخفیف را وارد کنید." });
 
+        var customer = await ResolveCustomerAsync();
         var subtotal = request?.Subtotal ?? 0m;
-        var (discount, amount, error) = await EvaluateCouponAsync(code, subtotal);
+        var (discount, amount, error) = await EvaluateCouponAsync(code, subtotal, customer.Id);
         if (discount == null)
             return BadRequest(new { message = error });
 
@@ -501,7 +701,7 @@ public class CheckoutController : ControllerBase
         });
     }
 
-    private async Task<(Discount? Discount, decimal Amount, string Error)> EvaluateCouponAsync(string code, decimal subtotal)
+    private async Task<(Discount? Discount, decimal Amount, string Error)> EvaluateCouponAsync(string code, decimal subtotal, int customerId = 0)
     {
         var now = DateTime.UtcNow;
         var discount = (await _discountRepository.GetAllAsync(
@@ -511,11 +711,35 @@ public class CheckoutController : ControllerBase
         if (discount == null)
             return (null, 0m, "کد تخفیف واردشده معتبر نیست.");
 
+        if (!discount.IsActive)
+            return (null, 0m, "این کد تخفیف در حال حاضر غیرفعال است.");
+
         if (discount.StartDateUtc.HasValue && discount.StartDateUtc.Value > now)
             return (null, 0m, "زمان استفاده از این کد تخفیف هنوز فرا نرسیده است.");
 
         if (discount.EndDateUtc.HasValue && discount.EndDateUtc.Value < now)
             return (null, 0m, "مهلت استفاده از این کد تخفیف به پایان رسیده است.");
+
+        // Enforce DiscountLimitation (NTimesOnly / NTimesPerCustomer)
+        if (discount.DiscountLimitationId == (int)DiscountLimitationType.NTimesOnly && discount.LimitationTimes > 0)
+        {
+            var totalUses = (await _discountUsageRepository.GetAllAsync(
+                q => q.Where(u => u.DiscountId == discount.Id))).Count;
+            if (totalUses >= discount.LimitationTimes)
+                return (null, 0m, "سقف تعداد مجاز استفاده از این کد تخفیف تکمیل شده است.");
+        }
+        else if (discount.DiscountLimitationId == (int)DiscountLimitationType.NTimesPerCustomer && discount.LimitationTimes > 0 && customerId > 0)
+        {
+            var customerOrderIds = (await _orderRepository.GetAllAsync(
+                q => q.Where(o => o.CustomerId == customerId && !o.Deleted),
+                includeDeleted: false)).Select(o => o.Id).ToHashSet();
+            var customerUses = customerOrderIds.Count > 0
+                ? (await _discountUsageRepository.GetAllAsync(
+                    q => q.Where(u => u.DiscountId == discount.Id && customerOrderIds.Contains(u.OrderId)))).Count
+                : 0;
+            if (customerUses >= discount.LimitationTimes)
+                return (null, 0m, "شما قبلاً حداکثر دفعات مجاز از این کد تخفیف استفاده کرده‌اید.");
+        }
 
         decimal amount;
         if (discount.UsePercentage)
@@ -735,10 +959,15 @@ public class CheckoutController : ControllerBase
             tierName = "سطح نقره‌ای";
             tierDiscount = subtotal >= 1_000_000m ? 150_000m : 0m;
         }
-        else
+        else if (pointsBalance >= 100)
         {
             tierName = "سطح برنزی";
             tierDiscount = subtotal >= 1_000_000m ? 50_000m : 0m;
+        }
+        else
+        {
+            tierName = "سطح برنزی";
+            tierDiscount = 0m;
         }
 
         var estimatedPoints = productPointsSum.HasValue && productPointsSum.Value > 0
@@ -907,9 +1136,13 @@ public class CheckoutController : ControllerBase
         if (!string.IsNullOrWhiteSpace(billZip) && !Regex.IsMatch(billZip, @"^\d{10}$"))
             return BadRequest(new { message = "کد پستی صورت‌حساب باید دقیقاً ۱۰ رقم باشد." });
 
-        // ALWAYS clone dedicated immutable Shipping & Billing snapshot rows (NOT mapped in CustomerAddressMapping)
-        // so future profile edits or address edits/deletions NEVER alter historical orders or tax invoices!
-        var shippingAddress = await InsertUnmappedAddressAsync(new Address
+        // Prepare immutable Shipping & Billing snapshot entities in memory first; insert ONLY after all stock/coupon/giftcard/wallet checks pass!
+        var srcGeoMap = await LoadAddressGeoMapAsync(new[] { sourceShippingAddress.Id });
+        var shipGeo = srcGeoMap.TryGetValue(sourceShippingAddress.Id, out var sg)
+            ? sg
+            : NormalizeGeoCoords(shipInput?.Latitude, shipInput?.Longitude);
+
+        var shippingAddress = new Address
         {
             FirstName = sourceShippingAddress.FirstName ?? string.Empty,
             LastName = sourceShippingAddress.LastName ?? string.Empty,
@@ -925,16 +1158,9 @@ public class CheckoutController : ControllerBase
             NationalCode = sourceShippingAddress.NationalCode ?? string.Empty,
             CustomAttributes = string.Empty,
             CreatedOnUtc = DateTime.UtcNow
-        });
+        };
 
-        var srcGeoMap = await LoadAddressGeoMapAsync(new[] { sourceShippingAddress.Id });
-        var shipGeo = srcGeoMap.TryGetValue(sourceShippingAddress.Id, out var sg)
-            ? sg
-            : NormalizeGeoCoords(shipInput?.Latitude, shipInput?.Longitude);
-        if (shipGeo.HasValue)
-            await SaveAddressGeoAsync(shippingAddress.Id, shipGeo.Value.Lat, shipGeo.Value.Lng);
-
-        var billingAddress = await InsertUnmappedAddressAsync(new Address
+        var billingAddress = new Address
         {
             FirstName = buyerFirstName,
             LastName = buyerLastName,
@@ -950,7 +1176,11 @@ public class CheckoutController : ControllerBase
             NationalCode = buyerNationalCode,
             CustomAttributes = string.Empty,
             CreatedOnUtc = DateTime.UtcNow
-        });
+        };
+
+        await OrderPlacementLock.WaitAsync();
+        try
+        {
 
         var billingSnapshot = new OrderBillingSnapshot
         {
@@ -1048,12 +1278,29 @@ public class CheckoutController : ControllerBase
                 mappedDisc = Math.Min(p.Price, mappedDisc);
             }
 
+            // Recompute LIVE price from current product price, active discount, and validated variant adjustments (never trust stale CurrentPrice!)
             var discountedBasePrice = mappedDisc > 0m ? Math.Max(0m, p.Price - mappedDisc) : p.Price;
-            var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
-                ? item.CurrentPrice.Value
-                : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
-                    ? matchedCombo.OverriddenPrice.Value
-                    : discountedBasePrice);
+            decimal liveVariantAdj = 0m;
+            if (valueIds.Count > 0)
+            {
+                var validProdMappings = (await _productAttributeMappingRepository.GetAllAsync(
+                    q => q.Where(m => m.ProductId == p.Id))).Select(m => m.Id).ToHashSet();
+                foreach (var vid in valueIds)
+                {
+                    if (attrValuesMap.TryGetValue(vid, out var av) && validProdMappings.Contains(av.ProductAttributeMappingId))
+                    {
+                        liveVariantAdj += av.PriceAdjustmentUsePercentage
+                            ? p.Price * av.PriceAdjustment / 100m
+                            : av.PriceAdjustment;
+                    }
+                }
+            }
+            var unitPrice = matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
+                ? matchedCombo.OverriddenPrice.Value
+                : Math.Max(0m, discountedBasePrice + liveVariantAdj);
+
+            if (unitPrice <= 0m)
+                return BadRequest(new { message = $"قیمت محصول «{p.Name}» نامعتبر است و امکان ثبت سفارش وجود ندارد." });
 
             var baseOldPrice = matchedCombo?.OldPrice.HasValue == true && matchedCombo.OldPrice.Value > 0
                 ? matchedCombo.OldPrice.Value
@@ -1070,9 +1317,13 @@ public class CheckoutController : ControllerBase
             preparedItems.Add((item, p, matchedCombo, unitPrice, oldPrice, attrDesc));
         }
 
-        // Shipping fee (enforce Tehran-only restriction on Express courier)
-        var shipOption = ShippingMethods.FirstOrDefault(s =>
-            string.Equals(s.Id, request.ShippingMethodId, StringComparison.OrdinalIgnoreCase)) ?? ShippingMethods[0];
+        // Shipping fee resolved dynamically from Admin shipping methods / weight rules / provincial restrictions
+        var totalOrderWeight = preparedItems.Sum(x => x.Product.Weight * x.Cart.Quantity);
+        var availableShipMethods = await LoadDynamicShippingMethodsAsync(shippingAddress.County, shippingAddress.City, subtotal, totalOrderWeight);
+        var shipOption = availableShipMethods.FirstOrDefault(s =>
+            string.Equals(s.Id, request.ShippingMethodId, StringComparison.OrdinalIgnoreCase))
+            ?? availableShipMethods.FirstOrDefault()
+            ?? ShippingMethods[0];
         if (shipOption.TehranOnly && !IsTehranDestination(shippingAddress.County, shippingAddress.City))
             return BadRequest(new { message = "روش «اکسپرس ویژه تهران» فقط برای آدرس‌های استان تهران قابل انتخاب است." });
         var shippingCost = shipOption.Cost;
@@ -1123,12 +1374,14 @@ public class CheckoutController : ControllerBase
             : 0m;
 
         // Optional coupon discount
+        Discount? appliedCoupon = null;
         decimal couponDiscount = 0m;
         if (!string.IsNullOrWhiteSpace(request.CouponCode))
         {
-            var (discount, amount, error) = await EvaluateCouponAsync(request.CouponCode, subtotal);
+            var (discount, amount, error) = await EvaluateCouponAsync(request.CouponCode, subtotal, customer.Id);
             if (discount == null)
                 return BadRequest(new { message = error });
+            appliedCoupon = discount;
             couponDiscount = amount;
         }
 
@@ -1221,15 +1474,19 @@ public class CheckoutController : ControllerBase
         if (selectedConfig != null)
         {
             paymentSystemName = selectedConfig.SystemName;
-            if (isSandboxRedirect || selectedConfig.Category == "offline")
+            var isConfigWallet = string.Equals(selectedConfig.SystemName, "Payments.Wallet", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(selectedConfig.ProviderType, "wallet", StringComparison.OrdinalIgnoreCase);
+
+            if (isConfigWallet)
             {
-                paymentStatusId = 10; // Pending (awaits sandbox/BNPL verify+settle or COD payment)
-                orderStatusId = 10;   // Pending
+                paymentStatusId = 30; // Paid via verified wallet balance check below
+                orderStatusId = 20;   // Processing
             }
             else
             {
-                paymentStatusId = 30; // Paid
-                orderStatusId = 20;   // Processing
+                // Online IPGs, BNPL gateways (both Sandbox & Live), and Offline methods NEVER auto-mark Paid without verified settlement!
+                paymentStatusId = 10; // Pending
+                orderStatusId = 10;   // Pending
             }
         }
         else
@@ -1239,12 +1496,12 @@ public class CheckoutController : ControllerBase
                 "cod" => ("Payments.CashOnDelivery", 10, 10),
                 "bank_transfer" => ("Payments.BankTransfer", 10, 10),
                 "wallet" => ("Payments.Wallet", 30, 20),
-                "snapppay" => ("Payments.SnappPay", 30, 20),
-                "digipay" => ("Payments.DigiPay", 30, 20),
-                "torobpay" => ("Payments.TorobPay", 30, 20),
+                "snapppay" => ("Payments.SnappPay", 10, 10),
+                "digipay" => ("Payments.DigiPay", 10, 10),
+                "torobpay" => ("Payments.TorobPay", 10, 10),
                 _ => gateway == "saman"
-                    ? ("Payments.SamanKish", 30, 20)
-                    : ("Payments.BehpardakhtMellat", 30, 20)
+                    ? ("Payments.SamanKish", 10, 10)
+                    : ("Payments.BehpardakhtMellat", 10, 10)
             };
         }
 
@@ -1270,11 +1527,11 @@ public class CheckoutController : ControllerBase
         }
 
         var now = DateTime.UtcNow;
-        var customOrderNumber = $"DT-{now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+        var customOrderNumber = $"DT-{now:yyyyMMdd}-{RandomNumberGenerator.GetInt32(100000, 999999)}";
         var tokenPrefix = selectedConfig?.Category == "installment" ? "BNPL-" : "SBX-";
         var sandboxToken = isSandboxRedirect ? $"{tokenPrefix}{Guid.NewGuid():N}"[..16].ToUpperInvariant() : null;
         var directTxCode = (!isSandboxRedirect && paymentStatusId == 30)
-            ? $"TX-{Random.Shared.Next(10000000, 99999999)}"
+            ? $"TX-{RandomNumberGenerator.GetInt32(10000000, 99999999)}"
             : null;
 
         var paymentMeta = OrderPaymentMeta.FromConfig(
@@ -1300,6 +1557,12 @@ public class CheckoutController : ControllerBase
             notesParts.Add($"کارت هدیه {appliedGiftCard.GiftCardCouponCode}: {giftCardApplied:N0} تومان");
         if (upsellExtraDiscount > 0)
             notesParts.Add($"تخفیف ۵٪ کالای مکمل: {upsellExtraDiscount:N0} تومان");
+
+        // All stock, coupon, gift-card, shipping, and wallet validations have passed — persist immutable address snapshots now!
+        shippingAddress = await InsertUnmappedAddressAsync(shippingAddress);
+        if (shipGeo.HasValue)
+            await SaveAddressGeoAsync(shippingAddress.Id, shipGeo.Value.Lat, shipGeo.Value.Lng);
+        billingAddress = await InsertUnmappedAddressAsync(billingAddress);
 
         var order = new Order
         {
@@ -1403,8 +1666,19 @@ public class CheckoutController : ControllerBase
             }, publishEvent: false);
         }
 
-        // Credit earned RewardPointsHistory (visible in Admin -> Customers -> Edit -> Reward Points)
-        if (earnedPoints > 0)
+        // Record DiscountUsageHistory if a coupon was applied
+        if (appliedCoupon != null && couponDiscount > 0m)
+        {
+            await _discountUsageRepository.InsertAsync(new DiscountUsageHistory
+            {
+                DiscountId = appliedCoupon.Id,
+                OrderId = order.Id,
+                CreatedOnUtc = now
+            }, publishEvent: false);
+        }
+
+        // Credit earned RewardPointsHistory ONLY when order is paid (unpaid COD/Pending orders earn points upon payment!)
+        if (earnedPoints > 0 && paymentStatusId == 30)
         {
             var rph = new RewardPointsHistory
             {
@@ -1514,6 +1788,13 @@ public class CheckoutController : ControllerBase
                     };
                     await _orderItemRepository.InsertAsync(giftOi, publishEvent: false);
 
+                    // Also deduct stock for tracked GiftProduct items
+                    if (gp.ManageInventoryMethodId == 1 && gp.StockQuantity > 0)
+                    {
+                        gp.StockQuantity = Math.Max(0, gp.StockQuantity - entry.Cart.Quantity);
+                        await _productRepository.UpdateAsync(gp, publishEvent: false);
+                    }
+
                     responseItems.Add(new
                     {
                         productId = gp.Id,
@@ -1583,6 +1864,11 @@ public class CheckoutController : ControllerBase
                 items = responseItems
             }
         });
+        }
+        finally
+        {
+            OrderPlacementLock.Release();
+        }
     }
 
     [HttpGet("/api/checkout/sandbox/{orderId:int}")]
@@ -1594,6 +1880,9 @@ public class CheckoutController : ControllerBase
         var order = await _orderRepository.GetByIdAsync(orderId, includeDeleted: false);
         if (order == null || order.Deleted)
             return NotFound(new { message = "سفارش مورد نظر یافت نشد." });
+
+        if (!await IsCallerAuthorizedForOrderAsync(order))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "شما مجاز به مشاهده نشست پرداخت این سفارش نیستید." });
 
         if (!string.Equals(order.AuthorizationTransactionId, token.Trim(), StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { message = "توکن پرداخت با سفارش مطابقت ندارد." });
@@ -1661,6 +1950,9 @@ public class CheckoutController : ControllerBase
         if (order == null || order.Deleted)
             return NotFound(new { message = "سفارش یافت نشد." });
 
+        if (!await IsCallerAuthorizedForOrderAsync(order))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "شما مجاز به تایید پرداخت این سفارش نیستید." });
+
         if (!string.Equals(order.AuthorizationTransactionId, request.Token.Trim(), StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { message = "توکن پرداخت نامعتبر است." });
 
@@ -1672,6 +1964,10 @@ public class CheckoutController : ControllerBase
         var configured = await LoadConfiguredPaymentMethodsAsync();
         var methodCfg = configured.FirstOrDefault(m =>
             m.SystemName.Equals(order.PaymentMethodSystemName, StringComparison.OrdinalIgnoreCase));
+
+        // Block sandbox verification for non-sandbox gateways in Production!
+        if (methodCfg != null && !methodCfg.IsSandbox && !_env.IsDevelopment())
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "تایید آزمایشی برای درگاه غیرسندباکس در محیط عملیاتی مجاز نیست." });
         var payMeta = OrderPaymentMeta.Deserialize(payMetaAttr?.Value)
             ?? OrderPaymentMeta.FromConfig(methodCfg, order.PaymentMethodSystemName, TranslatePaymentMethod(order.PaymentMethodSystemName), order.OrderTotal, order.AuthorizationTransactionId);
 
@@ -1700,6 +1996,30 @@ public class CheckoutController : ControllerBase
                     payMetaAttr.Value = payMeta.Serialize();
                     payMetaAttr.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
                     await _genericAttributeRepository.UpdateAsync(payMetaAttr, publishEvent: false);
+                }
+
+                // Credit earned loyalty points upon verified payment settlement
+                if (!order.RewardPointsHistoryEntryId.HasValue)
+                {
+                    var (_, prevPts, _, calcPts) = await ComputeLoyaltyAsync(order.CustomerId, order.OrderSubtotalInclTax);
+                    if (calcPts > 0)
+                    {
+                        var rph = new RewardPointsHistory
+                        {
+                            CustomerId = order.CustomerId,
+                            StoreId = 1,
+                            Points = calcPts,
+                            PointsBalance = prevPts + calcPts,
+                            ValidPoints = calcPts,
+                            UsedAmount = 0m,
+                            Message = $"امتیاز خرید سفارش {order.CustomOrderNumber}",
+                            UsedWithOrder = order.OrderGuid,
+                            CreatedOnUtc = DateTime.UtcNow
+                        };
+                        await _rewardPointsRepository.InsertAsync(rph, publishEvent: false);
+                        order.RewardPointsHistoryEntryId = rph.Id;
+                        await _orderRepository.UpdateAsync(order, publishEvent: false);
+                    }
                 }
             }
 

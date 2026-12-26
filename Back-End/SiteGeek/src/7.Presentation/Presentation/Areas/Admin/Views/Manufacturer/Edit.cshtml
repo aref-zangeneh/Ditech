@@ -2,6 +2,7 @@
 @using Framework.TagHelpers.Admin
 @using Framework.UI
 @using Microsoft.AspNetCore.Mvc.TagHelpers
+@inject Domain.IStoreContext storeContext
 @model Presentation.Areas.Admin.Models.Catalog.ManufacturerModel
 
 @{
@@ -9,6 +10,9 @@
     ViewBag.PageTitle = T("Admin.Catalog.Manufacturers.EditManufacturerDetails").Text;
     //active menu item (system name)
     Html.SetActiveMenuItemSystemName("Manufacturers");
+    var currentStore = await storeContext.GetCurrentStoreAsync();
+    var storefrontUrl = (!string.IsNullOrWhiteSpace(currentStore?.Url) && !currentStore.Url.Contains("sitegeek", StringComparison.OrdinalIgnoreCase))
+        ? currentStore.Url.TrimEnd('/') : "http://localhost:3000";
 }
 
 <form asp-controller="Manufacturer" asp-action="Edit" method="post" id="manufacturer-form">
@@ -21,7 +25,7 @@
             </small>
         </h1>
         <div class="float-right">
-            <button type="button" onclick="window.open('@("https://ditech.ir/"+Model.SeName)', '_blank'); return false;" class="btn btn-info">
+            <button type="button" onclick="window.open('@($"{storefrontUrl}/store?brand={Model.Id}")', '_blank'); return false;" class="btn btn-info">
                 <i class="far fa-eye"></i>
                 @T("Admin.Common.Preview")
             </button>

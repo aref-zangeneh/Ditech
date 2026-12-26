@@ -302,6 +302,7 @@ namespace Presentation.Areas.Admin.Controllers
             return RedirectToAction("List");
         }
 
+        [NonAction]
         public virtual async Task SetAsDefault(int id)
         {
             var defaultSMSAccount = await _smsAccountService.GetSMSAccountByIdAsync(id);

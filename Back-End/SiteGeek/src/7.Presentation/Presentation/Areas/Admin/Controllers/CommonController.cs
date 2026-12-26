@@ -235,6 +235,10 @@ namespace Presentation.Areas.Admin.Controllers
                 await _dataProvider.BackupDatabaseAsync(_maintenanceService.CreateNewBackupFilePath());
                 _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.System.Maintenance.BackupDatabase.BackupCreated"));
             }
+            catch (NotSupportedException)
+            {
+                _notificationService.WarningNotification("پشتیبان‌گیری مستقیم از طریق پنل برای دیتابیس PostgreSQL پشتیبانی نمی‌شود. لطفاً از ابزار pg_dump سرور استفاده کنید.");
+            }
             catch (Exception exc)
             {
                 await _notificationService.ErrorNotificationAsync(exc);
@@ -273,19 +277,18 @@ namespace Presentation.Areas.Admin.Controllers
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMaintenance))
                 return AccessDeniedView();
 
-            var action = Request.Form["action"];
-
-            var fileName = Request.Form["backupFileName"];
-            var backupPath = _maintenanceService.GetBackupPath(fileName);
+            var action = Request.Form["action"].ToString();
+            var fileName = Request.Form["backupFileName"].ToString();
 
             try
             {
+                var backupPath = _maintenanceService.GetBackupPath(fileName);
                 switch (action)
                 {
                     case "delete-backup":
                         {
                             _fileProvider.DeleteFile(backupPath);
-                            _notificationService.SuccessNotification(string.Format(await _localizationService.GetResourceAsync("Admin.System.Maintenance.BackupDatabase.BackupDeleted"), fileName));
+                            _notificationService.SuccessNotification(string.Format(await _localizationService.GetResourceAsync("Admin.System.Maintenance.BackupDatabase.BackupDeleted"), Path.GetFileName(fileName)));
                         }
                         break;
                     case "restore-backup":
@@ -298,7 +301,11 @@ namespace Presentation.Areas.Admin.Controllers
             }
             catch (Exception exc)
             {
-                await _notificationService.ErrorNotificationAsync(exc);
+                if (exc.Message.Contains("does not support backup", StringComparison.OrdinalIgnoreCase) ||
+                    exc.Message.Contains("does not support restore", StringComparison.OrdinalIgnoreCase))
+                    _notificationService.WarningNotification("بکاپ و بازیابی مستقیم درون پنل برای PostgreSQL پشتیبانی نمی‌شود؛ لطفاً از ابزار pg_dump/pg_restore روی سرور استفاده کنید.");
+                else
+                    await _notificationService.ErrorNotificationAsync(exc);
             }
 
             //prepare model

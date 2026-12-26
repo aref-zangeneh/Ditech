@@ -239,12 +239,13 @@ public class OrderInvoiceController : ControllerBase
             return (false, StatusCode(StatusCodes.Status403Forbidden, new { message = "شما مجاز به مشاهده فاکتور این سفارش نیستید." }));
         }
 
-        // 2. Fallback: Guest checkout owner via X-Guest-Id header
-        var guestHeader = Request.Headers["X-Guest-Id"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(guestHeader) && Guid.TryParse(guestHeader.Trim(), out var guestGuid))
+        // 2. Fallback: Guest checkout owner via HMAC-signed HttpOnly cookie (never raw spoofable header)
+        var signedGuestCookie = Request.Cookies["dt_guest_sid"];
+        var verifiedGuestGuid = AuthTokenHelper.VerifyGuestToken(signedGuestCookie, _configuration);
+        if (verifiedGuestGuid.HasValue)
         {
             var guestCustomer = (await _customerRepository.GetAllAsync(
-                q => q.Where(c => c.CustomerGuid == guestGuid && !c.Deleted),
+                q => q.Where(c => c.CustomerGuid == verifiedGuestGuid.Value && !c.Deleted),
                 includeDeleted: false)).FirstOrDefault();
             if (guestCustomer != null && guestCustomer.Id == order.CustomerId)
                 return (true, null);

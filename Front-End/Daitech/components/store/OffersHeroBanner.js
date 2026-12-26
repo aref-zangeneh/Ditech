@@ -24,28 +24,27 @@ function formatTimer(totalSeconds) {
  */
 export default function OffersHeroBanner() {
   const { data: campaign } = useOffersCampaign();
-  const [remainingSeconds, setRemainingSeconds] = useState(
-    DEFAULT_COUNTDOWN_SECONDS
-  );
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
 
   useEffect(() => {
-    if (!campaign?.expiresAtUtc) return;
+    if (!campaign?.expiresAtUtc) {
+      setRemainingSeconds(0);
+      return;
+    }
     const targetMs = new Date(campaign.expiresAtUtc).getTime();
-    if (!Number.isFinite(targetMs)) return;
+    if (!Number.isFinite(targetMs) || targetMs <= Date.now()) {
+      setRemainingSeconds(0);
+      return;
+    }
 
     const compute = () => {
       const diff = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
-      setRemainingSeconds(diff > 0 ? diff : DEFAULT_COUNTDOWN_SECONDS);
+      setRemainingSeconds(diff);
+      return diff;
     };
     compute();
-    const timer = setInterval(compute, 1000);
-    return () => clearInterval(timer);
-  }, [campaign?.expiresAtUtc]);
-
-  useEffect(() => {
-    if (campaign?.expiresAtUtc) return;
     const timer = setInterval(() => {
-      setRemainingSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+      if (compute() <= 0) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   }, [campaign?.expiresAtUtc]);
@@ -117,6 +116,7 @@ export default function OffersHeroBanner() {
           {title}
         </h1>
 
+        {remainingSeconds > 0 && (
         <div
           aria-label="زمان باقی‌مانده کمپین تخفیف"
           className="inline-flex items-center justify-center gap-[8px] h-[34px] px-[14px] rounded-[10px] bg-white/18 backdrop-blur-sm border border-white/25 text-white"
@@ -146,6 +146,7 @@ export default function OffersHeroBanner() {
             />
           </svg>
         </div>
+        )}
       </div>
     </section>
   );

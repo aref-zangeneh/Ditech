@@ -1381,8 +1381,8 @@ namespace Presentation.Areas.Admin.Controllers
             var shipments = await _shipmentService.GetShipmentsByOrderIdAsync(orderId);
             if (!shipments.Any())
             {
-                _notificationService.ErrorNotification(await _localizationService.GetResourceAsync("Admin.Orders.Shipments.NoShipmentsSelected"));
-                return RedirectToAction("ShipmentList");
+                _notificationService.WarningNotification("برای این سفارش هنوز محموله‌ای ثبت نشده است؛ ابتدا از بخش حمل‌ونقل محموله ثبت کنید.");
+                return RedirectToAction("Edit", new { id = orderId });
             }
 
             try
@@ -3530,27 +3530,29 @@ namespace Presentation.Areas.Admin.Controllers
 
             var result = new List<object>();
 
-            var nowDt = await _dateTimeHelper.ConvertToUserTimeAsync(DateTime.Now);
-            var timeZone = await _dateTimeHelper.GetCurrentTimeZoneAsync();
-
-            var culture = new CultureInfo((await _workContext.GetWorkingLanguageAsync()).LanguageCulture);
+            var tehranTz = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+            var pc = new PersianCalendar();
+            var months = new[] { "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند" };
+            var nowDt = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tehranTz);
 
             switch (period)
             {
                 case "year":
-                    //year statistics
-                    var yearAgoDt = nowDt.AddYears(-1).AddMonths(1);
+                    var yearAgoDt = nowDt.AddMonths(-11);
                     var searchYearDateUser = new DateTime(yearAgoDt.Year, yearAgoDt.Month, 1);
-                    for (var i = 0; i <= 12; i++)
+                    for (var i = 0; i < 12; i++)
                     {
+                        var fromUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(searchYearDateUser, DateTimeKind.Unspecified), tehranTz);
+                        var toUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(searchYearDateUser.AddMonths(1), DateTimeKind.Unspecified), tehranTz);
+                        var count = (await _orderService.SearchOrdersAsync(
+                            createdFromUtc: fromUtc,
+                            createdToUtc: toUtc,
+                            pageIndex: 0,
+                            pageSize: 1, getOnlyTotalCount: true)).TotalCount;
                         result.Add(new
                         {
-                            date = searchYearDateUser.Date.ToString("Y", culture),
-                            value = (await _orderService.SearchOrdersAsync(
-                                createdFromUtc: _dateTimeHelper.ConvertToUtcTime(searchYearDateUser, timeZone),
-                                createdToUtc: _dateTimeHelper.ConvertToUtcTime(searchYearDateUser.AddMonths(1), timeZone),
-                                pageIndex: 0,
-                                pageSize: 1, getOnlyTotalCount: true)).TotalCount.ToString()
+                            date = $"{months[pc.GetMonth(searchYearDateUser) - 1]} {pc.GetYear(searchYearDateUser)}",
+                            value = count
                         });
 
                         searchYearDateUser = searchYearDateUser.AddMonths(1);
@@ -3558,43 +3560,43 @@ namespace Presentation.Areas.Admin.Controllers
 
                     break;
                 case "month":
-                    //month statistics
-                    var monthAgoDt = nowDt.AddDays(-30);
-                    var searchMonthDateUser = new DateTime(monthAgoDt.Year, monthAgoDt.Month, monthAgoDt.Day);
-                    for (var i = 0; i <= 30; i++)
+                    var monthAgoDt = nowDt.Date.AddDays(-29);
+                    for (var i = 0; i < 30; i++)
                     {
+                        var d = monthAgoDt.AddDays(i);
+                        var fromUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(d, DateTimeKind.Unspecified), tehranTz);
+                        var toUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(d.AddDays(1), DateTimeKind.Unspecified), tehranTz);
+                        var count = (await _orderService.SearchOrdersAsync(
+                            createdFromUtc: fromUtc,
+                            createdToUtc: toUtc,
+                            pageIndex: 0,
+                            pageSize: 1, getOnlyTotalCount: true)).TotalCount;
                         result.Add(new
                         {
-                            date = searchMonthDateUser.Date.ToString("M", culture),
-                            value = (await _orderService.SearchOrdersAsync(
-                                createdFromUtc: _dateTimeHelper.ConvertToUtcTime(searchMonthDateUser, timeZone),
-                                createdToUtc: _dateTimeHelper.ConvertToUtcTime(searchMonthDateUser.AddDays(1), timeZone),
-                                pageIndex: 0,
-                                pageSize: 1, getOnlyTotalCount: true)).TotalCount.ToString()
+                            date = $"{pc.GetDayOfMonth(d)} {months[pc.GetMonth(d) - 1]}",
+                            value = count
                         });
-
-                        searchMonthDateUser = searchMonthDateUser.AddDays(1);
                     }
 
                     break;
                 case "week":
                 default:
-                    //week statistics
-                    var weekAgoDt = nowDt.AddDays(-7);
-                    var searchWeekDateUser = new DateTime(weekAgoDt.Year, weekAgoDt.Month, weekAgoDt.Day);
-                    for (var i = 0; i <= 7; i++)
+                    var weekAgoDt = nowDt.Date.AddDays(-6);
+                    for (var i = 0; i < 7; i++)
                     {
+                        var d = weekAgoDt.AddDays(i);
+                        var fromUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(d, DateTimeKind.Unspecified), tehranTz);
+                        var toUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(d.AddDays(1), DateTimeKind.Unspecified), tehranTz);
+                        var count = (await _orderService.SearchOrdersAsync(
+                            createdFromUtc: fromUtc,
+                            createdToUtc: toUtc,
+                            pageIndex: 0,
+                            pageSize: 1, getOnlyTotalCount: true)).TotalCount;
                         result.Add(new
                         {
-                            date = searchWeekDateUser.Date.ToString("d dddd", culture),
-                            value = (await _orderService.SearchOrdersAsync(
-                                createdFromUtc: _dateTimeHelper.ConvertToUtcTime(searchWeekDateUser, timeZone),
-                                createdToUtc: _dateTimeHelper.ConvertToUtcTime(searchWeekDateUser.AddDays(1), timeZone),
-                                pageIndex: 0,
-                                pageSize: 1, getOnlyTotalCount: true)).TotalCount.ToString()
+                            date = $"{pc.GetDayOfMonth(d)} {months[pc.GetMonth(d) - 1]}",
+                            value = count
                         });
-
-                        searchWeekDateUser = searchWeekDateUser.AddDays(1);
                     }
 
                     break;

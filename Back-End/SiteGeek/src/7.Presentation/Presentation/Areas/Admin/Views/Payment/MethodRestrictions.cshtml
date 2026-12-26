@@ -13,6 +13,7 @@
 }
 
 <form asp-controller="Payment" asp-action="MethodRestrictions" method="post">
+    <input type="hidden" asp-for="StatePrevinceId" />
     <div class="content-header clearfix">
         <h1 class="float-left">
             @T("Admin.Configuration.Payment.MethodRestrictions")
@@ -44,11 +45,11 @@
 
                                 @if (Model.PaymentMethodRestriction.AvailablePaymentMethods.Count == 0)
                                 {
-                                    <text>No payment methods installed</text>
+                                    <div class="alert alert-info mt-3">هیچ روش پرداختی ثبت نشده است.</div>
                                 }
                                 else if (Model.PaymentMethodRestriction.AvailableCitys.Count == 0)
                                 {
-                                    <text>No countries available</text>
+                                    <div class="alert alert-info mt-3">هیچ استان یا شهری برای محدودسازی یافت نشد.</div>
                                 }
                                 else
                                 {
@@ -56,24 +57,25 @@
                                 $(document).ready(function () {
                                     @foreach (var pm in Model.PaymentMethodRestriction.AvailablePaymentMethods)
                                     {
-                                        var systemNameWithoutDot = pm.SystemName.Replace(".", "");
+                                        var systemNameWithoutDot = pm.SystemName.Replace(".", "").Replace("-", "");
                                         <text>
-                                            $('#selectall-@(systemNameWithoutDot)').click(function () {
-                                                $('.restrict_@(systemNameWithoutDot)').attr('checked', $(this).is(':checked')).change();
+                                            $('#selectall-@(systemNameWithoutDot)').on('change', function () {
+                                                $('.restrict_@(systemNameWithoutDot)').prop('checked', $(this).is(':checked')).trigger('change');
                                             });
                                         </text>
                                     }
                                 });
                                     </script>
+                                    <div class="table-responsive mt-3">
                                     <table class="table table-hover table-bordered table-striped">
                                         <tbody>
                                             <tr>
                                                 <th scope="col" style="padding-top: 14px;">
-                                                    <strong>@T("Admin.Configuration.Payment.MethodRestrictions.Country")</strong>
+                                                    <strong>@(Model.StatePrevinceId > 0 ? "شهر" : "استان")</strong>
                                                 </th>
                                                 @foreach (var pm in Model.PaymentMethodRestriction.AvailablePaymentMethods)
                                                 {
-                                                    var systemNameWithoutDot = pm.SystemName.Replace(".", "");
+                                                    var systemNameWithoutDot = pm.SystemName.Replace(".", "").Replace("-", "");
                                                     <th scope="col">
                                                         <div class="checkbox">
                                                             <label>
@@ -92,8 +94,8 @@
                                                     </td>
                                                     @foreach (var pm in Model.PaymentMethodRestriction.AvailablePaymentMethods)
                                                     {
-                                                        var restricted = Model.PaymentMethodRestriction.Restricted.ContainsKey(pm.SystemName) && Model.PaymentMethodRestriction.Restricted[pm.SystemName][c.Id];
-                                                        var systemNameWithoutDot = pm.SystemName.Replace(".", "");
+                                                        var restricted = Model.PaymentMethodRestriction.Restricted.ContainsKey(pm.SystemName) && Model.PaymentMethodRestriction.Restricted[pm.SystemName].ContainsKey(c.Id) && Model.PaymentMethodRestriction.Restricted[pm.SystemName][c.Id];
+                                                        var systemNameWithoutDot = pm.SystemName.Replace(".", "").Replace("-", "");
                                                         <td>
                                                             <input class="restrict_@(systemNameWithoutDot)" type="checkbox" value="@(c.Id)" name="restrict_@(pm.SystemName)" @(restricted ? " checked=checked" : null) />
                                                         </td>
@@ -102,6 +104,7 @@
                                             }
                                         </tbody>
                                     </table>
+                                    </div>
                                 }
                             </div>
                         </div>

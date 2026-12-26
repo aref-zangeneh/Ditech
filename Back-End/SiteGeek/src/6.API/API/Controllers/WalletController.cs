@@ -23,6 +23,8 @@ namespace API.Controllers;
 public class WalletController : ControllerBase
 {
     public const string GiftCardWalletRedemptionKeyGroup = "GiftCardWalletRedemption";
+    public const string WalletChargeSessionKeyGroup = "WalletChargeSession";
+    private static readonly SemaphoreSlim WalletTxLock = new(1, 1);
 
     private readonly IRepository<Customer> _customerRepository;
     private readonly IRepository<CustomerRole> _customerRoleRepository;
@@ -248,6 +250,36 @@ public class WalletController : ControllerBase
         public string? Description { get; set; }
     }
 
+    private sealed class WalletChargeSessionPayload
+    {
+        [JsonProperty("sessionId")]
+        public string SessionId { get; set; } = string.Empty;
+        [JsonProperty("customerId")]
+        public int CustomerId { get; set; }
+        [JsonProperty("amount")]
+        public decimal Amount { get; set; }
+        [JsonProperty("description")]
+        public string Description { get; set; } = string.Empty;
+        [JsonProperty("status")]
+        public string Status { get; set; } = "pending";
+        [JsonProperty("transactionCode")]
+        public string? TransactionCode { get; set; }
+        [JsonProperty("createdOnUtc")]
+        public DateTime CreatedOnUtc { get; set; }
+        [JsonProperty("settledOnUtc")]
+        public DateTime? SettledOnUtc { get; set; }
+    }
+
+    public sealed class VerifyWalletChargeRequest
+    {
+        [JsonProperty("sessionId")]
+        public string SessionId { get; set; } = string.Empty;
+        [JsonProperty("token")]
+        public string Token { get; set; } = string.Empty;
+        [JsonProperty("status")]
+        public string Status { get; set; } = "success";
+    }
+
     [HttpPost("/api/wallet/charge")]
     public async Task<IActionResult> ChargeWallet([FromBody] ChargeWalletApiRequest request)
     {
@@ -261,48 +293,182 @@ public class WalletController : ControllerBase
         if (request.Amount > 500_000_000m)
             return BadRequest(new { message = "حداکثر مبلغ هر تراکنش شارژ ۵۰۰,۰۰۰,۰۰۰ تومان است." });
 
-        var currentBalance = await GetWalletBalanceAsync(customer.Id);
-        var nextBalance = currentBalance + request.Amount;
+        // NEVER directly credit WalletHistory without a verified gateway payment!
+        // Create a signed pending payment session and redirect to the payment gateway / sandbox flow.
+        var sessionId = $"WCH-{Guid.NewGuid():N}"[..20].ToUpperInvariant();
+        var token = AuthTokenHelper.SignPurposeToken("wallet-charge", $"{sessionId}:{customer.Id}:{request.Amount:0}", _configuration);
         var now = DateTime.UtcNow;
         var desc = string.IsNullOrWhiteSpace(request.Description)
-            ? "پرداخت آنلاین"
+            ? "شارژ آنلاین کیف پول"
             : request.Description.Trim();
 
-        var entry = new WalletHistory
+        var session = new WalletChargeSessionPayload
         {
-            StoreId = 1,
+            SessionId = sessionId,
             CustomerId = customer.Id,
-            TransactionTypeId = (int)WalletTransactionType.WalletCharge,
             Amount = request.Amount,
-            Balance = nextBalance,
             Description = desc,
-            AdminComment = string.Empty,
+            Status = "pending",
             CreatedOnUtc = now
         };
-        await _walletHistoryRepository.InsertAsync(entry, publishEvent: false);
+
+        await _genericAttributeRepository.InsertAsync(new GenericAttribute
+        {
+            EntityId = customer.Id,
+            KeyGroup = WalletChargeSessionKeyGroup,
+            Key = sessionId,
+            Value = JsonConvert.SerializeObject(session),
+            StoreId = 0,
+            CreatedOrUpdatedDateUtc = now
+        }, publishEvent: false);
+
+        var paymentRedirectUrl = $"/payment/sandbox?type=wallet&sessionId={Uri.EscapeDataString(sessionId)}&token={Uri.EscapeDataString(token)}";
 
         return Ok(new
         {
             ok = true,
-            balance = nextBalance,
-            chargedAmount = request.Amount,
-            message = $"کیف پول شما به مبلغ {request.Amount:N0} تومان با موفقیت شارژ شد.",
-            transaction = new
-            {
-                id = entry.Id,
-                type = "credit",
-                transactionTypeId = entry.TransactionTypeId,
-                label = "افزایش اعتبار",
-                amount = entry.Amount,
-                signedAmount = entry.Amount,
-                balance = entry.Balance,
-                orderId = (int?)null,
-                orderNumber = (string?)null,
-                description = entry.Description,
-                dateTime = FormatPersianDateTime(entry.CreatedOnUtc),
-                createdOnUtc = entry.CreatedOnUtc
-            }
+            requiresGatewayRedirect = true,
+            sessionId,
+            token,
+            amount = request.Amount,
+            amountInRials = Math.Round(request.Amount * 10m),
+            paymentRedirectUrl,
+            message = "در حال انتقال به درگاه پرداخت برای تکمیل شارژ کیف پول..."
         });
+    }
+
+    [HttpGet("/api/wallet/charge/session/{sessionId}")]
+    public async Task<IActionResult> GetWalletChargeSession(string sessionId, [FromQuery] string token)
+    {
+        var customer = await ResolveAuthenticatedCustomerAsync();
+        if (customer == null)
+            return Unauthorized(new { message = "لطفاً ابتدا وارد حساب کاربری خود شوید." });
+
+        var attr = (await _genericAttributeRepository.GetAllAsync(
+            q => q.Where(a => a.KeyGroup == WalletChargeSessionKeyGroup && a.Key == sessionId && a.EntityId == customer.Id)))
+            .FirstOrDefault();
+        if (attr == null)
+            return NotFound(new { message = "نشست پرداخت شارژ کیف پول یافت نشد." });
+
+        var session = JsonConvert.DeserializeObject<WalletChargeSessionPayload>(attr.Value ?? string.Empty);
+        if (session == null || session.CustomerId != customer.Id)
+            return NotFound(new { message = "نشست پرداخت معتبر نیست." });
+
+        if (!AuthTokenHelper.VerifyPurposeToken("wallet-charge", $"{session.SessionId}:{customer.Id}:{session.Amount:0}", token, _configuration))
+            return BadRequest(new { message = "توکن امنیتی پرداخت نامعتبر است." });
+
+        return Ok(new
+        {
+            sessionId = session.SessionId,
+            amount = session.Amount,
+            amountInRials = Math.Round(session.Amount * 10m),
+            currency = "IRR",
+            description = session.Description,
+            status = session.Status,
+            isPaid = string.Equals(session.Status, "paid", StringComparison.OrdinalIgnoreCase),
+            transactionCode = session.TransactionCode,
+            customerName = $"{customer.Firstname} {customer.Lastname}".Trim(),
+            customerPhone = customer.Phone ?? string.Empty
+        });
+    }
+
+    [HttpPost("/api/wallet/charge/verify")]
+    public async Task<IActionResult> VerifyWalletCharge([FromBody] VerifyWalletChargeRequest request)
+    {
+        var customer = await ResolveAuthenticatedCustomerAsync();
+        if (customer == null)
+            return Unauthorized(new { message = "لطفاً ابتدا وارد حساب کاربری خود شوید." });
+
+        if (request == null || string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.Token))
+            return BadRequest(new { message = "اطلاعات تایید شارژ کیف پول ناقص است." });
+
+        // Ensure sandbox verification is only permitted when at least one active sandbox gateway exists (or in Development)
+        var pmSetting = (await _settingRepository.GetAllAsync(
+            q => q.Where(s => s.Name.ToLower() == SharedKernel.Settings.Payment.PaymentMethodConfig.SettingKey && s.StoreId == 0),
+            includeDeleted: false)).FirstOrDefault();
+        var pmList = SharedKernel.Settings.Payment.PaymentMethodConfig.DeserializeOrDefault(pmSetting?.Value);
+        var hasSandboxGateway = pmList.Any(m => m.IsActive && m.Category == "online_gateway" && m.IsSandbox);
+        var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+        if (!hasSandboxGateway && !envName.Equals("Development", StringComparison.OrdinalIgnoreCase))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "تایید آزمایشی درگاه در حالت عملیاتی مجاز نیست." });
+
+        await WalletTxLock.WaitAsync();
+        try
+        {
+            var attr = (await _genericAttributeRepository.GetAllAsync(
+                q => q.Where(a => a.KeyGroup == WalletChargeSessionKeyGroup && a.Key == request.SessionId.Trim() && a.EntityId == customer.Id)))
+                .FirstOrDefault();
+            if (attr == null)
+                return NotFound(new { message = "نشست شارژ کیف پول یافت نشد." });
+
+            var session = JsonConvert.DeserializeObject<WalletChargeSessionPayload>(attr.Value ?? string.Empty);
+            if (session == null || session.CustomerId != customer.Id)
+                return NotFound(new { message = "نشست شارژ کیف پول معتبر نیست." });
+
+            if (!AuthTokenHelper.VerifyPurposeToken("wallet-charge", $"{session.SessionId}:{customer.Id}:{session.Amount:0}", request.Token.Trim(), _configuration))
+                return BadRequest(new { message = "توکن امنیتی پرداخت نامعتبر است." });
+
+            var isSuccess = string.Equals(request.Status, "success", StringComparison.OrdinalIgnoreCase);
+            if (!isSuccess)
+            {
+                session.Status = "failed";
+                attr.Value = JsonConvert.SerializeObject(session);
+                attr.CreatedOrUpdatedDateUtc = DateTime.UtcNow;
+                await _genericAttributeRepository.UpdateAsync(attr, publishEvent: false);
+                return Ok(new { success = false, message = "تراکنش شارژ کیف پول لغو یا ناموفق شد." });
+            }
+
+            if (string.Equals(session.Status, "paid", StringComparison.OrdinalIgnoreCase))
+            {
+                var bal = await GetWalletBalanceAsync(customer.Id);
+                return Ok(new
+                {
+                    success = true,
+                    balance = bal,
+                    chargedAmount = session.Amount,
+                    transactionCode = session.TransactionCode,
+                    message = "این تراکنش قبلاً ثبت و تسویه شده است."
+                });
+            }
+
+            var currentBalance = await GetWalletBalanceAsync(customer.Id);
+            var nextBalance = currentBalance + session.Amount;
+            var now = DateTime.UtcNow;
+            var txCode = $"WPG-{System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000000, 99999999)}";
+
+            var entry = new WalletHistory
+            {
+                StoreId = 1,
+                CustomerId = customer.Id,
+                TransactionTypeId = (int)WalletTransactionType.WalletCharge,
+                Amount = session.Amount,
+                Balance = nextBalance,
+                Description = $"{session.Description} ({txCode})",
+                AdminComment = $"Verified Gateway Session {session.SessionId}",
+                CreatedOnUtc = now
+            };
+            await _walletHistoryRepository.InsertAsync(entry, publishEvent: false);
+
+            session.Status = "paid";
+            session.TransactionCode = txCode;
+            session.SettledOnUtc = now;
+            attr.Value = JsonConvert.SerializeObject(session);
+            attr.CreatedOrUpdatedDateUtc = now;
+            await _genericAttributeRepository.UpdateAsync(attr, publishEvent: false);
+
+            return Ok(new
+            {
+                success = true,
+                balance = nextBalance,
+                chargedAmount = session.Amount,
+                transactionCode = txCode,
+                message = $"کیف پول شما به مبلغ {session.Amount:N0} تومان با موفقیت شارژ شد."
+            });
+        }
+        finally
+        {
+            WalletTxLock.Release();
+        }
     }
 
     #endregion
@@ -357,16 +523,13 @@ public class WalletController : ControllerBase
             .GroupBy(c => c.GiftCardId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.RedeemedAmount));
 
-        var emailLower = (customer.Email ?? string.Empty).Trim().ToLowerInvariant();
+        // Only return gift cards explicitly owned by or claimed by this customer (never match by unverified RecipientEmail!)
         var allCards = (await _giftCardRepository.GetAllAsync(q => q)).ToList();
 
         var myCards = allCards
             .Where(g =>
                 g.CustomerId == customer.Id ||
-                myClaimedCardIds.Contains(g.Id) ||
-                (!string.IsNullOrWhiteSpace(emailLower) &&
-                 !string.IsNullOrWhiteSpace(g.RecipientEmail) &&
-                 string.Equals(g.RecipientEmail.Trim(), emailLower, StringComparison.OrdinalIgnoreCase)))
+                myClaimedCardIds.Contains(g.Id))
             .OrderByDescending(g => g.Id)
             .ToList();
 
@@ -425,6 +588,9 @@ public class WalletController : ControllerBase
         if (string.IsNullOrWhiteSpace(code))
             return BadRequest(new { message = "لطفاً کد کارت هدیه را وارد کنید." });
 
+        await WalletTxLock.WaitAsync();
+        try
+        {
         var card = (await _giftCardRepository.GetAllAsync(
             q => q.Where(g => g.GiftCardCouponCode != null)))
             .FirstOrDefault(g => string.Equals(g.GiftCardCouponCode?.Trim(), code, StringComparison.OrdinalIgnoreCase));
@@ -521,6 +687,11 @@ public class WalletController : ControllerBase
                 createdOnUtc = card.CreatedOnUtc
             }
         });
+        }
+        finally
+        {
+            WalletTxLock.Release();
+        }
     }
 
     #endregion
@@ -714,8 +885,10 @@ public class WalletController : ControllerBase
     public async Task<IActionResult> GetProductFeedbackAdmin()
     {
         var customer = await ResolveAuthenticatedCustomerAsync();
-        if (customer == null || !await IsAdminCustomerAsync(customer))
-            return Unauthorized(new { message = "دسترسی مدیر لازم است." });
+        if (customer == null)
+            return Unauthorized(new { message = "احراز هویت الزامی است." });
+        if (!await IsAdminCustomerAsync(customer))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "دسترسی مدیر لازم است." });
 
         var attrs = (await _genericAttributeRepository.GetAllAsync(
             q => q.Where(a => a.KeyGroup == "ProductDissatisfaction")))
@@ -745,8 +918,10 @@ public class WalletController : ControllerBase
     public async Task<IActionResult> DeleteProductFeedbackAdmin(int id)
     {
         var customer = await ResolveAuthenticatedCustomerAsync();
-        if (customer == null || !await IsAdminCustomerAsync(customer))
-            return Unauthorized(new { message = "دسترسی مدیر لازم است." });
+        if (customer == null)
+            return Unauthorized(new { message = "احراز هویت الزامی است." });
+        if (!await IsAdminCustomerAsync(customer))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "دسترسی مدیر لازم است." });
 
         var attr = (await _genericAttributeRepository.GetAllAsync(
             q => q.Where(a => a.Id == id && a.KeyGroup == "ProductDissatisfaction"))).FirstOrDefault();
@@ -762,8 +937,10 @@ public class WalletController : ControllerBase
     public async Task<IActionResult> GetSearchOffersConfigAdmin()
     {
         var customer = await ResolveAuthenticatedCustomerAsync();
-        if (customer == null || !await IsAdminCustomerAsync(customer))
-            return Unauthorized(new { message = "دسترسی مدیر لازم است." });
+        if (customer == null)
+            return Unauthorized(new { message = "احراز هویت الزامی است." });
+        if (!await IsAdminCustomerAsync(customer))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "دسترسی مدیر لازم است." });
 
         var existing = (await _settingRepository.GetAllAsync(
             q => q.Where(s => s.Name.ToLower() == SearchAndOffersConfig.SettingKey && s.StoreId == 0),
@@ -773,11 +950,15 @@ public class WalletController : ControllerBase
     }
 
     [HttpPut("/api/admin/search-offers-config")]
-    public async Task<IActionResult> UpdateSearchOffersConfigAdmin([FromBody] SearchAndOffersConfig request)
+    public async Task<IActionResult> UpdateSearchOffersConfigAdmin([FromBody] SearchAndOffersConfig? request)
     {
         var customer = await ResolveAuthenticatedCustomerAsync();
-        if (customer == null || !await IsAdminCustomerAsync(customer))
-            return Unauthorized(new { message = "دسترسی مدیر لازم است." });
+        if (customer == null)
+            return Unauthorized(new { message = "احراز هویت الزامی است." });
+        if (!await IsAdminCustomerAsync(customer))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "دسترسی مدیر لازم است." });
+        if (request == null)
+            return BadRequest(new { message = "تنظیمات ارسال نشده است." });
 
         var sanitized = SearchAndOffersConfig.DeserializeOrDefault(SearchAndOffersConfig.Serialize(request));
         var json = SearchAndOffersConfig.Serialize(sanitized);

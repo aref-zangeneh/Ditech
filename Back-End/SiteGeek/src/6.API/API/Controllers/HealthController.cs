@@ -30,14 +30,13 @@ public class HealthController : ControllerBase
                 var products = await _productRepository.GetAllAsync(q => q, includeDeleted: false);
                 productCount = products.Count;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 return StatusCode(503, new
                 {
                     status = "unhealthy",
                     service = "SiteGeek.API",
-                    database = "error",
-                    error = ex.Message,
+                    database = "unavailable",
                     timestampUtc = DateTime.UtcNow
                 });
             }

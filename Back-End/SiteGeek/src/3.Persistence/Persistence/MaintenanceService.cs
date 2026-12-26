@@ -66,7 +66,22 @@ public partial class MaintenanceService : IMaintenanceService
     /// <returns>The path to the backup file</returns>
     public virtual string GetBackupPath(string backupFileName)
     {
-        return _fileProvider.Combine(GetBackupDirectoryPath(), backupFileName);
+        if (string.IsNullOrWhiteSpace(backupFileName))
+            throw new SiteGeekException("نام فایل پشتیبان نامعتبر است.");
+
+        var safeName = Path.GetFileName(backupFileName.Trim());
+        if (string.IsNullOrWhiteSpace(safeName) ||
+            safeName != backupFileName.Trim() ||
+            safeName.Contains("..") ||
+            safeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new SiteGeekException("نام فایل پشتیبان مجاز نیست.");
+
+        var backupDir = Path.GetFullPath(GetBackupDirectoryPath());
+        var fullPath = Path.GetFullPath(_fileProvider.Combine(backupDir, safeName));
+        if (!fullPath.StartsWith(backupDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new SiteGeekException("مسیر فایل پشتیبان خارج از پوشه مجاز است.");
+
+        return fullPath;
     }
 
     /// <summary>

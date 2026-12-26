@@ -5,7 +5,9 @@ using Domain.Entities.Customers;
 using Domain.Entities.Media;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SharedKernel.Settings.ProductRequests;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace API.Controllers;
@@ -166,6 +168,7 @@ public class ProductRequestsController : ControllerBase
     #region Submit & Manage Product Requests (All 5 Figma Fields)
 
     [HttpPost]
+    [EnableRateLimiting("public-form")]
     public async Task<IActionResult> SubmitRequest([FromBody] SubmitProductRequestModel request)
     {
         if (request == null)
@@ -212,7 +215,7 @@ public class ProductRequestsController : ControllerBase
 
         var customerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
         var now = DateTime.UtcNow;
-        var trackingCode = $"PR-{now:yyMMdd}-{Random.Shared.Next(1000, 9999)}";
+        var trackingCode = $"PR-{now:yyMMdd}-{RandomNumberGenerator.GetInt32(100000, 999999)}";
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
 
         var record = new ProductRequestRecord

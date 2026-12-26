@@ -26,6 +26,8 @@ export default function CartSummary({
   appliedGiftCardCode = "",
   finalPayable = 0,
   isSubmitting = false,
+  paymentDisabled = false,
+  paymentDisabledReason = "",
   onNextStep,
   onPrevStep,
   onPlaceOrder,
@@ -198,14 +200,21 @@ export default function CartSummary({
         )}
 
         {isPaymentStep && (
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={onPlaceOrder}
-            className="w-full h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] disabled:bg-gray-300 active:scale-[0.99] text-white text-[13px] font-[600] flex items-center justify-center transition-all cursor-pointer"
-          >
-            {isSubmitting ? "در حال ثبت سفارش..." : "پرداخت و ثبت سفارش"}
-          </button>
+          <div className="flex flex-col gap-2 w-full">
+            <button
+              type="button"
+              disabled={isSubmitting || paymentDisabled}
+              onClick={onPlaceOrder}
+              className="w-full h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed active:scale-[0.99] text-white text-[13px] font-[600] flex items-center justify-center transition-all cursor-pointer"
+            >
+              {isSubmitting ? "در حال ثبت سفارش..." : "پرداخت و ثبت سفارش"}
+            </button>
+            {paymentDisabled && paymentDisabledReason && (
+              <p className="text-[11px] text-[#F61919] text-center leading-relaxed">
+                {paymentDisabledReason}
+              </p>
+            )}
+          </div>
         )}
 
         {/* Delivery Note — shown on Basket & Shipping steps (Figma 555:3899 & 621:3856), hidden on Payment (669:2980) */}

@@ -160,6 +160,11 @@ public class SiteGeekEngine : IEngine
         AppDomain.CurrentDomain.AssemblyResolve += CurrentDomain_AssemblyResolve;
     }
 
+    public void EnsureServiceProvider(IServiceProvider serviceProvider)
+    {
+        ServiceProvider ??= serviceProvider;
+    }
+
     /// <summary>
     /// Configure HTTP request pipeline
     /// </summary>

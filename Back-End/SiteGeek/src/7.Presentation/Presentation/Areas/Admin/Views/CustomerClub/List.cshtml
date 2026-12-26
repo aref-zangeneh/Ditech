@@ -12,9 +12,9 @@
 
 @{
     //page title
-    ViewBag.PageTitle = T("Admin.Customers.Customers").Text;
+    ViewBag.PageTitle = "باشگاه مشتریان";
     //active menu item (system name)
-    Html.SetActiveMenuItemSystemName("Customers list");
+    Html.SetActiveMenuItemSystemName("CustomerClub");
 }
 
 @{
@@ -22,10 +22,10 @@
     var hideSearchBlock = await genericAttributeService.GetAttributeAsync<bool>(await workContext.GetCurrentCustomerAsync(), hideSearchBlockAttributeName);
 }
 
-<form asp-controller="Customer" asp-action="List" method="post">
+<form asp-controller="CustomerClub" asp-action="List" method="post">
     <div class="content-header clearfix">
         <h1 class="float-left">
-            @T("Admin.Customers.Customers")
+            باشگاه مشتریان
         </h1>
         <div class="float-right">
 @*            <div class="btn-group">
@@ -129,39 +129,6 @@
 												<sitegeek-editor asp-for="SearchName" />
                                             </div>
                                         </div>
-
-                                        <div class="form-group row">
-                                            <div class="col-md-4">
-                                                <sitegeek-label asp-for="SelectedWarehouseIds" />
-                                            </div>
-                                            <div class="col-md-8">
-                                                <sitegeek-select asp-for="SelectedWarehouseIds" asp-items="Model.AvailableWarehouses" asp-multiple="true" />
-                                                <script>
-                                            $(document).ready(function() {
-                                                var rolesIdsInput =
-                                                    $('#@Html.IdFor(model => model.SelectedWarehouseIds)')
-                                                        .data("kendoMultiSelect");
-                                                rolesIdsInput.setOptions({
-                                                    autoClose: false,
-                                                    filter: "contains"
-                                                });
-
-                                                @if (Model.AvailableWarehouses.Count == 0)
-                                                {
-                                                    <text>
-                                                        rolesIdsInput.setOptions({
-                                                            enable: false,
-                                                            placeholder:
-                                                                '@T("Admin.Catalog.Products.CustomerClub.NoWarehousesAvailable")'
-                                                        });
-                                                        rolesIdsInput._placeholder();
-                                                        rolesIdsInput._enable();
-                                                    </text>
-                                                }
-                                            });
-                                                </script>
-                                            </div>
-                                        </div>
                                     </div>
                                 </div>
                                 <div class="row">
@@ -187,22 +154,17 @@
                                     Length = Model.PageSize,
                                     LengthMenu = Model.AvailablePageSizes,
                                     Filters = new List<FilterParameter>
-                                                                                                                                                            {
-                                    new FilterParameter(nameof(Model.SelectedWarehouseIds)),
-                                    new FilterParameter(nameof(Model.SearchName)),
-                                    new FilterParameter(nameof(Model.SearchPhoneNumber)),
-                                    new FilterParameter(nameof(Model.SearchCreatedFromUtc)),
-                                    new FilterParameter(nameof(Model.SearchCreatedToUtc)),
+                                    {
+                                        new FilterParameter(nameof(Model.SearchName)),
+                                        new FilterParameter(nameof(Model.SearchPhoneNumber)),
+                                        new FilterParameter(nameof(Model.SearchCreatedFromUtc)),
+                                        new FilterParameter(nameof(Model.SearchCreatedToUtc)),
                                     }
                                 };
 
 								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.CustomerName))
                                 {
                     				Title = T("Admin.Customers.Customerclubs.Fields.FullName").Text
-                                });
-								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.WarehouseName))
-                                {
-                                    Title = T("Admin.Customers.Customerclubs.Fields.Warehouse").Text
                                 });
 								gridModel.ColumnCollection.Add(new ColumnProperty(nameof(CustomerClubListItemModel.OrderTotal))
                                 {

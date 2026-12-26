@@ -201,8 +201,8 @@ function normalizeOrder(order) {
   return {
     id: order.id,
     orderNumber: String(order.orderNumber || order.id),
-    trackingCode: String(order.trackingCode || `0347075234${order.id || "0975"}`),
-    deliveryCode: String(order.deliveryCode || "56974"),
+    trackingCode: String(order.trackingCode || ""),
+    deliveryCode: String(order.deliveryCode || ""),
     statusKey,
     persianDate: createdDate,
     paymentDateTime:
@@ -214,7 +214,11 @@ function normalizeOrder(order) {
     giftCardAmount: Number(order.giftCardAmount ?? order.giftCardDiscount ?? 0),
     paymentStatus:
       order.paymentStatus ||
-      (statusKey === "cancelled" ? "لغو شده" : "پرداخت موفق"),
+      (statusKey === "cancelled"
+        ? "لغو شده"
+        : statusKey === "pending"
+        ? "در انتظار پرداخت"
+        : "پرداخت موفق"),
     paymentGateway: order.paymentGateway || order.paymentMethod || "درگاه آنلاین",
     paymentMethod: order.paymentMethod || order.paymentGateway || "پرداخت آنلاین",
     paymentCategory: order.paymentCategory || "online_gateway",
@@ -232,11 +236,11 @@ function normalizeOrder(order) {
     installmentCount: Number(order.installmentCount || 1),
     installmentAmount: Number(order.installmentAmount || 0),
     transactionCode: order.transactionCode || "",
-    shippingMethod: order.shippingMethod || "اکسپرس - ویژه تهران",
+    shippingMethod: order.shippingMethod || "ارسال استاندارد",
     recipientName:
-      order.recipientName || shipAddr?.receiver || "کاربر دای‌تک",
+      order.recipientName || shipAddr?.receiver || "—",
     recipientPhone:
-      order.recipientPhone || shipAddr?.phoneNumber || "09120000000",
+      order.recipientPhone || shipAddr?.phoneNumber || "—",
     recipientAddressText: shipAddr
       ? [shipAddr.province, shipAddr.city, shipAddr.address1, shipAddr.address2]
           .filter(Boolean)
@@ -245,8 +249,8 @@ function normalizeOrder(order) {
     legalInvoice: isLegal,
     buyerTypeLabel: isLegal ? "خریدار حقوقی (فاکتور رسمی)" : "خریدار حقیقی",
     buyerDisplayName: isLegal
-      ? billInfo?.company || billInfo?.fullName || billInfo?.receiver || "شرکت دای‌تک"
-      : billInfo?.fullName || billInfo?.receiver || order.recipientName || "کاربر دای‌تک",
+      ? billInfo?.company || billInfo?.fullName || billInfo?.receiver || "—"
+      : billInfo?.fullName || billInfo?.receiver || order.recipientName || "—",
     buyerTaxIdLabel: isLegal
       ? billInfo?.economicCode
         ? `کد اقتصادی: ${toPersianDigits(billInfo.economicCode)}`

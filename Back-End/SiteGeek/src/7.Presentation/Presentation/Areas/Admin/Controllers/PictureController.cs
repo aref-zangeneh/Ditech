@@ -1,4 +1,5 @@
 ﻿using Application.Media.Interfaces;
+using Application.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Presentation.Areas.Admin.Controllers
@@ -8,14 +9,16 @@ namespace Presentation.Areas.Admin.Controllers
         #region Fields
 
         private readonly IPictureService _pictureService;
+        private readonly IPermissionService _permissionService;
 
         #endregion
 
         #region Ctor
 
-        public PictureController(IPictureService pictureService)
+        public PictureController(IPictureService pictureService, IPermissionService permissionService)
         {
             _pictureService = pictureService;
+            _permissionService = permissionService;
         }
 
         #endregion
@@ -27,12 +30,23 @@ namespace Presentation.Areas.Admin.Controllers
         [IgnoreAntiforgeryToken]
         public virtual async Task<IActionResult> AsyncUpload()
         {
-            //if (!await _permissionService.Authorize(StandardPermissionProvider.UploadPictures))
-            //    return Json(new { success = false, error = "You do not have required permissions" }, "text/plain");
+            var authorized = await _permissionService.AuthorizeAsync(StandardPermissionProvider.HtmlEditorManagePictures)
+                || await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts)
+                || await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageCategories)
+                || await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageManufacturers);
+            if (!authorized)
+                return Json(new { success = false, message = "شما دسترسی مجاز برای بارگذاری تصویر را ندارید." });
 
             var httpPostedFile = Request.Form.Files.FirstOrDefault();
             if (httpPostedFile == null)
-                return Json(new { success = false, message = "No file uploaded" });
+                return Json(new { success = false, message = "فایلی برای بارگذاری ارسال نشده است." });
+
+            if (httpPostedFile.Length > 10 * 1024 * 1024)
+                return Json(new { success = false, message = "حجم تصویر نباید بیشتر از ۱۰ مگابایت باشد." });
+
+            var ext = Path.GetExtension(httpPostedFile.FileName)?.ToLowerInvariant();
+            if (ext == ".svg" || string.Equals(httpPostedFile.ContentType, "image/svg+xml", StringComparison.OrdinalIgnoreCase))
+                return Json(new { success = false, message = "بارگذاری فایل SVG به دلایل امنیتی مجاز نیست." });
 
             const string qqFileNameParameter = "qqfilename";
 
@@ -46,7 +60,7 @@ namespace Presentation.Areas.Admin.Controllers
             //otherwise some browsers will pop-up a "Save As" dialog.
 
             if (picture == null)
-                return Json(new { success = false, message = "Wrong file format" });
+                return Json(new { success = false, message = "فرمت فایل تصویر معتبر نیست." });
 
             return Json(new
             {

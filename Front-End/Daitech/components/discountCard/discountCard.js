@@ -37,9 +37,14 @@ const DiscountCard = ({ offer }) => {
       setCountdown(null);
       return;
     }
-    setCountdown(formatCountdown(offer.endDateUtc));
+    const tick = () => {
+      const formatted = formatCountdown(offer.endDateUtc);
+      setCountdown(formatted);
+      return formatted === "۰۰:۰۰:۰۰:۰۰";
+    };
+    if (tick()) return;
     const interval = setInterval(() => {
-      setCountdown(formatCountdown(offer.endDateUtc));
+      if (tick()) clearInterval(interval);
     }, 1000);
     return () => clearInterval(interval);
   }, [offer?.endDateUtc]);
@@ -64,7 +69,7 @@ const DiscountCard = ({ offer }) => {
             {offer.offPercent > 0 && (
               <div className="absolute top-0 right-0 z-20 bg-[#F57313] text-white rounded-[10px] w-[42px] h-[42px] flex flex-col items-center justify-center faNumImp pointer-events-none">
                 <span className="text-[13px] font-bold leading-none">
-                  {toPersianDigits(offer.offPercent)}%
+                  {toPersianDigits(offer.offPercent)}٪
                 </span>
                 <span className="text-[10px] font-light mt-0.5">تخفیف</span>
               </div>

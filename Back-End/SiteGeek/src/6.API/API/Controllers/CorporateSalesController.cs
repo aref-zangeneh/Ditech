@@ -5,7 +5,9 @@ using Domain.Entities.Customers;
 using Domain.Entities.Media;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SharedKernel.Settings.CorporateSales;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace API.Controllers;
@@ -16,7 +18,7 @@ public class CorporateSalesController : ControllerBase
 {
     private const long MaxHeroImageBytes = 5 * 1024 * 1024; // 5 MB
 
-    private static readonly Regex MobileRegex = new(@"^09\d{9}$", RegexOptions.Compiled);
+    private static readonly Regex MobileRegex = new(@"^(09\d{9}|0\d{10})$", RegexOptions.Compiled);
 
     private static readonly HashSet<string> AllowedStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -166,6 +168,7 @@ public class CorporateSalesController : ControllerBase
     #region Submit & Manage Corporate Sales Requests (All 4 Figma Fields)
 
     [HttpPost("requests")]
+    [EnableRateLimiting("public-form")]
     public async Task<IActionResult> SubmitRequest([FromBody] SubmitCorporateSalesRequest request)
     {
         if (request == null)
@@ -183,7 +186,7 @@ public class CorporateSalesController : ControllerBase
             return BadRequest(new { message = "نام سازمان یا شرکت نمی‌تواند بیشتر از ۲۰۰ کاراکتر باشد." });
 
         if (!MobileRegex.IsMatch(phoneRaw))
-            return BadRequest(new { message = "شماره همراه معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹)." });
+            return BadRequest(new { message = "شماره تماس معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹ یا ۰۲۱۹۱۳۱۴۰۱۴)." });
 
         if (activityType.Length < 2)
             return BadRequest(new { message = "لطفاً نوع فعالیت سازمان یا شرکت را وارد کنید." });
@@ -199,7 +202,7 @@ public class CorporateSalesController : ControllerBase
 
         var customerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
         var now = DateTime.UtcNow;
-        var trackingCode = $"CS-{now:yyMMdd}-{Random.Shared.Next(1000, 9999)}";
+        var trackingCode = $"CS-{now:yyMMdd}-{RandomNumberGenerator.GetInt32(100000, 999999)}";
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
 
         var record = new CorporateSalesRequestRecord

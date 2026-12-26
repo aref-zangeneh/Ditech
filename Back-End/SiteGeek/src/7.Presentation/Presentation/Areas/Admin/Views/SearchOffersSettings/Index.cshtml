@@ -1,10 +1,15 @@
 @using SharedKernel.Settings.Storefront
+@inject Domain.IStoreContext storeContext
 @model SearchAndOffersConfig
 
 @{
     Layout = "_AdminLayout";
     ViewBag.PageTitle = "تنظیمات جست‌وجو و بنر تخفیف‌ها";
     SiteGeekHtml.SetActiveMenuItemSystemName("SearchOffersSettings");
+
+    var currentStore = await storeContext.GetCurrentStoreAsync();
+    var storefrontUrl = (!string.IsNullOrWhiteSpace(currentStore?.Url) && !currentStore.Url.Contains("sitegeek", StringComparison.OrdinalIgnoreCase))
+        ? currentStore.Url.TrimEnd('/') : "http://localhost:3000";
 
     var termsJoined = string.Join("\n", Model?.PopularSearches ?? SearchAndOffersConfig.DefaultPopularSearches());
     var endDateVal = Model?.OffersBannerEndDateUtc.HasValue == true
@@ -15,10 +20,10 @@
 <div class="content-header clearfix" dir="rtl" style="text-align: right;">
     <h1 class="float-right">تنظیمات جست‌وجوهای پرطرفدار و بنر تخفیف‌های شگفت‌انگیز</h1>
     <div class="float-left">
-        <a href="http://localhost:3001/offers" target="_blank" class="btn btn-outline-warning btn-sm ml-2">
+        <a href="@($"{storefrontUrl}/offers")" target="_blank" rel="noopener" class="btn btn-outline-warning btn-sm ml-2">
             <i class="fas fa-external-link-alt"></i> مشاهده صفحه تخفیف‌ها
         </a>
-        <a href="http://localhost:3001/search" target="_blank" class="btn btn-outline-secondary btn-sm">
+        <a href="@($"{storefrontUrl}/search")" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-search"></i> مشاهده صفحه جست‌وجو
         </a>
     </div>

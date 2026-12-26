@@ -1,10 +1,15 @@
 @using SharedKernel.Settings.Contact
+@inject Domain.IStoreContext storeContext
 @model List<ContactMessageRecord>
 
 @{
     Layout = "_AdminLayout";
     ViewBag.PageTitle = "پیام‌های تماس با ما";
     SiteGeekHtml.SetActiveMenuItemSystemName("ContactMessages");
+
+    var currentStore = await storeContext.GetCurrentStoreAsync();
+    var storefrontUrl = (!string.IsNullOrWhiteSpace(currentStore?.Url) && !currentStore.Url.Contains("sitegeek", StringComparison.OrdinalIgnoreCase))
+        ? currentStore.Url.TrimEnd('/') : "http://localhost:3000";
 
     var totalCount = (int)(ViewBag.TotalCount ?? 0);
     var unreadCount = (int)(ViewBag.UnreadCount ?? 0);
@@ -38,7 +43,7 @@
         }
     </h1>
     <div class="float-left">
-        <a href="http://localhost:3001/contact" target="_blank" class="btn btn-outline-secondary btn-sm">
+        <a href="@($"{storefrontUrl}/contact")" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-external-link-alt"></i> مشاهده صفحه تماس با ما
         </a>
     </div>

@@ -175,7 +175,7 @@ function PasswordStrengthMeter({ password }) {
 function AuthPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams.get("redirect") || "/";
+  const rawRedirect = searchParams.get("redirect") || searchParams.get("next") || "/";
   const redirectTo =
     rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
       ? rawRedirect

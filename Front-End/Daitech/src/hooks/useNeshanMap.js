@@ -205,7 +205,8 @@ export function getNeshanStaticMapUrl({
     height: String(height),
   });
   if (type) params.set("type", type);
-  return `/api/maps/neshan/static?${params.toString()}`;
+  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL || "/api").replace(/\/+$/, "");
+  return `${apiBase}/maps/neshan/static?${params.toString()}`;
 }
 
 /**

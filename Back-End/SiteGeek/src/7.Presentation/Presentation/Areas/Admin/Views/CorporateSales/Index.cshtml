@@ -1,9 +1,14 @@
 @model List<SharedKernel.Settings.CorporateSales.CorporateSalesRequestRecord>
 @using SharedKernel.Settings.CorporateSales
+@inject Domain.IStoreContext storeContext
 @{
     Layout = "_AdminLayout";
     ViewBag.PageTitle = "خرید سازمانی";
     SiteGeekHtml.SetActiveMenuItemSystemName("CorporateSales");
+
+    var currentStore = await storeContext.GetCurrentStoreAsync();
+    var storefrontUrl = (!string.IsNullOrWhiteSpace(currentStore?.Url) && !currentStore.Url.Contains("sitegeek", StringComparison.OrdinalIgnoreCase))
+        ? currentStore.Url.TrimEnd('/') : "http://localhost:3000";
 
     int totalCount = ViewBag.TotalCount ?? 0;
     int unreadCount = ViewBag.UnreadCount ?? 0;
@@ -38,7 +43,7 @@
         ? Url.Action("HeroImage", "CorporateSales", new { pictureId = pageContent.HeroImagePictureId.Value })
         : (pageContent.HeroImageUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase)
             ? pageContent.HeroImageUrl
-            : $"http://localhost:3001{pageContent.HeroImageUrl}");
+            : $"{storefrontUrl}{pageContent.HeroImageUrl}");
 }
 
 <style>
@@ -65,7 +70,7 @@
         }
     </h1>
     <div class="float-left">
-        <a href="http://localhost:3001/corporate-sales" target="_blank" class="btn btn-outline-secondary btn-sm">
+        <a href="@($"{storefrontUrl}/corporate-sales")" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-external-link-alt ml-1"></i> مشاهده صفحه خرید سازمانی
         </a>
     </div>

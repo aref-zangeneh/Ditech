@@ -52,9 +52,11 @@ public static class ApplicationBuilderExtensions
         EngineContext.Current.ConfigureRequestPipeline(application);
     }
 
-    public static async Task StartEngineAsync(this IApplicationBuilder _)
+    public static async Task StartEngineAsync(this IApplicationBuilder application)
     {
         var engine = EngineContext.Current;
+        if (engine is SiteGeekEngine sgEngine && application?.ApplicationServices != null)
+            sgEngine.EnsureServiceProvider(application.ApplicationServices);
 
         //further actions are performed only when the database is installed
         if (DataSettingsManager.IsDatabaseInstalled())
@@ -70,7 +72,7 @@ public static class ApplicationBuilderExtensions
             migrationManager.ApplyUpMigrations(assembly, MigrationProcessType.Update);
 
             //run programmatic installer first so default store, roles & admin user exist
-            using (var scope = _.ApplicationServices.CreateScope())
+            using (var scope = application.ApplicationServices.CreateScope())
             {
                 var services = scope.ServiceProvider;
                 await ProgrammaticInstaller.RunAsync(services);

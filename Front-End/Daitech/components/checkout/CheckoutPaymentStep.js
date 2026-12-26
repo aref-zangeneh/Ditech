@@ -93,8 +93,10 @@ export default function CheckoutPaymentStep({
   isValidatingCoupon = false,
   couponMsg = null,
   appliedCoupon = null,
+  onRemoveCoupon,
   giftCardMsg = null,
   appliedGiftCard = null,
+  onRemoveGiftCard,
   onOpenGiftCardModal,
   activeShippingMethod = { title: "ارسال با پست پیشتاز" },
   deliveryDate = "شنبه ۱۵ اردیبهشت بازه ۹ صبح تا ۱۱ شب",
@@ -605,12 +607,23 @@ export default function CheckoutPaymentStep({
             {(couponMsg || appliedCoupon || giftCardMsg || appliedGiftCard) && (
               <div className="flex flex-col gap-[8px] pt-[4px]">
                 {appliedCoupon ? (
-                  <p className="text-[13px] flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-[#14C753] font-[600]">کد تخفیف اعمال شد</span>
-                    <span className="text-[#6F7285] font-[400]">
-                      مبلغ {formatPrice(appliedCoupon.discountAmount || 0)} تومان از مجموع سفارش شما کسر شد!
-                    </span>
-                  </p>
+                  <div className="text-[13px] flex flex-wrap items-center justify-between gap-2 bg-[#ECFDF3] border border-[#BBF7D0] rounded-[10px] px-3 py-2">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-[#14C753] font-[600]">کد تخفیف اعمال شد</span>
+                      <span className="text-[#6F7285] font-[400]">
+                        مبلغ {formatPrice(appliedCoupon.discountAmount || 0)} تومان از مجموع سفارش شما کسر شد!
+                      </span>
+                    </p>
+                    {onRemoveCoupon && (
+                      <button
+                        type="button"
+                        onClick={onRemoveCoupon}
+                        className="text-[12px] text-[#F61919] hover:underline font-[600] cursor-pointer shrink-0"
+                      >
+                        حذف ×
+                      </button>
+                    )}
+                  </div>
                 ) : couponMsg && !couponMsg.ok ? (
                   <p className="text-[13px] text-[#EF4444] font-[600]">
                     {couponMsg.text || "کد تخفیف معتبر نیست!"}
@@ -618,12 +631,23 @@ export default function CheckoutPaymentStep({
                 ) : null}
 
                 {appliedGiftCard ? (
-                  <p className="text-[13px] flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-[#14C753] font-[600]">کارت هدیه اعمال شد</span>
-                    <span className="text-[#6F7285] font-[400]">
-                      مبلغ {formatPrice(appliedGiftCard.appliedAmount || 0)} تومان اعتبار کارت هدیه از سفارش شما کسر شد!
-                    </span>
-                  </p>
+                  <div className="text-[13px] flex flex-wrap items-center justify-between gap-2 bg-[#ECFDF3] border border-[#BBF7D0] rounded-[10px] px-3 py-2">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-[#14C753] font-[600]">کارت هدیه اعمال شد</span>
+                      <span className="text-[#6F7285] font-[400]">
+                        مبلغ {formatPrice(appliedGiftCard.appliedAmount || 0)} تومان اعتبار کارت هدیه از سفارش شما کسر شد!
+                      </span>
+                    </p>
+                    {onRemoveGiftCard && (
+                      <button
+                        type="button"
+                        onClick={onRemoveGiftCard}
+                        className="text-[12px] text-[#F61919] hover:underline font-[600] cursor-pointer shrink-0"
+                      >
+                        حذف ×
+                      </button>
+                    )}
+                  </div>
                 ) : giftCardMsg && !giftCardMsg.ok ? (
                   <p className="text-[13px] text-[#EF4444] font-[600]">
                     {giftCardMsg.text}

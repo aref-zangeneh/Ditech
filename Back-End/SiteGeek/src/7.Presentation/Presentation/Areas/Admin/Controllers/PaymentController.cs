@@ -649,7 +649,6 @@ namespace Presentation.Areas.Admin.Controllers
             return View(model);
         }
 
-        [IgnoreAntiforgeryToken]
         [RequestFormLimits(ValueCountLimit = 2048)]
         [HttpPost, ActionName("MethodRestrictions")]
         public virtual async Task<IActionResult> MethodRestrictionsSave(PaymentMethodsModel model, IFormCollection form)
@@ -657,31 +656,54 @@ namespace Presentation.Areas.Admin.Controllers
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManagePaymentMethods))
                 return AccessDeniedView();
 
-            var paymentMethods = await _paymentMethodManager.LoadAllPaymentMethodsAsync();
-            var cities = await _cityService.GetCitiesAsync(showHidden: true);
+            var dynamicMethods = await LoadDynamicMethodsAsync();
+            var legacyMethods = await _paymentMethodManager.LoadAllPaymentMethodsAsync();
+            var systemNames = dynamicMethods.Select(m => m.SystemName)
+                .Concat(legacyMethods.Select(pm => _paymentMethodManager.GetPaymentMethodSystemName(pm)))
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-            foreach (var pm in paymentMethods)
+            var restrictionsMap = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var systemName in systemNames)
             {
-                var systemName = _paymentMethodManager.GetPaymentMethodSystemName(pm);
                 var formKey = "restrict_" + systemName;
-                var cityIdsToRestrict = (!StringValues.IsNullOrEmpty(form[formKey])
-                        ? form[formKey].ToString().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList()
-                        : new List<string>())
-                    .Select(x => Convert.ToInt32(x)).ToList();
-
-                var newCityIds = new List<int>();
-                foreach (var c in cities)
-                {
-                    if (cityIdsToRestrict.Contains(c.Id))
-                    {
-                        newCityIds.Add(c.Id);
-                    }
-                }
+                var ids = (!StringValues.IsNullOrEmpty(form[formKey])
+                        ? form[formKey].ToString().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                        : Array.Empty<string>())
+                    .Select(x => int.TryParse(x.Trim(), out var v) ? v : 0)
+                    .Where(v => v > 0)
+                    .Distinct()
+                    .ToList();
+                restrictionsMap[systemName] = ids;
             }
 
-            _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.Configuration.Payment.MethodRestrictions.Updated"));
+            var settingKey = model?.StatePrevinceId > 0
+                ? $"{PaymentModelFactory.PaymentRestrictionsSettingKey}.province.{model.StatePrevinceId}"
+                : PaymentModelFactory.PaymentRestrictionsSettingKey;
+            var json = Newtonsoft.Json.JsonConvert.SerializeObject(restrictionsMap);
+            var existing = (await _settingRepository.GetAllAsync(
+                q => q.Where(s => s.Name.ToLower() == settingKey && s.StoreId == 0)))
+                .FirstOrDefault();
+            if (existing == null)
+            {
+                await _settingRepository.InsertAsync(new Setting
+                {
+                    Name = settingKey,
+                    Value = json,
+                    StoreId = 0,
+                    CreatedOnUtc = DateTime.UtcNow
+                }, publishEvent: false);
+            }
+            else
+            {
+                existing.Value = json;
+                await _settingRepository.UpdateAsync(existing, publishEvent: false);
+            }
 
-            return RedirectToAction("MethodRestrictions");
+            _notificationService.SuccessNotification("محدودیت‌های روش‌های پرداخت با موفقیت ذخیره شد.");
+
+            return RedirectToAction("MethodRestrictions", new { id = model?.StatePrevinceId ?? 0 });
         }
 
         public virtual async Task<IActionResult> MethodRestrictionStatePrevinces()

@@ -1,4 +1,5 @@
 using API.Security;
+using Application.Messages.Providers;
 using Application.Security;
 using Domain.Entities.Common;
 using Domain.Entities.Customers;
@@ -7,6 +8,8 @@ using Domain.Entities.Orders.Enums;
 using Domain.Entities.Wallet;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
 using SharedKernel.Enums;
 using SharedKernel.Settings.Orders;
@@ -35,6 +38,7 @@ public class AuthController : ControllerBase
     private readonly ILogger<AuthController> _logger;
 
     private static readonly ConcurrentDictionary<string, OtpRecord> _otpStore = new();
+    private static readonly ConcurrentDictionary<string, (int FailedCount, DateTime WindowResetUtc, DateTime LastSentUtc)> _otpRateGuard = new();
     private static readonly ConcurrentDictionary<string, VerifiedTokenRecord> _verifiedTokens = new();
 
     public AuthController(
@@ -66,6 +70,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
         if (request == null)
@@ -170,6 +175,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
         if (request == null)
@@ -292,8 +298,13 @@ public class AuthController : ControllerBase
             customer.Firstname = request.FirstName.Trim();
         if (request.LastName != null)
             customer.Lastname = request.LastName.Trim();
-        if (!string.IsNullOrWhiteSpace(newPhone))
+        if (!string.IsNullOrWhiteSpace(newPhone) && NormalizePhone(customer.Phone) != newPhone)
+        {
+            var phoneToken = (request.PhoneVerificationToken ?? string.Empty).Trim();
+            if (!ValidateAndConsumeVerificationToken(phoneToken, newPhone, "change-phone"))
+                return BadRequest(new { message = "برای تغییر شماره موبایل، تأیید کد پیامکی (OTP) شماره جدید الزامی است." });
             customer.Phone = newPhone;
+        }
         if (request.Email != null)
             customer.Email = newEmail;
         if (rawNationalCode != null)
@@ -349,10 +360,14 @@ public class AuthController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
+        var customerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
+        if (customerId.HasValue)
+            AuthTokenHelper.RevokeTokensForCustomer(customerId.Value);
         return Ok(new { ok = true });
     }
 
     [HttpPost("check-phone")]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> CheckPhone([FromBody] CheckPhoneRequest request)
     {
         var phone = NormalizePhone(request?.Phone);
@@ -368,6 +383,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("otp/send")]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> SendOtp([FromBody] SendOtpRequest request)
     {
         var phone = NormalizePhone(request?.Phone);
@@ -380,26 +396,63 @@ public class AuthController : ControllerBase
         if ((purpose == "login" || purpose == "reset") && customer == null)
             return NotFound(new { message = "حسابی با این شماره همراه یافت نشد." });
 
-        if (purpose == "signup" && customer != null)
-            return Conflict(new { message = "این شماره همراه قبلاً ثبت شده است. لطفاً وارد حساب خود شوید." });
+        if ((purpose == "signup" || purpose == "change-phone") && customer != null)
+            return Conflict(new { message = "این شماره همراه قبلاً ثبت شده است." });
+
+        var now = DateTime.UtcNow;
+        var guardKey = $"{purpose}:{phone}";
+        if (_otpRateGuard.TryGetValue(guardKey, out var guard))
+        {
+            if (guard.WindowResetUtc > now && guard.FailedCount >= 10)
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = "تعداد تلاش‌های ناموفق بیش از حد مجاز است. لطفاً ۱۵ دقیقه بعد مجدداً تلاش کنید." });
+
+            var sinceLast = (now - guard.LastSentUtc).TotalSeconds;
+            if (sinceLast < 30 && !_env.IsDevelopment())
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = $"لطفاً {Math.Ceiling(30 - sinceLast)} ثانیه دیگر مجدداً درخواست کد دهید." });
+        }
 
         PruneExpiredStores();
         var code = RandomNumberGenerator.GetInt32(1000, 10000).ToString();
-        PruneExpiredStores();
-        var key = $"{purpose}:{phone}";
-        _otpStore[key] = new OtpRecord(code, DateTime.UtcNow.AddMinutes(2), 0);
+        var prevAttempts = (_otpRateGuard.TryGetValue(guardKey, out var prevG) && prevG.WindowResetUtc > now) ? prevG.FailedCount : 0;
+        _otpRateGuard[guardKey] = (prevAttempts, prevAttempts > 0 && prevG.WindowResetUtc > now ? prevG.WindowResetUtc : now.AddMinutes(15), now);
+        _otpStore[guardKey] = new OtpRecord(code, now.AddMinutes(2), 0);
 
-        _logger.LogInformation("DaiTech OTP [{Purpose}] for {Phone}: {Code}", purpose, phone, code);
+        // Dispatch via real configured SMS provider when available
+        var smsSent = false;
+        try
+        {
+            var dispatcher = HttpContext.RequestServices.GetService<ISmsGatewayDispatcher>();
+            if (dispatcher != null)
+            {
+                var sendResult = await dispatcher.SendAsync(
+                    smsAccountId: 0,
+                    senderLineNumber: null,
+                    receptor: phone,
+                    message: $"کد تایید دای‌تک: {code}\nاعتبار این کد ۲ دقیقه است.");
+                smsSent = sendResult?.Success == true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "SMS OTP dispatch failed for {Phone}; falling back to log in dev.", phone);
+        }
+
+        if (!smsSent && !_env.IsDevelopment())
+            _logger.LogWarning("No active SMS gateway delivered OTP for {Phone} [{Purpose}].", phone, purpose);
+        else if (_env.IsDevelopment())
+            _logger.LogInformation("DaiTech OTP [{Purpose}] for {Phone}: {Code} (smsSent={SmsSent})", purpose, phone, code, smsSent);
 
         return Ok(new
         {
             ok = true,
+            smsSent,
             expiresInSeconds = 59,
             devCode = _env.IsDevelopment() ? code : null
         });
     }
 
     [HttpPost("otp/verify")]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request)
     {
         var phone = NormalizePhone(request?.Phone);
@@ -429,10 +482,15 @@ public class AuthController : ControllerBase
         if (!string.Equals(record.Code, enteredCode, StringComparison.Ordinal))
         {
             _otpStore[key] = record with { Attempts = record.Attempts + 1 };
+            var now = DateTime.UtcNow;
+            _otpRateGuard.AddOrUpdate(key,
+                _ => (1, now.AddMinutes(15), now),
+                (_, old) => old.WindowResetUtc > now ? (old.FailedCount + 1, old.WindowResetUtc, old.LastSentUtc) : (1, now.AddMinutes(15), old.LastSentUtc));
             return BadRequest(new { message = "کد فعالسازی وارد شده نادرست است." });
         }
 
         _otpStore.TryRemove(key, out _);
+        _otpRateGuard.TryRemove(key, out _);
 
         if (purpose == "login")
         {
@@ -539,6 +597,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
     {
         var phone = NormalizePhone(request?.Phone);
@@ -573,6 +632,7 @@ public class AuthController : ControllerBase
         customer.LastActivityDateUtc = now;
         customer.LastLoginDateUtc = now;
         await _customerRepository.UpdateAsync(customer, publishEvent: false);
+        AuthTokenHelper.RevokeTokensForCustomer(customer.Id);
         await MigrateGuestCartAsync(customer.Id);
 
         var authToken = AuthTokenHelper.GenerateToken(customer, _configuration);
@@ -603,6 +663,7 @@ public class AuthController : ControllerBase
         {
             "signup" => "signup",
             "reset" => "reset",
+            "change-phone" => "change-phone",
             _ => "login"
         };
     }
@@ -989,6 +1050,8 @@ public class AuthController : ControllerBase
         public string? BuyerType { get; set; }
         [JsonProperty("gender")]
         public string? Gender { get; set; }
+        [JsonProperty("phoneVerificationToken")]
+        public string? PhoneVerificationToken { get; set; }
     }
 
     public sealed class IndividualBuyerProfileDto

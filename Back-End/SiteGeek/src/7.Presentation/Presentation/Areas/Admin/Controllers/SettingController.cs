@@ -1848,21 +1848,22 @@ namespace Presentation.Areas.Admin.Controllers
             return Json(new { Result = string.Empty });
         }
 
-        ////Action that displays a notification (warning) to the store owner about the absence of active authentication providers
-        //public async Task<IActionResult> ForceMultifactorAuthenticationWarning(bool forceMultifactorAuthentication)
-        //{
-        //    //ForceMultifactorAuthentication is set and the store haven't active Authentication provider , so display warning
-        //    if (forceMultifactorAuthentication && !await _multiFactorAuthenticationPluginManager.HasActivePluginsAsync())
-        //    {
-        //        return Json(new
-        //        {
-        //            Result = await _localizationService
-        //                .GetResourceAsync("Admin.Configuration.Settings.CustomerUser.ForceMultifactorAuthentication.Warning")
-        //        });
-        //    }
+        // Action that displays a notification (warning) when MFA is forced without active MFA providers
+        public virtual async Task<IActionResult> ForceMultifactorAuthenticationWarning(bool forceMultifactorAuthentication)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageSettings))
+                return Json(new { Result = string.Empty });
 
-        //    return Json(new { Result = string.Empty });
-        //}
+            if (forceMultifactorAuthentication)
+            {
+                return Json(new
+                {
+                    Result = "توجه: پیش از اجباری‌کردن ورود دومرحله‌ای، از فعال‌بودن سرویس پیامک یا احراز هویت اطمینان حاصل کنید."
+                });
+            }
+
+            return Json(new { Result = string.Empty });
+        }
 
         #endregion
     }

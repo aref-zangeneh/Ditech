@@ -220,6 +220,8 @@ const Navbar = () => {
 
       if (delta > 6) {
         setHeaderVisible(false);
+        setFocused(false);
+        setActiveMenu(null);
         lastScrollYRef.current = currentY;
       } else if (delta < -4) {
         setHeaderVisible(true);

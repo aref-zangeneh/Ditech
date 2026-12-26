@@ -86,7 +86,7 @@ const Addresses = ({ demoMode = false, demoState = "filled" }) => {
     demoState === "empty" ? [] : DEMO_ADDRESSES
   );
   const [defaultAddressId, setDefaultAddressId] = useState(
-    DEMO_ADDRESSES[0]?.id || null
+    demoMode ? DEMO_ADDRESSES[0]?.id || null : null
   );
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -162,11 +162,16 @@ const Addresses = ({ demoMode = false, demoState = "filled" }) => {
       return;
     }
 
-    const composedAddress = [
-      form.address1.trim(),
-      form.plaque?.trim() ? `پلاک ${form.plaque.trim()}` : "",
-      form.unit?.trim() ? `واحد ${form.unit.trim()}` : "",
-    ]
+    const baseAddr = form.address1.trim();
+    const plaquePart =
+      form.plaque?.trim() && !baseAddr.includes(`پلاک ${form.plaque.trim()}`)
+        ? `پلاک ${form.plaque.trim()}`
+        : "";
+    const unitPart =
+      form.unit?.trim() && !baseAddr.includes(`واحد ${form.unit.trim()}`)
+        ? `واحد ${form.unit.trim()}`
+        : "";
+    const composedAddress = [baseAddr, plaquePart, unitPart]
       .filter(Boolean)
       .join("، ");
 
@@ -224,12 +229,19 @@ const Addresses = ({ demoMode = false, demoState = "filled" }) => {
     }
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
+    if (typeof window !== "undefined" && !window.confirm("آیا از حذف این آدرس مطمئن هستید؟")) {
+      return;
+    }
     if (demoMode) {
       setDemoList((prev) => prev.filter((a) => a.id !== id));
       return;
     }
-    deleteAddress.mutate(id);
+    try {
+      await deleteAddress.mutateAsync(id);
+    } catch (err) {
+      setError(err?.response?.data?.message || "خطا در حذف آدرس. لطفاً دوباره تلاش کنید.");
+    }
   };
 
   return (

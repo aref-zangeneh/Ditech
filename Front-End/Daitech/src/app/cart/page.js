@@ -79,9 +79,10 @@ const DEFAULT_SLOT_VALUE = `${CHECKOUT_DELIVERY_SLOTS[0].dayLabel} بازه ${CH
 function CartPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const viewParam = searchParams.get("view"); // "empty" | "filled" | null
+  const allowDemoPreview = process.env.NODE_ENV !== "production";
+  const viewParam = allowDemoPreview ? searchParams.get("view") : null; // "empty" | "filled" | null
   const stepParam = searchParams.get("step"); // "basket" | "shipping" | "payment" | "success" | "failed" | null
-  const demoParam = searchParams.get("demo"); // "filled" | "empty" | null
+  const demoParam = allowDemoPreview ? searchParams.get("demo") : null; // "filled" | "empty" | null
   const modalParam = searchParams.get("modal"); // "choose-address" | "add-address" | "location" | "buyer-info" | "gift-card" | null
   const discountParam = searchParams.get("discount"); // "open" | null
 
@@ -420,10 +421,10 @@ function CartPageContent() {
     }
     return (
       extrasData?.loyalty || {
-        tierName: "سطح برنزی",
+        tierName: "عضو عادی",
         pointsBalance: 0,
         estimatedPoints: subtotal > 0 ? Math.max(1, Math.floor(subtotal / 1000000)) : 0,
-        tierDiscount: subtotal >= 1000000 ? 50000 : 0,
+        tierDiscount: 0,
       }
     );
   }, [isLoggedIn, isFilledPreviewMode, extrasData, subtotal]);
@@ -785,7 +786,7 @@ function CartPageContent() {
       0,
       subtotal + shippingCost - clubDiscount - upsellExtraDiscount - couponDiscount
     );
-    const appliedAmount = Math.min(Number(card.amount || 0), maxRemaining);
+    const appliedAmount = Math.min(Number(card.remainingAmount ?? card.amount ?? 0), maxRemaining);
     setAppliedGiftCard({ code: card.code, appliedAmount });
     setGiftCardMsg({ ok: true, text: "کارت هدیه اعمال شد." });
     setGiftCardModalOpen(false);
@@ -828,10 +829,12 @@ function CartPageContent() {
     }
 
     try {
+      const hasSeparateLegalAddress =
+        buyerType === "legal" && Boolean(buyerInfo?.legalAddress?.trim());
       const result = await placeOrder.mutateAsync({
         addressId: selectedAddressId,
         shippingAddressId: selectedAddressId,
-        billingSameAsShipping: true,
+        billingSameAsShipping: !hasSeparateLegalAddress,
         billingAddressId: null,
         shippingMethodId,
         paymentMethod,
@@ -845,7 +848,11 @@ function CartPageContent() {
       });
 
       if (result?.requiresPaymentRedirect && result?.paymentRedirectUrl) {
-        router.push(result.paymentRedirectUrl);
+        if (/^https?:\/\//i.test(result.paymentRedirectUrl)) {
+          window.location.assign(result.paymentRedirectUrl);
+        } else {
+          router.push(result.paymentRedirectUrl);
+        }
         return;
       }
 
@@ -1039,8 +1046,18 @@ function CartPageContent() {
                   isValidatingCoupon={validateCoupon.isPending}
                   couponMsg={couponMsg}
                   appliedCoupon={appliedCoupon}
+                  onRemoveCoupon={() => {
+                    setAppliedCoupon(null);
+                    setCouponInput("");
+                    setCouponMsg(null);
+                  }}
                   giftCardMsg={giftCardMsg}
                   appliedGiftCard={appliedGiftCard}
+                  onRemoveGiftCard={() => {
+                    setAppliedGiftCard(null);
+                    setGiftCardInput("");
+                    setGiftCardMsg(null);
+                  }}
                   onOpenGiftCardModal={() => setGiftCardModalOpen(true)}
                   activeShippingMethod={activeShippingMethod}
                   deliveryDate={deliveryDate}
@@ -1072,6 +1089,48 @@ function CartPageContent() {
                 appliedGiftCardCode={appliedGiftCard?.code || ""}
                 finalPayable={finalPayable}
                 isSubmitting={placeOrder.isPending}
+                paymentDisabled={(() => {
+                  const currentWalletBal = isDemoCheckout
+                    ? 1300000
+                    : Number(liveWalletData?.balance ?? currentUser?.walletBalance ?? 0);
+                  if (paymentMethod === "wallet" && finalPayable > currentWalletBal) {
+                    return true;
+                  }
+                  const isBnplMethod =
+                    paymentMethod === "installment" ||
+                    installmentGateways.some((g) => g.id === paymentMethod);
+                  if (isBnplMethod) {
+                    const activeId =
+                      paymentMethod === "installment" ? paymentGateway : paymentMethod;
+                    const elig = (Array.isArray(bnplEligibility) ? bnplEligibility : []).find(
+                      (e) => String(e.id || "").toLowerCase() === String(activeId || "").toLowerCase()
+                    );
+                    if (elig && elig.eligible === false) return true;
+                  }
+                  return false;
+                })()}
+                paymentDisabledReason={(() => {
+                  const currentWalletBal = isDemoCheckout
+                    ? 1300000
+                    : Number(liveWalletData?.balance ?? currentUser?.walletBalance ?? 0);
+                  if (paymentMethod === "wallet" && finalPayable > currentWalletBal) {
+                    return "موجودی کیف پول برای پرداخت کامل سفارش کافی نیست.";
+                  }
+                  const isBnplMethod =
+                    paymentMethod === "installment" ||
+                    installmentGateways.some((g) => g.id === paymentMethod);
+                  if (isBnplMethod) {
+                    const activeId =
+                      paymentMethod === "installment" ? paymentGateway : paymentMethod;
+                    const elig = (Array.isArray(bnplEligibility) ? bnplEligibility : []).find(
+                      (e) => String(e.id || "").toLowerCase() === String(activeId || "").toLowerCase()
+                    );
+                    if (elig && elig.eligible === false) {
+                      return elig.ineligibleReason || "مبلغ سفارش خارج از سقف مجاز این درگاه اقساطی است.";
+                    }
+                  }
+                  return "";
+                })()}
                 onNextStep={() => {
                   if (step === "basket") {
                     if (!isLoggedIn && !isDemoCheckout) {

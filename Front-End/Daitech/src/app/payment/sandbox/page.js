@@ -12,6 +12,9 @@ function SandboxGatewayContent() {
   const searchParams = useSearchParams();
   const qc = useQueryClient();
 
+  const paymentType = searchParams.get("type") || "order";
+  const isWalletCharge = paymentType === "wallet";
+  const sessionId = searchParams.get("sessionId");
   const orderId = searchParams.get("orderId");
   const token = searchParams.get("token");
 
@@ -29,6 +32,53 @@ function SandboxGatewayContent() {
   const [otp, setOtp] = useState("123456");
 
   useEffect(() => {
+    if (isWalletCharge) {
+      if (!sessionId || !token) {
+        setError("اطلاعات نشست شارژ کیف پول ناقص است.");
+        setLoading(false);
+        return;
+      }
+
+      let cancelled = false;
+      (async () => {
+        try {
+          const res = await axiosInstance.get(`/wallet/charge/session/${encodeURIComponent(sessionId)}`, {
+            params: { token },
+          });
+          if (!cancelled) {
+            setSession({
+              ...res.data,
+              gatewayTitle: "درگاه پرداخت آزمایشی شارژ کیف پول دای‌تک",
+              paymentCategory: "online_gateway",
+              paymentCategoryLabel: "شارژ کیف پول",
+              merchantId: "DAITECH-WALLET-SBX",
+              orderNumber: res.data.sessionId,
+            });
+            if (res.data?.isPaid) {
+              setResult({
+                success: true,
+                isWalletCharge: true,
+                chargedAmount: res.data.amount,
+                transactionCode: res.data.transactionCode,
+              });
+            }
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setError(
+              err?.response?.data?.message ||
+                "نشست شارژ کیف پول یافت نشد یا منقضی شده است."
+            );
+          }
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
     if (!orderId || !token) {
       setError("اطلاعات نشست درگاه پرداخت ناقص است.");
       setLoading(false);
@@ -76,10 +126,46 @@ function SandboxGatewayContent() {
     return () => {
       cancelled = true;
     };
-  }, [orderId, token]);
+  }, [isWalletCharge, sessionId, orderId, token]);
+
+  const invalidateCommerceQueries = () => {
+    qc.invalidateQueries({ queryKey: ["cart"] });
+    qc.invalidateQueries({ queryKey: ["orders"] });
+    qc.invalidateQueries({ queryKey: ["wallet"] });
+    qc.invalidateQueries({ queryKey: ["checkout-extras"] });
+    qc.invalidateQueries({ queryKey: ["customer-club"] });
+    qc.invalidateQueries({ queryKey: ["auth"] });
+    qc.invalidateQueries({ queryKey: ["products"] });
+  };
 
   const handleAction = async (status) => {
-    if (!orderId || !token || submitting) return;
+    if (submitting || !token) return;
+    if (isWalletCharge) {
+      if (!sessionId) return;
+      setSubmitting(true);
+      setError("");
+      try {
+        const res = await axiosInstance.post("/wallet/charge/verify", {
+          sessionId,
+          token,
+          status,
+        });
+        invalidateCommerceQueries();
+        setResult({
+          ...res.data,
+          isWalletCharge: true,
+        });
+      } catch (err) {
+        setError(
+          err?.response?.data?.message || "خطا در تایید شارژ کیف پول."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!orderId) return;
     setSubmitting(true);
     setError("");
     try {
@@ -90,8 +176,7 @@ function SandboxGatewayContent() {
         cardNumber: session?.paymentCategory === "installment" ? "" : cardNumber,
       });
       setResult(res.data);
-      qc.invalidateQueries({ queryKey: ["cart"] });
-      qc.invalidateQueries({ queryKey: ["orders"] });
+      invalidateCommerceQueries();
     } catch (err) {
       setError(
         err?.response?.data?.message || "خطا در ارتباط با سرور تایید پرداخت."
@@ -135,6 +220,55 @@ function SandboxGatewayContent() {
               className="inline-block px-6 py-2.5 rounded-[12px] border border-[#E6E7EF] bg-white text-[#292A33] text-[13px] font-[600]"
             >
               مشاهده سفارش‌های من
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Wallet Charge Result screen
+  if (result && result.isWalletCharge) {
+    const chargedAmt = Number(result.chargedAmount ?? session?.amount ?? 0);
+    return (
+      <div className="min-h-[65vh] flex items-center justify-center px-4 py-10 yekanImp" dir="rtl">
+        <div className="bg-white border border-[#E6E7EF] rounded-[20px] p-8 sm:p-10 text-center max-w-md w-full space-y-5">
+          <div
+            className={`w-16 h-16 mx-auto rounded-full flex items-center justify-center text-3xl font-bold ${
+              result.success
+                ? "bg-[#ECFDF3] text-[#14C753]"
+                : "bg-red-50 text-[#F61919]"
+            }`}
+          >
+            {result.success ? "✓" : "✕"}
+          </div>
+          <h1 className="text-[18px] font-[700] text-[#292A33]">
+            {result.success ? "کیف پول شما با موفقیت شارژ شد" : "تراکنش شارژ کیف پول ناموفق بود"}
+          </h1>
+          <p className="text-[13px] text-[#6F7285] leading-relaxed">
+            {result.message ||
+              (result.success
+                ? `مبلغ ${formatPrice(chargedAmt)} تومان به موجودی کیف پول شما اضافه شد.`
+                : "تراکنش توسط کاربر لغو شد و مبلغی به کیف پول اضافه نشد.")}
+          </p>
+          {result.transactionCode && (
+            <div className="bg-[#F9F9FD] rounded-[12px] py-2.5 px-4 text-[12px] text-[#6F7285]">
+              کد پیگیری تراکنش:{" "}
+              <strong className="text-[#292A33] font-mono" dir="ltr">
+                {result.transactionCode}
+              </strong>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              href={
+                result.success
+                  ? `/profile?tab=wallet&view=success&amount=${encodeURIComponent(chargedAmt)}`
+                  : "/profile?tab=wallet"
+              }
+              className="px-6 py-2.5 rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] text-white text-[13px] font-[600]"
+            >
+              بازگشت به کیف پول
             </Link>
           </div>
         </div>

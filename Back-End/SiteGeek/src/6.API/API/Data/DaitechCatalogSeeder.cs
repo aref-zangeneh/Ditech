@@ -28,6 +28,47 @@ public static class DaitechCatalogSeeder
 
         try
         {
+            // Always repair GiftProduct citext->integer columns & placeholder Store fields on startup
+            try
+            {
+                var dp = scope.ServiceProvider.GetService<ISiteGeekDataProvider>();
+                if (dp != null)
+                {
+                    await dp.ExecuteNonQueryAsync(@"
+                        DO $$
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1 FROM information_schema.columns
+                                WHERE table_schema = 'public' AND table_name = 'GiftProduct'
+                                  AND column_name = 'ProductId1' AND udt_name <> 'int4'
+                            ) THEN
+                                ALTER TABLE ""GiftProduct""
+                                    ALTER COLUMN ""ProductId1"" TYPE integer USING COALESCE(NULLIF(trim(""ProductId1""::text), '')::integer, 0),
+                                    ALTER COLUMN ""ProductId2"" TYPE integer USING COALESCE(NULLIF(trim(""ProductId2""::text), '')::integer, 0),
+                                    ALTER COLUMN ""DisplayOrder"" TYPE integer USING COALESCE(NULLIF(trim(""DisplayOrder""::text), '')::integer, 0);
+                            END IF;
+                        END $$;");
+
+                    await dp.ExecuteNonQueryAsync(@"
+                        UPDATE ""Store""
+                        SET ""Url"" = 'http://localhost:3000/',
+                            ""Hosts"" = 'localhost:3000,localhost:5002,127.0.0.1:3000,127.0.0.1:5002,daitech-admin:8080,daitech.ir,www.daitech.ir'
+                        WHERE ""Url"" ILIKE '%sitegeekk%' OR ""Hosts"" ILIKE '%yourstore.com%' OR ""Hosts"" NOT LIKE '%localhost:5002%';
+
+                        UPDATE ""Store""
+                        SET ""CompanyAddress"" = 'تهران، میدان ولیعصر، خیابان فلسطین'
+                        WHERE ""CompanyAddress"" IS NULL
+                           OR trim(""CompanyAddress"") = ''
+                           OR ""CompanyAddress"" ILIKE '%your company country%';");
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Startup schema/store repair warning.");
+            }
+
+            await EnsureBlogArticlesSeededAsync(scope.ServiceProvider, logger);
+
             var productRepo = scope.ServiceProvider.GetRequiredService<IRepository<Product>>();
             var categoryRepo = scope.ServiceProvider.GetRequiredService<IRepository<Category>>();
             var manufacturerRepo = scope.ServiceProvider.GetRequiredService<IRepository<Manufacturer>>();
@@ -958,6 +999,68 @@ public static class DaitechCatalogSeeder
 
         if (seededOrUpgraded > 0)
             logger.LogInformation("DaiTech CMS text pages seeded/upgraded: {Count} pages.", seededOrUpgraded);
+    }
+
+    private static async Task EnsureBlogArticlesSeededAsync(IServiceProvider sp, ILogger logger)
+    {
+        var topicRepo = sp.GetRequiredService<IRepository<Topic>>();
+        var existingBlogs = (await topicRepo.GetAllAsync(q => q))
+            .Where(t => !string.IsNullOrWhiteSpace(t.SystemName) && t.SystemName.StartsWith("Blog-", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (existingBlogs.Count > 0)
+            return;
+
+        var defaultBlogs = new[]
+        {
+            (
+                SystemName: "Blog-guide-to-buying-home-projector",
+                Title: "راهنمای جامع خرید ویدئو پروژکتور خانگی در سال ۱۴۰۵",
+                Keywords: "پروژکتور خانگی,راهنمای خرید,سینمای خانگی",
+                Description: "در این راهنما مهم‌ترین معیارهای انتخاب ویدئو پروژکتور خانگی از جمله شدت روشنایی انسی لومن، رزولوشن 4K و کنتراست را بررسی می‌کنیم.",
+                Body: "<p><img src=\"/images/blog1.png\" alt=\"راهنمای خرید ویدئو پروژکتور خانگی\" /></p><h2>چطور بهترین پروژکتور خانگی را انتخاب کنیم؟</h2><p>برای ساخت یک سینمای خانگی باکیفیت، اولین فاکتور میزان نور محیط است. اگر اتاق شما تاریک است، روشنایی ۲۰۰۰ تا ۳۰۰۰ انسی لومن کافی خواهد بود؛ اما در پذیرایی روشن بهتر است سراغ مدل‌های بالای ۳۵۰۰ انسی لومن بروید.</p><h3>رزولوشن و نسبت پرتاب</h3><p>رزولوشن Full HD (1080p) و 4K UHD بهترین جزئیات تصویر را در ابعاد ۱۰۰ تا ۱۵۰ اینچ ارائه می‌دهند. همچنین پیش از خرید، فاصله نصب تا پرده نمایش را با نسبت پرتاب لنز (Throw Ratio) دستگاه تطبیق دهید.</p>"
+            ),
+            (
+                SystemName: "Blog-dlp-vs-3lcd-projectors",
+                Title: "تفاوت تکنولوژی DLP و 3LCD در ویدئو پروژکتورها چیست؟",
+                Keywords: "DLP,3LCD,تکنولوژی تصویر,مقایسه",
+                Description: "مقایسه تخصصی دو فناوری محبوب 3LCD اپسون و DLP بنکیو و اپتما از نظر دقت رنگ، کنتراست، طول عمر لامپ و کاربرد.",
+                Body: "<p><img src=\"/images/blog2.png\" alt=\"تفاوت DLP و 3LCD\" /></p><h2>مقایسه دقیق DLP در برابر 3LCD</h2><p>پروژکتورهای 3LCD (به‌ویژه مدل‌های اپسون و پاناسونیک) به دلیل استفاده از سه پنل مجزای قرمز، سبز و آبی، رنگ‌های بسیار زنده و بدون افکت رنگین‌کمانی ارائه می‌دهند.</p><p>در مقابل، فناوری DLP در مدل‌های سینمایی و گیمینگ اپتما و بنکیو، کنتراست بومی بالا، تاخیر ورودی بسیار کم و بدنه فشرده‌تر را به ارمغان می‌آورد.</p>"
+            ),
+            (
+                SystemName: "Blog-ansi-lumens-explained",
+                Title: "انسی لومن (ANSI Lumens) چیست و چه عددی برای کلاس یا سالن مناسب است؟",
+                Keywords: "انسی لومن,روشنایی پروژکتور,پروژکتور آموزشی,پروژکتور سالنی",
+                Description: "توضیح ساده و کاربردی استاندارد ANSI Lumens و جدول انتخاب روشنایی مناسب برای اتاق تاریک، کلاس درس، اتاق جلسات و سالن همایش.",
+                Body: "<p><img src=\"/images/blog3.png\" alt=\"استاندارد انسی لومن\" /></p><h2>چرا عدد انسی لومن مهم‌ترین مشخصه روشنایی است؟</h2><p>استاندارد ANSI Lumens میزان واقعی نور تابیده‌شده بر پرده نمایش را اندازه‌گیری می‌کند. برای اتاق جلسات و کلاس‌های روشن حداقل ۳۶۰۰ تا ۴۵۰۰ انسی لومن و برای سالن‌های کنفرانس بزرگ ۵۰۰۰ انسی لومن به بالا توصیه می‌شود.</p>"
+            ),
+            (
+                SystemName: "Blog-gaming-projector-input-lag",
+                Title: "معرفی بهترین ویدئو پروژکتورهای گیمینگ با تاخیر ورودی پایین و نرخ ۱۲۰ هرتز",
+                Keywords: "پروژکتور گیمینگ,نرخ نوسازی,Input Lag",
+                Description: "بررسی تخصصی Input Lag، نرخ تازه‌سازی ۱۲۰ و ۲۴۰ هرتز و ویژگی‌های کلیدی ویدئو پروژکتورهای گیمینگ برای PS5 و Xbox Series X.",
+                Body: "<p><img src=\"/images/blog4.png\" alt=\"پروژکتور گیمینگ\" /></p><h2>چه ویژگی‌هایی یک پروژکتور را برای بازی مناسب می‌کند؟</h2><p>در بازی‌های رقابتی، تاخیر ورودی (Input Lag) زیر ۱۶ میلی‌ثانیه و پشتیبانی از نرخ نوسازی ۱۲۰Hz اهمیت حیاتی دارد. مدل‌هایی مانند BenQ TH685 و Optoma HD28E تجربه بازی روی صفحه ۱۲۰ اینچی را بدون افت واکنش ممکن می‌کنند.</p>"
+            )
+        };
+
+        var ord = 1;
+        foreach (var b in defaultBlogs)
+        {
+            await topicRepo.InsertAsync(new Topic
+            {
+                SystemName = b.SystemName,
+                Title = b.Title,
+                Body = b.Body,
+                MetaTitle = b.Title,
+                MetaKeywords = b.Keywords,
+                MetaDescription = b.Description,
+                Published = true,
+                IncludeInSitemap = true,
+                DisplayOrder = ord++,
+                TopicTemplateId = 1
+            }, publishEvent: false);
+        }
+
+        logger.LogInformation("Seeded {Count} default DaiTech blog articles.", defaultBlogs.Length);
     }
 
     private sealed record SeedTextPage(

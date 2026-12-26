@@ -31,13 +31,24 @@ public class ProgrammaticInstaller
         var regionInfo = new RegionInfo(SiteGeekCommonDefaults.DefaultLanguageCulture);
 
         // 4. Read admin credentials from environment variables
+        var envName = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production";
+        var isDev = envName.Equals("Development", StringComparison.OrdinalIgnoreCase);
+
         var adminEmail = Environment.GetEnvironmentVariable("ADMIN_EMAIL");
         if (string.IsNullOrWhiteSpace(adminEmail))
+        {
+            if (!isDev)
+                throw new InvalidOperationException("ADMIN_EMAIL environment variable is required in non-Development environments.");
             adminEmail = "admin@daitech.ir";
+        }
 
         var adminPassword = Environment.GetEnvironmentVariable("ADMIN_PASSWORD");
         if (string.IsNullOrWhiteSpace(adminPassword))
+        {
+            if (!isDev)
+                throw new InvalidOperationException("ADMIN_PASSWORD environment variable is required in non-Development environments.");
             adminPassword = "Daitech@Admin2026!";
+        }
 
         // 5. Call the core seeding logic
         var languagePackInfo = (DownloadUrl: string.Empty, Progress: 0);

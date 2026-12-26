@@ -141,7 +141,7 @@ namespace Presentation.Areas.Admin.Controllers
             catch (Exception exc)
             {
                 await _notificationService.ErrorNotificationAsync(exc);
-                return RedirectToAction("SalesSummaryList");
+                return RedirectToAction("SalesSummary");
             }
         }
 
@@ -185,7 +185,7 @@ namespace Presentation.Areas.Admin.Controllers
             catch (Exception exc)
             {
                 await _notificationService.ErrorNotificationAsync(exc);
-                return RedirectToAction("BestsellersList");
+                return RedirectToAction("Bestsellers");
             }
         }
 
@@ -237,11 +237,9 @@ namespace Presentation.Areas.Admin.Controllers
         [HttpPost, ActionName("ExportExcelBestCustomersByNumberOfOrders")]
         public virtual async Task<IActionResult> ExportExcelBestCustomersByNumberOfOrders(CustomerReportsSearchModel searchModel)
         {
-            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageOrders))
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageCustomers)
+                && !await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageOrders))
                 return AccessDeniedView();
-
-            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageOrders))
-                return await AccessDeniedDataTablesJson();
 
             //prepare model
             var orderStatus = searchModel.BestCustomersByNumberOfOrders.OrderStatusId > 0 ? (OrderStatus?)searchModel.BestCustomersByNumberOfOrders.OrderStatusId : null;
@@ -290,9 +288,7 @@ namespace Presentation.Areas.Admin.Controllers
             var customers = await _customerService.GetCustomersByIdsAsync(bestCustomersByNumberOfOrders.Select(c => c.CustomerId).ToArray());
             if (!customers.Any())
             {
-                _logger.Log(LogLevel.Error,
-                       await _localizationService.GetResourceAsync("Admin.Report.ExportBestCustomersByNumberOfOrders.TheDateProvidedExceededNormalRangeError"));
-                _notificationService.ErrorNotification(await _localizationService.GetResourceAsync("Admin.Report.ExportBestCustomersByNumberOfOrders.TheDateProvidedExceededNormalRange"));
+                _notificationService.WarningNotification("در بازه زمانی و فیلترهای انتخاب‌شده هیچ سفارشی برای خروجی اکسل یافت نشد.");
                 return RedirectToAction("BestCustomersByNumberOfOrders");
             }
             try

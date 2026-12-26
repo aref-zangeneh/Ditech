@@ -179,6 +179,57 @@ public static partial class DaitechPersianLocalizationSeeder
                     ""StateProvinceId"" integer NOT NULL REFERENCES ""StateProvince""(""Id"") ON DELETE CASCADE,
                     PRIMARY KEY (""ShippingMethodId"", ""StateProvinceId"")
                 );");
+
+            // Repair GiftProduct columns created as citext instead of integer (fixes PostgreSQL 42883 on /api/products/{id}, /api/cart, /Admin/Product/GiftProductList)
+            await dataProvider.ExecuteNonQueryAsync(@"
+                DO $$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'GiftProduct'
+                          AND column_name = 'ProductId1' AND udt_name <> 'int4'
+                    ) THEN
+                        ALTER TABLE ""GiftProduct""
+                            ALTER COLUMN ""ProductId1"" TYPE integer USING COALESCE(NULLIF(trim(""ProductId1""::text), '')::integer, 0),
+                            ALTER COLUMN ""ProductId2"" TYPE integer USING COALESCE(NULLIF(trim(""ProductId2""::text), '')::integer, 0),
+                            ALTER COLUMN ""DisplayOrder"" TYPE integer USING COALESCE(NULLIF(trim(""DisplayOrder""::text), '')::integer, 0);
+                    END IF;
+                END $$;");
+
+            // Repair legacy placeholder Store URL / Hosts / CompanyAddress
+            await dataProvider.ExecuteNonQueryAsync(@"
+                UPDATE ""Store""
+                SET ""Url"" = 'http://localhost:3000/',
+                    ""Hosts"" = 'localhost:3000,localhost:5002,127.0.0.1:3000,127.0.0.1:5002,daitech-admin:8080,daitech.ir,www.daitech.ir'
+                WHERE ""Url"" ILIKE '%sitegeekk%' OR ""Hosts"" ILIKE '%yourstore.com%' OR ""Hosts"" NOT LIKE '%localhost:5002%';
+
+                UPDATE ""Store""
+                SET ""CompanyAddress"" = 'تهران، میدان ولیعصر، خیابان فلسطین'
+                WHERE ""CompanyAddress"" IS NULL
+                   OR trim(""CompanyAddress"") = ''
+                   OR ""CompanyAddress"" ILIKE '%your company country%';
+
+                -- Audit #45: Clean legacy SiteGeek branding, Persian typos, English shipping methods & test fixtures
+                UPDATE public.""LocaleStringResource""
+                SET ""ResourceValue"" = REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(""ResourceValue"",
+                    'سایت‌گیک‌کامرس', 'دای‌تک'),
+                    'سایت‌گیک', 'دای‌تک'),
+                    'سغارش', 'سفارش'),
+                    '(فاقد مالیات(', '(فاقد مالیات)'),
+                    'فهزست', 'فهرست')
+                WHERE ""ResourceValue"" LIKE '%سایت‌گیک%'
+                   OR ""ResourceValue"" LIKE '%سغارش%'
+                   OR ""ResourceValue"" LIKE '%(فاقد مالیات(%'
+                   OR ""ResourceValue"" LIKE '%فهزست%';
+
+                UPDATE public.""ShippingMethod"" SET ""Name"" = 'ارسال با پست پیشتاز', ""Description"" = 'ارسال سراسری با پست پیشتاز (۲ تا ۴ روز کاری)' WHERE ""Name"" = 'Ground';
+                UPDATE public.""ShippingMethod"" SET ""Name"" = 'ارسال اکسپرس ویژه تهران', ""Description"" = 'تحویل فوری همان‌روز با پیک اختصاصی دای‌تک در تهران' WHERE ""Name"" = 'Next Day Air';
+                UPDATE public.""ShippingMethod"" SET ""Name"" = 'ارسال با تیپاکس', ""Description"" = 'ارسال سریع با تیپاکس (پس‌کرایه هنگام تحویل)' WHERE ""Name"" = '2nd Day Air';
+
+                -- Audit #27: Soft-delete unprofessional test fixtures from storefront catalog
+                UPDATE public.""Product"" SET ""Published"" = FALSE, ""Deleted"" = TRUE WHERE ""Name"" LIKE '%اشلق%' OR ""Name"" = 'مصطفی';
+                UPDATE public.""Manufacturer"" SET ""Published"" = FALSE, ""Deleted"" = TRUE WHERE ""Name"" LIKE '%اشلق%' OR ""Name"" = 'مصطفی';
+                UPDATE public.""Guaranty"" SET ""IsDeleted"" = TRUE WHERE ""Name"" LIKE '%اشلق%';");
         }
         catch (Exception ex)
         {
@@ -617,7 +668,65 @@ public static partial class DaitechPersianLocalizationSeeder
                     ["admin.common.update"] = "به‌روزرسانی",
                     ["admin.common.cancel"] = "انصراف",
                     ["enums.domain.entities.catalog.enums.producttype.groupedproduct"] = "محصول گروهی (باندل)",
-                    ["enums.domain.entities.catalog.enums.producttype.simpleproduct"] = "محصول ساده"
+                    ["enums.domain.entities.catalog.enums.producttype.simpleproduct"] = "محصول ساده",
+                    // Audit #45: Missing Festival, SMS, QueuedSMS, Report, GDPR & Branding Persian keys
+                    ["admin.promotions.festivals"] = "جشنواره‌ها و کمپین‌ها",
+                    ["admin.promotions.festivals.addnew"] = "افزودن جشنواره جدید",
+                    ["admin.promotions.festivals.editfestivaldetails"] = "ویرایش جشنواره",
+                    ["admin.promotions.festivals.backtolist"] = "بازگشت به فهرست جشنواره‌ها",
+                    ["admin.promotions.festivals.fields.name"] = "نام جشنواره",
+                    ["admin.promotions.festivals.fields.startdateutc"] = "تاریخ شروع",
+                    ["admin.promotions.festivals.fields.enddateutc"] = "تاریخ پایان",
+                    ["admin.promotions.festivals.fields.isactive"] = "فعال",
+                    ["admin.promotions.festivals.fields.displayorder"] = "ترتیب نمایش",
+                    ["admin.contentmanagement.smstemplates"] = "قالب‌های پیامکی",
+                    ["admin.contentmanagement.smstemplates.addnew"] = "افزودن قالب پیامکی جدید",
+                    ["admin.contentmanagement.smstemplates.backtolist"] = "بازگشت به فهرست قالب‌های پیامکی",
+                    ["admin.contentmanagement.smstemplates.fields.name"] = "نام قالب",
+                    ["admin.contentmanagement.smstemplates.fields.body"] = "متن پیامک",
+                    ["admin.contentmanagement.smstemplates.fields.isactive"] = "فعال",
+                    ["admin.contentmanagement.smstemplates.fields.smsaccount"] = "حساب پیامکی",
+                    ["admin.system.queuedsmss"] = "صف پیامک‌های خروجی",
+                    ["admin.system.queuedsmss.fields.id"] = "شناسه",
+                    ["admin.system.queuedsmss.fields.from"] = "شماره فرستنده",
+                    ["admin.system.queuedsmss.fields.to"] = "شماره گیرنده",
+                    ["admin.system.queuedsmss.fields.body"] = "متن پیامک",
+                    ["admin.system.queuedsmss.fields.createdon"] = "تاریخ ثبت",
+                    ["admin.system.queuedsmss.fields.senton"] = "تاریخ ارسال",
+                    ["admin.system.queuedsmss.fields.senttries"] = "تعداد تلاش",
+                    ["admin.system.queuedsmss.fields.priority"] = "اولویت",
+                    ["admin.system.queuedsmss.list.searchstartdate"] = "از تاریخ",
+                    ["admin.system.queuedsmss.list.searchenddate"] = "تا تاریخ",
+                    ["admin.system.queuedsmss.list.searchto"] = "شماره گیرنده",
+                    ["admin.system.queuedsmss.list.loadnotsent"] = "فقط ارسال‌نشده‌ها",
+                    ["admin.system.queuedsmss.list.maxsenttries"] = "حداکثر تلاش ارسال",
+                    ["admin.system.queuedsmss.list.godirectlytonumber"] = "رفتن مستقیم به شناسه پیامک",
+                    ["admin.system.queuedsmss.requeued"] = "پیامک با موفقیت مجدداً در صف ارسال قرار گرفت.",
+                    ["admin.system.queuedsmss.updated"] = "پیامک صف با موفقیت به‌روزرسانی شد.",
+                    ["admin.system.queuedsmss.deleted"] = "پیامک با موفقیت حذف شد.",
+                    ["admin.system.queuedsmss.deletedall"] = "تمامی پیامک‌های صف حذف شدند.",
+                    ["admin.configuration.smsaccounts"] = "حساب‌های پیامکی",
+                    ["admin.configuration.smsaccounts.fields.operatorname"] = "نام پنل / اپراتور پیامکی",
+                    ["admin.configuration.smsaccounts.fields.sendernumber"] = "شماره خط ارسال",
+                    ["admin.configuration.smsaccounts.fields.isdefaultsmsaccount"] = "حساب پیش‌فرض",
+                    ["admin.configuration.payment.methodrestrictions"] = "محدودیت روش‌های پرداخت",
+                    ["admin.configuration.payment.methodrestrictions.description"] = "در این بخش می‌توانید مشخص کنید کدام روش پرداخت در کدام استان یا شهر غیرفعال باشد.",
+                    ["admin.configuration.payment.methodrestrictions.country"] = "استان / شهر",
+                    ["admin.configuration.payment.methodrestrictions.updated"] = "محدودیت روش‌های پرداخت ذخیره شد.",
+                    ["admin.customers.customers.walletpoint"] = "کیف پول مشتری",
+                    ["admin.customers.customers.walletactivitylog"] = "گزارش فعالیت‌های کیف پول",
+                    ["admin.customers.customers.fields.vatnumber"] = "شناسه اقتصادی / مالیاتی",
+                    ["admin.common.exporttoexcel"] = "خروجی اکسل",
+                    ["admin.common.exporttoexcel.all"] = "خروجی اکسل (همه)",
+                    ["admin.common.exporttoexcel.selected"] = "خروجی اکسل (انتخاب‌شده‌ها)",
+                    ["admin.common.importfromexcel"] = "بارگذاری با اکسل",
+                    ["admin.customers.gdprlog"] = "گزارش حریم خصوصی (GDPR)",
+                    ["admin.configuration.settings.gdpr"] = "تنظیمات حریم خصوصی (GDPR)",
+                    ["enums.domain.entities.logging.enums.loglevel.debug"] = "دیباگ",
+                    ["enums.domain.entities.logging.enums.loglevel.information"] = "اطلاع‌رسانی",
+                    ["enums.domain.entities.logging.enums.loglevel.warning"] = "هشدار",
+                    ["enums.domain.entities.logging.enums.loglevel.error"] = "خطا",
+                    ["enums.domain.entities.logging.enums.loglevel.fatal"] = "خطای بحرانی"
                 };
 
                 var existing = (await lsrRepo.GetAllAsync(q => q.Where(r => r.LanguageId == persianLangId))).ToList();

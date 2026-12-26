@@ -42,16 +42,13 @@ export default function OrderResponseView({
     setInvoiceOpen(true);
   };
 
-  const orderNumber = toPersianDigits(
-    order?.orderNumber ||
-      (isSuccess ? DEMO_ORDER_SUCCESS.orderNumber : DEMO_ORDER_FAILED.orderNumber)
-  );
+  const orderNumber = toPersianDigits(order?.orderNumber || "—");
 
   const gatewayName =
     order?.gatewayName ||
     order?.paymentGateway ||
     order?.paymentMethod ||
-    DEMO_ORDER_SUCCESS.gatewayName;
+    "—";
 
   const paymentCategory = order?.paymentCategory || "online_gateway";
   const paymentCategoryLabel =
@@ -68,37 +65,36 @@ export default function OrderResponseView({
   const installmentAmount = Number(order?.installmentAmount || 0);
   const paymentLogoUrl = order?.paymentLogoUrl || "";
 
-  const paidAt = order?.paidAt || DEMO_ORDER_SUCCESS.paidAt;
+  const paidAt = order?.paidAt || "—";
 
   const shippingCost =
     order?.shippingCost !== undefined && order?.shippingCost !== null
       ? Number(order.shippingCost)
-      : DEMO_ORDER_SUCCESS.shippingCost;
+      : 0;
 
   const totalAmount =
     order?.total !== undefined && order?.total !== null
       ? Number(order.total)
       : order?.amount !== undefined && order?.amount !== null
       ? Number(order.amount)
-      : DEMO_ORDER_SUCCESS.total;
+      : 0;
 
-  const createdAt = order?.createdAt || DEMO_ORDER_SUCCESS.createdAt;
+  const createdAt = order?.createdAt || "—";
 
   const recipientName =
     order?.recipientName ||
     order?.shippingAddress?.receiver ||
     order?.address?.receiver ||
-    DEMO_ORDER_SUCCESS.recipientName;
+    "—";
 
   const recipientPhone = toPersianDigits(
     order?.recipientPhone ||
       order?.shippingAddress?.phoneNumber ||
       order?.address?.phoneNumber ||
-      DEMO_ORDER_SUCCESS.recipientPhone
+      "—"
   );
 
-  const shippingMethod =
-    order?.shippingMethod || DEMO_ORDER_SUCCESS.shippingMethod;
+  const shippingMethod = order?.shippingMethod || "—";
 
   const detailsHref =
     order?.id || order?.orderId
@@ -213,7 +209,7 @@ export default function OrderResponseView({
             </button>
           ) : (
             <Link
-              href="/cart?step=payment&demo=filled"
+              href="/cart?step=payment"
               className="w-full sm:w-[224px] h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650b] active:scale-[0.99] text-white text-[13px] font-[600] flex items-center justify-center transition-all"
             >
               پرداخت مجدد

@@ -72,8 +72,10 @@
             <sitegeek-label asp-for="ColorSet"/>
         </div>
         <div class="col-sm-9">
-			<sitegeek-editor asp-for="ColorSet" />
-            <div id="color-picker"></div>
+			<div style="max-width: 180px;">
+				<sitegeek-editor asp-for="ColorSet" />
+			</div>
+            <div id="color-picker" class="mt-2"></div>
             <script asp-location="Footer">
                 $(document).ready(function(){
 					if ($.fn && typeof $.fn.farbtastic === 'function') {

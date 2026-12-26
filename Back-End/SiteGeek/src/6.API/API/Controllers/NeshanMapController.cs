@@ -7,6 +7,7 @@ using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SharedKernel.Settings.Integrations;
 
 namespace API.Controllers;
@@ -23,12 +24,11 @@ namespace API.Controllers;
 /// - Admin JWT configuration endpoints (/api/admin/neshan-config)
 /// </summary>
 [ApiController]
+[EnableRateLimiting("neshan-proxy")]
 public class NeshanMapController : ControllerBase
 {
-    private static readonly HttpClient SharedHttp = new()
-    {
-        Timeout = TimeSpan.FromSeconds(10)
-    };
+    private readonly IHttpClientFactory _httpClientFactory;
+    private HttpClient CreateNeshanClient() => _httpClientFactory.CreateClient("NeshanMap");
 
     // Built-in Iranian city & Tehran landmark directory for graceful offline/no-key fallback
     private static readonly List<(string Title, string Province, string City, string Region, double Lat, double Lng)> IranFallbackPlaces = new()
@@ -93,11 +93,13 @@ public class NeshanMapController : ControllerBase
         IRepository<Customer> customerRepository,
         IRepository<CustomerRole> customerRoleRepository,
         IRepository<CustomerCustomerRoleMapping> customerRoleMappingRepository,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHttpClientFactory httpClientFactory)
     {
         _settingRepository = settingRepository;
         _customerRepository = customerRepository;
         _customerRoleRepository = customerRoleRepository;
+        _httpClientFactory = httpClientFactory;
         _customerRoleMappingRepository = customerRoleMappingRepository;
         _configuration = configuration;
     }
@@ -219,7 +221,7 @@ public class NeshanMapController : ControllerBase
                 req.Headers.Add("Api-Key", serviceKey);
                 req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-                using var resp = await SharedHttp.SendAsync(req);
+                using var resp = await CreateNeshanClient().SendAsync(req);
                 if (resp.IsSuccessStatusCode)
                 {
                     var raw = await resp.Content.ReadAsStringAsync();
@@ -319,7 +321,7 @@ public class NeshanMapController : ControllerBase
                 req.Headers.Add("Api-Key", serviceKey);
                 req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-                using var resp = await SharedHttp.SendAsync(req);
+                using var resp = await CreateNeshanClient().SendAsync(req);
                 if (resp.IsSuccessStatusCode)
                 {
                     var raw = await resp.Content.ReadAsStringAsync();
@@ -420,7 +422,7 @@ public class NeshanMapController : ControllerBase
                 req.Headers.Add("Api-Key", serviceKey);
                 req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-                using var resp = await SharedHttp.SendAsync(req);
+                using var resp = await CreateNeshanClient().SendAsync(req);
                 if (resp.IsSuccessStatusCode)
                 {
                     var raw = await resp.Content.ReadAsStringAsync();
@@ -497,7 +499,7 @@ public class NeshanMapController : ControllerBase
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.Add("Api-Key", serviceKey);
-            using var resp = await SharedHttp.SendAsync(req);
+            using var resp = await CreateNeshanClient().SendAsync(req);
             if (!resp.IsSuccessStatusCode)
                 return StatusCode((int)resp.StatusCode, new { message = "دریافت تصویر نقشه نشان ناموفق بود." });
 

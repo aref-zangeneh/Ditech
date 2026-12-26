@@ -732,7 +732,8 @@ namespace Presentation.Areas.Admin.Factories
 
                     //fill in additional values (not existing in the entity)
                     stateProvinceReportModel.SumOrders = await _priceFormatter.FormatPriceAsync(item.SumOrders, true, false);
-                    stateProvinceReportModel.StateProvinceName = (await _stateProvinceService.GetStateProvinceByIdAsync(item.StateProvinceId ?? 0))?.Name;
+                    var spName = (await _stateProvinceService.GetStateProvinceByIdAsync(item.StateProvinceId ?? 0))?.Name;
+                    stateProvinceReportModel.StateProvinceName = !string.IsNullOrWhiteSpace(spName) ? spName : "سایر استان‌ها / نامشخص";
 
                     return stateProvinceReportModel;
                 });

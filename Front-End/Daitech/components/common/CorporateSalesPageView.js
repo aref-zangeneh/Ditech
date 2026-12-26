@@ -215,7 +215,7 @@ export default function CorporateSalesPageView() {
     if (!user) return;
     setForm((prev) => ({
       ...prev,
-      organizationName: prev.organizationName || user.companyName || "",
+      organizationName: prev.organizationName || user.company || user.companyName || "",
       phone: prev.phone || user.phone || "",
     }));
   }, [user]);
@@ -238,8 +238,8 @@ export default function CorporateSalesPageView() {
       setErrorMsg("لطفاً نام سازمان یا شرکت خود را به‌درستی وارد کنید.");
       return;
     }
-    if (!/^09\d{9}$/.test(phone)) {
-      setErrorMsg("شماره همراه معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹).");
+    if (!/^(09\d{9}|0\d{10})$/.test(phone)) {
+      setErrorMsg("شماره تماس معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹ یا ۰۲۱۹۱۳۱۴۰۱۴).");
       return;
     }
     if (activityType.length < 2) {

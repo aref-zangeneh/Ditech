@@ -1730,3 +1730,79 @@ html[dir="rtl"] .ui-autocomplete {
   padding: 1px 6px;
   border-radius: 5px;
 }
+
+/* ============================================================================
+   Audit #44 Fixes: DataTables duplicate thead, controls spacing & Mobile RTL
+   ============================================================================ */
+.dataTables_scrollBody thead tr,
+.dataTables_scrollBody thead th {
+  height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-top-width: 0 !important;
+  border-bottom-width: 0 !important;
+  line-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.dataTables_wrapper .dataTables_length label,
+.dataTables_wrapper .dataTables_filter label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin-bottom: 0 !important;
+}
+
+.dataTables_wrapper .dataTables_length select {
+  min-width: 68px !important;
+  padding: 4px 28px 4px 10px !important;
+  border-radius: 8px !important;
+}
+
+.dataTables_wrapper .dataTables_filter input[type="search"] {
+  margin-right: 6px !important;
+  margin-left: 0 !important;
+  border-radius: 8px !important;
+  padding: 5px 10px !important;
+}
+
+@media (max-width: 767.98px) {
+  .content-wrapper,
+  .content-wrapper .content,
+  .content-wrapper .container-fluid {
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+
+  .card .card-body {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dataTables_wrapper {
+    width: 100% !important;
+    overflow-x: auto !important;
+  }
+
+  .content-header {
+    padding: 12px 10px !important;
+  }
+
+  .content-header h1 {
+    font-size: 1.15rem !important;
+    float: none !important;
+    margin-bottom: 10px !important;
+  }
+
+  .content-header .float-right,
+  .content-header .float-left {
+    float: none !important;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  body.sidebar-open .main-sidebar {
+    z-index: 1060 !important;
+  }
+}

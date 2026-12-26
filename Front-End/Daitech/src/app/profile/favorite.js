@@ -88,8 +88,12 @@ const Favorite = ({ demoMode = false, demoState = "filled" }) => {
               item.image ||
               item.pictures?.[0] ||
               "/images/khanegi_projector.png";
-            const effectivePrice = Number(item.price || 0);
-            const oldPrice = Number(item.oldPrice || 0);
+            const itemTitle = item.title || item.name || "محصول دای‌تک";
+            const effectivePrice = Number(item.effectivePrice ?? item.price ?? 0);
+            const oldPrice =
+              Number(item.off) > 0
+                ? Number(item.price || 0)
+                : Number(item.oldPrice || 0);
             const hasDiscount = oldPrice > effectivePrice;
 
             return (
@@ -101,7 +105,7 @@ const Favorite = ({ demoMode = false, demoState = "filled" }) => {
                   >
                     <img
                       src={imgSrc}
-                      alt={item.name}
+                      alt={itemTitle}
                       className="w-full h-full object-contain"
                     />
                   </Link>
@@ -111,7 +115,7 @@ const Favorite = ({ demoMode = false, demoState = "filled" }) => {
                       href={`/store/${item.id}`}
                       className="text-[14px] font-[600] text-[#292A33] hover:text-[#F57313] leading-snug line-clamp-2 transition-colors"
                     >
-                      {item.name}
+                      {itemTitle}
                     </Link>
 
                     <div className="flex flex-wrap items-center justify-between gap-[14px] w-full">

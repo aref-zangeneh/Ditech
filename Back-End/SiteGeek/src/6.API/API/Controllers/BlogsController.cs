@@ -404,8 +404,8 @@ public class BlogsController : ControllerBase
             .ToList();
 
         var bodyHtml = !string.IsNullOrWhiteSpace(request.Body)
-            ? request.Body.Trim()
-            : (sections.Count > 0 ? TopicTextTemplateConfig.BuildHtmlFromSections(sections) : existing?.Body ?? string.Empty);
+            ? SanitizeHtml(request.Body.Trim())
+            : (sections.Count > 0 ? SanitizeHtml(TopicTextTemplateConfig.BuildHtmlFromSections(sections)) : existing?.Body ?? string.Empty);
 
         if (existing == null)
         {
@@ -703,7 +703,10 @@ public class BlogsController : ControllerBase
                 telHref,
                 supportLabel = footerCfg.SupportLabel,
                 socialHeading = footerCfg.SocialHeading,
-                address = store?.CompanyAddress?.Trim() ?? string.Empty,
+                address = string.IsNullOrWhiteSpace(store?.CompanyAddress) ||
+                          store.CompanyAddress.Contains("your company country", StringComparison.OrdinalIgnoreCase)
+                    ? "تهران، میدان ولیعصر، خیابان فلسطین"
+                    : store.CompanyAddress.Trim(),
                 aboutDescription = footerCfg.AboutDescription,
                 copyright = string.IsNullOrWhiteSpace(footerCfg.CopyrightLine2)
                     ? footerCfg.CopyrightLine1
@@ -803,6 +806,25 @@ public class BlogsController : ControllerBase
             .Replace('\u200c', ' ')
             .Trim()
             .ToLowerInvariant();
+    }
+
+    private static readonly Regex UnsafeHtmlBlockRegex = new(
+        @"<(script|iframe|object|embed|style|link|meta|base|form)\b[^>]*>[\s\S]*?</\1\s*>|<(script|iframe|object|embed|link|meta|base)\b[^>]*/?>",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex EventHandlerAttrRegex = new(
+        @"\s+on[a-z]+\s*=\s*(?:""[^""]*""|'[^']*'|[^\s>]+)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex UnsafeHrefAttrRegex = new(
+        @"(href|src|action)\s*=\s*([""']?)\s*(?:javascript:|vbscript:|data\s*:\s*text/html)[^""'>\s]*\2",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static string SanitizeHtml(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+        var clean = UnsafeHtmlBlockRegex.Replace(html, string.Empty);
+        clean = EventHandlerAttrRegex.Replace(clean, string.Empty);
+        clean = UnsafeHrefAttrRegex.Replace(clean, "$1=\"#\"");
+        return clean.Trim();
     }
 
     private static string ToPersianDigits(int number) => ToPersianDigitsString(number.ToString());

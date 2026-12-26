@@ -12,6 +12,7 @@ using Domain.Entities.Orders;
 using Domain.Entities.Orders.Enums;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Newtonsoft.Json;
 using System.Xml.Linq;
 
@@ -28,6 +29,7 @@ public class StorefrontController : ControllerBase
     private readonly IRepository<PictureBinary> _pictureBinaryRepository;
     private readonly IRepository<ProductPicture> _productPictureRepository;
     private readonly IRepository<ProductAttributeValue> _productAttributeValueRepository;
+    private readonly IRepository<ProductAttributeMapping> _productAttributeMappingRepository;
     private readonly IRepository<ProductAttributeCombination> _productAttributeCombinationRepository;
     private readonly IRepository<GenericAttribute> _genericAttributeRepository;
     private readonly IRepository<ProductReviewHelpfulness> _reviewHelpfulnessRepository;
@@ -48,6 +50,7 @@ public class StorefrontController : ControllerBase
         IRepository<PictureBinary> pictureBinaryRepository,
         IRepository<ProductPicture> productPictureRepository,
         IRepository<ProductAttributeValue> productAttributeValueRepository,
+        IRepository<ProductAttributeMapping> productAttributeMappingRepository,
         IRepository<ProductAttributeCombination> productAttributeCombinationRepository,
         IRepository<GenericAttribute> genericAttributeRepository,
         IRepository<ProductReviewHelpfulness> reviewHelpfulnessRepository,
@@ -67,6 +70,7 @@ public class StorefrontController : ControllerBase
         _pictureBinaryRepository = pictureBinaryRepository;
         _productPictureRepository = productPictureRepository;
         _productAttributeValueRepository = productAttributeValueRepository;
+        _productAttributeMappingRepository = productAttributeMappingRepository;
         _productAttributeCombinationRepository = productAttributeCombinationRepository;
         _genericAttributeRepository = genericAttributeRepository;
         _reviewHelpfulnessRepository = reviewHelpfulnessRepository;
@@ -119,21 +123,50 @@ public class StorefrontController : ControllerBase
         return result;
     }
 
+    private const string GuestSessionCookieName = "dt_guest_sid";
+    private const string ResolvedCustomerItemKey = "_dt_resolved_customer";
+
     private async Task<Customer> GetOrCreateGuestCustomerAsync()
     {
+        if (HttpContext.Items.TryGetValue(ResolvedCustomerItemKey, out var cached) && cached is Customer cachedCust)
+            return cachedCust;
+
         // Prefer authenticated Bearer token user if present and valid
         var authCustomerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
         if (authCustomerId.HasValue)
         {
             var authCustomer = await _customerRepository.GetByIdAsync(authCustomerId.Value, includeDeleted: false);
             if (authCustomer != null && authCustomer.Active && !authCustomer.Deleted)
+            {
+                HttpContext.Items[ResolvedCustomerItemKey] = authCustomer;
                 return authCustomer;
+            }
         }
 
-        var rawGuid = Request.Headers["X-Guest-Id"].FirstOrDefault();
-        if (!Guid.TryParse(rawGuid, out var guestGuid))
+        // Resolve per-browser guest identity from HMAC-signed HttpOnly cookie first,
+        // or a caller-provided non-static X-Guest-Id, never falling back to a shared global GUID.
+        Guid guestGuid = Guid.Empty;
+        var signedCookie = Request.Cookies[GuestSessionCookieName];
+        var verifiedCookieGuid = AuthTokenHelper.VerifyGuestToken(signedCookie, _configuration);
+        if (verifiedCookieGuid.HasValue)
         {
-            guestGuid = Guid.Parse("11111111-1111-1111-1111-111111111111");
+            guestGuid = verifiedCookieGuid.Value;
+        }
+        else
+        {
+            var rawGuid = Request.Headers["X-Guest-Id"].FirstOrDefault();
+            if (Guid.TryParse(rawGuid, out var parsed) && parsed != Guid.Empty && parsed != Guid.Parse("11111111-1111-1111-1111-111111111111"))
+                guestGuid = parsed;
+            else
+                guestGuid = Guid.NewGuid();
+
+            Response.Cookies.Append(GuestSessionCookieName, AuthTokenHelper.SignGuestToken(guestGuid, _configuration), new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Expires = DateTimeOffset.UtcNow.AddDays(30)
+            });
         }
 
         var existing = (await _customerRepository.GetAllAsync(
@@ -141,7 +174,10 @@ public class StorefrontController : ControllerBase
             includeDeleted: false)).FirstOrDefault();
 
         if (existing != null)
+        {
+            HttpContext.Items[ResolvedCustomerItemKey] = existing;
             return existing;
+        }
 
         var now = DateTime.UtcNow;
         var customer = new Customer
@@ -156,6 +192,7 @@ public class StorefrontController : ControllerBase
         };
 
         await _customerRepository.InsertAsync(customer, publishEvent: false);
+        HttpContext.Items[ResolvedCustomerItemKey] = customer;
         return customer;
     }
 
@@ -178,6 +215,21 @@ public class StorefrontController : ControllerBase
     [HttpGet("/api/pictures/{pictureId:int}")]
     public async Task<IActionResult> GetPicture(int pictureId)
     {
+        // Protect private official invoice stamp picture from public unauthenticated access
+        var invoiceSetting = (await _settingRepository.GetAllAsync(
+            q => q.Where(s => s.Name.ToLower() == SharedKernel.Settings.Orders.InvoiceSellerConfig.SettingKey && s.StoreId == 0),
+            includeDeleted: false)).FirstOrDefault();
+        if (invoiceSetting != null && !string.IsNullOrWhiteSpace(invoiceSetting.Value))
+        {
+            var sellerCfg = SharedKernel.Settings.Orders.InvoiceSellerConfig.DeserializeOrDefault(invoiceSetting.Value);
+            if (sellerCfg.StampPictureId.HasValue && sellerCfg.StampPictureId.Value == pictureId)
+            {
+                var authCustomerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
+                if (!authCustomerId.HasValue)
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message = "دسترسی به مهر رسمی فاکتور مجاز نیست." });
+            }
+        }
+
         var picture = await _pictureRepository.GetByIdAsync(pictureId);
         if (picture == null)
             return NotFound();
@@ -188,8 +240,16 @@ public class StorefrontController : ControllerBase
         if (binary == null || binary.BinaryData == null || binary.BinaryData.Length == 0)
             return NotFound();
 
+        var mime = string.IsNullOrWhiteSpace(picture.MimeType) ? "image/jpeg" : picture.MimeType.Trim().ToLowerInvariant();
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
         Response.Headers["Cache-Control"] = "public, max-age=86400";
-        return File(binary.BinaryData, string.IsNullOrWhiteSpace(picture.MimeType) ? "image/jpeg" : picture.MimeType);
+
+        // Never render untrusted SVG inline (prevents Stored XSS)
+        if (mime.Contains("svg", StringComparison.OrdinalIgnoreCase))
+            return File(binary.BinaryData, "application/octet-stream", $"asset-{pictureId}.svg");
+
+        return File(binary.BinaryData, mime);
     }
 
     #endregion
@@ -414,11 +474,13 @@ public class StorefrontController : ControllerBase
             var mappedDisc = activeProdDiscounts.TryGetValue(p.Id, out var md) ? md : 0m;
             var rawBasePrice = await ResolveEffectiveBundlePriceAsync(p);
             var baseProductUnitPrice = mappedDisc > 0m ? Math.Max(0m, rawBasePrice - mappedDisc) : rawBasePrice;
-            var unitPrice = item.CurrentPrice.HasValue && item.CurrentPrice.Value > 0
-                ? item.CurrentPrice.Value
-                : (matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
-                    ? matchedCombo.OverriddenPrice.Value
-                    : baseProductUnitPrice);
+            // Always recompute live price from product + validated attributes/combination (never trust stale CurrentPrice)
+            var (_, liveVariantPrice, _) = valueIds.Count > 0
+                ? await ResolveProductVariantAsync(p, valueIds)
+                : (string.Empty, baseProductUnitPrice, p.StockQuantity);
+            var unitPrice = matchedCombo?.OverriddenPrice.HasValue == true && matchedCombo.OverriddenPrice.Value > 0
+                ? matchedCombo.OverriddenPrice.Value
+                : (liveVariantPrice > 0 ? liveVariantPrice : baseProductUnitPrice);
 
             var baseOldPrice = matchedCombo?.OldPrice.HasValue == true && matchedCombo.OldPrice.Value > 0
                 ? matchedCombo.OldPrice.Value
@@ -610,11 +672,20 @@ public class StorefrontController : ControllerBase
 
         if (selectedIds.Count > 0)
         {
-            var selectedValues = (await _productAttributeValueRepository.GetAllAsync(
-                q => q.Where(v => selectedIds.Contains(v.Id)))).ToList();
+            // Strictly scope attribute values to mappings belonging to THIS product (prevents cross-product PriceAdjustment tampering)
+            var validMappingIds = (await _productAttributeMappingRepository.GetAllAsync(
+                q => q.Where(m => m.ProductId == product.Id)))
+                .Select(m => m.Id)
+                .ToHashSet();
+
+            var selectedValues = validMappingIds.Count > 0
+                ? (await _productAttributeValueRepository.GetAllAsync(
+                    q => q.Where(v => selectedIds.Contains(v.Id) && validMappingIds.Contains(v.ProductAttributeMappingId)))).ToList()
+                : new List<ProductAttributeValue>();
 
             if (selectedValues.Count > 0)
             {
+                var validSelectedIds = selectedValues.Select(v => v.Id).Distinct().OrderBy(x => x).ToList();
                 var doc = new XElement("Attributes",
                     selectedValues
                         .GroupBy(v => v.ProductAttributeMappingId)
@@ -630,6 +701,7 @@ public class StorefrontController : ControllerBase
                         ? product.Price * v.PriceAdjustment / 100m
                         : v.PriceAdjustment;
                 }
+                effectivePrice = Math.Max(0m, effectivePrice);
 
                 var combos = await _productAttributeCombinationRepository.GetAllAsync(
                     q => q.Where(c => c.ProductId == product.Id));
@@ -644,7 +716,7 @@ public class StorefrontController : ControllerBase
                             .Where(v => v > 0)
                             .OrderBy(v => v)
                             .ToList();
-                        return comboIds.SequenceEqual(selectedIds);
+                        return comboIds.SequenceEqual(validSelectedIds);
                     }
                     catch { return false; }
                 });
@@ -748,7 +820,7 @@ public class StorefrontController : ControllerBase
             var (attributesXml, effectivePrice, availableStock) =
                 await ResolveProductVariantAsync(product, entry.SelectedAttributeValueIds);
 
-            if (availableStock <= 0)
+            if (effectivePrice <= 0 || availableStock <= 0)
                 continue;
 
             var qty = Math.Max(1, entry.Quantity);
@@ -824,7 +896,10 @@ public class StorefrontController : ControllerBase
                     maxStock = matchedCombo.StockQuantity;
             }
 
-            if (maxStock > 0 && request.Quantity > maxStock)
+            if (product == null || !product.Published || maxStock <= 0)
+                return BadRequest(new { message = "این محصول در حال حاضر ناموجود است" });
+
+            if (request.Quantity > maxStock)
                 return BadRequest(new { message = "تعداد انتخابی بیشتر از موجودی انبار است" });
 
             item.Quantity = request.Quantity;
@@ -926,10 +1001,14 @@ public class StorefrontController : ControllerBase
     }
 
     [HttpPost("/api/products/{productId:int}/reviews")]
+    [EnableRateLimiting("public-form")]
     public async Task<IActionResult> CreateProductReview(int productId, [FromBody] CreateReviewRequest request)
     {
         if (request == null || string.IsNullOrWhiteSpace(request.Text))
             return BadRequest(new { message = "متن دیدگاه نمی‌تواند خالی باشد" });
+
+        if (request.Text.Trim().Length > 3000)
+            return BadRequest(new { message = "متن دیدگاه نمی‌تواند بیشتر از ۳۰۰۰ کاراکتر باشد" });
 
         var product = await _productRepository.GetByIdAsync(productId, includeDeleted: false);
         if (product == null || !product.Published)
@@ -1001,7 +1080,7 @@ public class StorefrontController : ControllerBase
     public async Task<IActionResult> VoteReviewHelpful(int productId, int reviewId, [FromBody] VoteReviewRequest request)
     {
         var review = await _reviewRepository.GetByIdAsync(reviewId);
-        if (review == null || review.ProductId != productId)
+        if (review == null || review.ProductId != productId || !review.IsApproved)
             return NotFound(new { message = "دیدگاه یافت نشد" });
 
         var customer = await GetOrCreateGuestCustomerAsync();

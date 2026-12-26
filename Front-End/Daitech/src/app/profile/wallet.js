@@ -102,6 +102,8 @@ const Wallet = ({
   transactions = [],
   view = "main", // main | add | success
   lastChargedAmount = 0,
+  isSubmitting = false,
+  chargeError = "",
   onChangeView,
   onChargeSuccess,
   onOpenOrder,
@@ -110,11 +112,14 @@ const Wallet = ({
   const [amountError, setAmountError] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
-  const numericAmount = useMemo(() => {
-    const english = String(customAmount)
+  const normalizeDigits = (val) =>
+    String(val || "")
       .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
       .replace(/[^\d]/g, "");
-    return Number(english || 0);
+
+  const numericAmount = useMemo(() => {
+    return Number(normalizeDigits(customAmount) || 0);
   }, [customAmount]);
 
   const wordsInToman = useMemo(
@@ -124,14 +129,12 @@ const Wallet = ({
 
   const handleCustomInputChange = (e) => {
     setAmountError("");
-    const cleaned = e.target.value
-      .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
-      .replace(/[^\d]/g, "");
-    setCustomAmount(cleaned);
+    setCustomAmount(normalizeDigits(e.target.value));
   };
 
   const handlePay = (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!numericAmount || numericAmount < 10000) {
       setAmountError("حداقل مبلغ شارژ کیف پول ۱۰,۰۰۰ تومان است.");
       return;
@@ -189,9 +192,9 @@ const Wallet = ({
                 </p>
               )}
 
-              {amountError && (
+              {(amountError || chargeError) && (
                 <p className="text-[12px] text-[#F61919] text-center">
-                  {amountError}
+                  {amountError || chargeError}
                 </p>
               )}
             </div>
@@ -237,9 +240,10 @@ const Wallet = ({
           {/* Gateway CTA */}
           <button
             type="submit"
-            className="w-full h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650a] text-white text-[13px] font-[600] transition-colors cursor-pointer"
+            disabled={isSubmitting}
+            className="w-full h-[50px] rounded-[10px] bg-[#F57313] hover:bg-[#e0650a] disabled:opacity-60 disabled:cursor-not-allowed text-white text-[13px] font-[600] transition-colors cursor-pointer"
           >
-            پرداخت از طریق درگاه
+            {isSubmitting ? "در حال انتقال به درگاه پرداخت..." : "پرداخت از طریق درگاه"}
           </button>
         </form>
       </div>
@@ -247,8 +251,8 @@ const Wallet = ({
   }
 
   /* Main Wallet View (Filled 705:4452, Empty 707:5124, Success Response 708:4819) */
-  const showSuccessBanner = view === "success" || lastChargedAmount > 0;
-  const bannerAmount = lastChargedAmount > 0 ? lastChargedAmount : 400000;
+  const showSuccessBanner = (view === "success" || lastChargedAmount > 0) && lastChargedAmount > 0;
+  const bannerAmount = lastChargedAmount;
 
   const totalPages = Math.max(1, Math.ceil(transactions.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);

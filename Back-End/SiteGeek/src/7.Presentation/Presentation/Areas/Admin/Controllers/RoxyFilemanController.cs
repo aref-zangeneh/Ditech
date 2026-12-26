@@ -36,19 +36,22 @@ namespace Presentation.Areas.Admin.Controllers
         /// Create configuration file for RoxyFileman
         /// </summary>
         /// <returns>A task that represents the asynchronous operation</returns>
-        public virtual async Task CreateConfiguration()
+        public virtual async Task<IActionResult> CreateConfiguration()
         {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.HtmlEditorManagePictures))
+                return AccessDeniedView();
+
             await _roxyFilemanService.CreateConfigurationAsync();
+            return Ok();
         }
 
         /// <summary>
         /// Process request
         /// </summary>
         [IgnoreAntiforgeryToken]
-        public virtual void ProcessRequest()
+        public virtual async Task ProcessRequest()
         {
-            //async requests are disabled in the js code, so use .Wait() method here
-            ProcessRequestAsync().Wait();
+            await ProcessRequestAsync();
         }
 
         #endregion

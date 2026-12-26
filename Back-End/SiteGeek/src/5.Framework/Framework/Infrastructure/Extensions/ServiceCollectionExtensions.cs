@@ -111,19 +111,63 @@ public static class ServiceCollectionExtensions
         builder.Services.AddRateLimiter(options =>
         {
             var settings = Singleton<AppSettings>.Instance.Get<CommonConfig>();
+            static string GetClientIpKey(HttpContext ctx)
+            {
+                var fwd = ctx.Request.Headers["X-Forwarded-For"].FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(fwd))
+                {
+                    var first = fwd.Split(',')[0].Trim();
+                    if (!string.IsNullOrWhiteSpace(first))
+                        return first;
+                }
+                return ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            }
 
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
-                    partitionKey: httpContext.User.Identity?.Name ?? httpContext.Request.Headers.Host.ToString(),
-                    factory: partition => new FixedWindowRateLimiterOptions
+                    partitionKey: httpContext.User.Identity?.Name ?? GetClientIpKey(httpContext),
+                    factory: _ => new FixedWindowRateLimiterOptions
                     {
                         AutoReplenishment = true,
-                        PermitLimit = settings.PermitLimit,
+                        PermitLimit = settings.PermitLimit > 0 ? settings.PermitLimit : 300,
                         QueueLimit = settings.QueueCount,
                         Window = TimeSpan.FromMinutes(1)
                     }));
 
-            options.RejectionStatusCode = settings.RejectionStatusCode;
+            options.AddPolicy("auth-strict", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"auth:{GetClientIpKey(httpContext)}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        AutoReplenishment = true,
+                        PermitLimit = 15,
+                        QueueLimit = 0,
+                        Window = TimeSpan.FromMinutes(1)
+                    }));
+
+            options.AddPolicy("public-form", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"form:{GetClientIpKey(httpContext)}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        AutoReplenishment = true,
+                        PermitLimit = 10,
+                        QueueLimit = 0,
+                        Window = TimeSpan.FromMinutes(1)
+                    }));
+
+            options.AddPolicy("neshan-proxy", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"neshan:{GetClientIpKey(httpContext)}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        AutoReplenishment = true,
+                        PermitLimit = 60,
+                        QueueLimit = 0,
+                        Window = TimeSpan.FromMinutes(1)
+                    }));
+
+            options.RejectionStatusCode = settings.RejectionStatusCode > 0 ? settings.RejectionStatusCode : 429;
         });
 
         engine.ConfigureServices(services, builder.Configuration);

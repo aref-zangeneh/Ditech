@@ -4,7 +4,9 @@ using Domain.Entities.Configuration;
 using Domain.Entities.Customers;
 using Domain.Interfaces.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SharedKernel.Settings.Contact;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace API.Controllers;
@@ -95,6 +97,7 @@ public class ContactController : ControllerBase
     #region Submit & Manage Contact Messages
 
     [HttpPost("messages")]
+    [EnableRateLimiting("public-form")]
     public async Task<IActionResult> SubmitMessage([FromBody] SubmitContactMessageRequest request)
     {
         if (request == null)
@@ -126,7 +129,7 @@ public class ContactController : ControllerBase
 
         var customerId = AuthTokenHelper.ValidateBearerHeader(Request, _configuration);
         var now = DateTime.UtcNow;
-        var trackingCode = $"DT-{now:yyMMdd}-{Random.Shared.Next(1000, 9999)}";
+        var trackingCode = $"DT-{now:yyMMdd}-{RandomNumberGenerator.GetInt32(100000, 999999)}";
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
 
         var record = new ContactMessageRecord
