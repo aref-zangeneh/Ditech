@@ -559,4 +559,24 @@
   - اجرای ۲۲ تست خودکار یکپارچه روی API، پنل ادمین و SSR فرانت‌اند: **۲۲/۲۲ PASS (۰ خطا)**.
   - بررسی زنده در مرورگر روی فروشگاه (`http://localhost:3000` در دسکتاپ `1440×900` و موبایل `390×844`) و پنل ادمین (`http://localhost:5002/Admin` در دسکتاپ `1440×900` و موبایل `375×812`): **۱۲/۱۲ PASS با ۰ خطای کنسول، ۰ خطای HTTP و ۰ سرریز افقی**.
 
+---
+
+## ۶۳. حذف کامل دکمه‌ها و مودال‌های قدیمی دانلود و آپلود اکسل/CSV از تمام بخش‌های پنل ادمین (حفظ انحصاری سیستم اکسل یکپارچه دای‌تک)
+
+- **پاک‌سازی کامل رابط‌های قدیمی SiteGeek/NopCommerce در ۱۷ نمای پنل ادمین:**
+  - `Product/List.cshtml`: حذف منوی کشویی قدیمی «خروجی» (XML/Excel/Price Excel)، دکمه‌های قدیمی «ورود از اکسل» و «به‌روزرسانی قیمت با اکسل»، مودال‌های `#importexcel-window` و `#importexcelPrice-window` و فرم‌ها/اسکریپت‌های انتخابی قدیمی (با حفظ دکمه‌های «جدید»، «فعال/غیرفعالسازی دکمه خرید»، «دانلود کاتالوگ PDF» و «حذف»).
+  - `Category/List.cshtml` و `Manufacturer/List.cshtml`: حذف منوی خروجی قدیمی، دکمه `importexcel` و مودال `#importexcel-window`.
+  - `Order/List.cshtml` و `Customer/List.cshtml` و `CustomerClub/List.cshtml`: حذف منوی قدیمی Export (XML/Excel/ExcelList) و فرم‌ها/اسکریپت‌های انتخابی قدیمی (با حفظ اسکریپت‌های فیلتر استان/شهر/منطقه و فاکتور PDF).
+  - `NewsLetterSubscription/List.cshtml` و `StateProvince/List.cshtml`: حذف دکمه‌های قدیمی `ExportCSV`/`ImportFromCsv` و مودال `#importcsv-window`.
+  - `StateProvince/EditCity.cshtml` و `Festival/Edit.cshtml` و `Festival/_SendNotification.cshtml`: حذف منوهای اکسل قدیمی مناطق/جشنواره‌ها، مودال‌های `#importzone-window` و `#importexcelPrice-window` و ورودی اکسل شماره تلفن قدیمی (با حفظ کامل دکمه‌های ذخیره و ارسال اعلان).
+  - `Wallet/List.cshtml`: حذف منوی خالی و شکسته «خروجی» قدیمی.
+  - بخش گزارش‌ها (`Report/SalesSummary.cshtml`, `Report/Bestsellers.cshtml`, `Report/SellingProducts.cshtml`, `Report/BestCustomersByNumberOfOrders.cshtml`, `Report/CustomerWithNoOrders.cshtml`): حذف تمامی دکمه‌ها و اسکریپت‌های قدیمی خروجی اکسل/XML.
+- **بهینه‌سازی سیستم اکسل یکپارچه دای‌تک (`_AdminExcelTools.cshtml`):**
+  - نگاشت صریح جدول `countries-grid` به موجودیت `stateprovince`.
+  - خروجی‌گیری دقیق تمام صفحات زیر `/Admin/Report/*` به‌صورت خروجی جدول نمایش‌داده‌شده (فقط دکمه «خروجی اکسل» بدون دکمه گمراه‌کننده بارگذاری، حتی در گزارش‌هایی مثل `CustomerWithNoOrders` که شناسه جدول `customers-grid` را بازاستفاده می‌کنند).
+- **تست و تأیید نهایی:**
+  - به‌روزرسانی و اجرای تست‌های خودکار `Back-End/SiteGeek/tests/admin_content_excel_delete_confirm.test.mjs` روی ۱۴ مسیر پاک‌سازی‌شده: **۹/۹ PASS**.
+  - بررسی بصری و عملکردی در مرورگر زنده روی ۱۱ صفحه کلیدی پنل ادمین (`http://localhost:5002`): **۱۱/۱۱ PASS با ۰ خطای کنسول، ۰ خطای HTTP و نمایش انحصاری نوار اکسل یکپارچه دای‌تک**.
+
+
 

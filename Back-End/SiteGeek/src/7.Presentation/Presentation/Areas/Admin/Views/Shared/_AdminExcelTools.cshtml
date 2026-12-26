@@ -170,6 +170,7 @@
         'currencies-grid': { key: 'currency', title: 'ارزها', canImport: true },
         'stateProvinces-grid': { key: 'stateprovince', title: 'استان‌ها', canImport: true },
         'states-grid': { key: 'stateprovince', title: 'استان‌ها', canImport: true },
+        'countries-grid': { key: 'stateprovince', title: 'استان‌ها', canImport: true },
         'cities-grid': { key: 'city', title: 'شهرها', canImport: true },
         'warehouse-grid': { key: 'warehouse', title: 'انبارها', canImport: true },
         'shippingmethod-grid': { key: 'shippingmethod', title: 'روش‌های ارسال', canImport: true },
@@ -292,6 +293,12 @@
     }
 
     function resolveEntityForTable(tableEl) {
+        var path = (window.location.pathname || '').replace(/\/+$/, '');
+        // Report pages always export their actual displayed report table (read-only),
+        // even if a report view reuses a table ID like #customers-grid.
+        if (/^\/admin\/report\//i.test(path)) {
+            return null;
+        }
         var id = (tableEl.id || '').trim();
         if (id && TABLE_ID_MAP[id]) {
             return TABLE_ID_MAP[id];
@@ -304,7 +311,6 @@
             }
         }
         // Fallback by pathname (only for primary list tables, not nested detail edit tabs unless matched by id above)
-        var path = (window.location.pathname || '').replace(/\/+$/, '');
         for (var i = 0; i < ROUTE_RULES.length; i++) {
             if (ROUTE_RULES[i].pattern.test(path)) {
                 return ROUTE_RULES[i].info;

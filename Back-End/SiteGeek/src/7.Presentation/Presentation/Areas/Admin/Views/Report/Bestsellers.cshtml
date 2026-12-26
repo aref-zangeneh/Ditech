@@ -26,25 +26,6 @@
         @T("Admin.Reports.Sales.Bestsellers")
     </h1>
     <div class="float-right">
-        <div class="btn-group">
-            <button type="button" class="btn btn-success">
-                <i class="fas fa-download"></i>
-                @T("Admin.Common.Export")
-            </button>
-            <button type="button" class="btn btn-success dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
-                <span class="caret"></span>
-                <span class="sr-only">&nbsp;</span>
-            </button>
-            <ul class="dropdown-menu" role="menu">
-                <li class="dropdown-divider"></li>
-                <li class="dropdown-item">
-                    <button type="button" id="export-excel" name="exportexcel-all">
-                        <i class="far fa-file-excel"></i>
-                        @T("Admin.Common.ExportToExcel.All")
-                    </button>
-                </li>
-            </ul>
-        </div>
         &nbsp;
     </div>
 </div>
@@ -240,42 +221,3 @@
     </div>
 </div>
 </section>
-
-<script>
-    $(document).ready(function () {
-        $('#export-excel').on('click', function () {
-            var postData = {
-                StartDate: $('#StartDate').val(),
-                EndDate: $('#EndDate').val(),
-                StoreId: $('#StoreId').val(),
-                OrderStatusId: $('#OrderStatusId').val(),
-                PaymentStatusId: $('#PaymentStatusId').val(),
-                ManufacturerId: $('#ManufacturerId').val(),
-                BillingStateProvinceId: $('#BillingStateProvinceId').val(),
-                CategoryId: $('#CategoryId').val(),
-            }
-            addAntiForgeryToken(postData);
-
-            $.ajax({
-                type: "POST",
-                url: "@Url.Action("ExportAllBestSellersToExcel", "Report")",
-                data: postData,
-                xhrFields: {
-                    responseType: 'blob'
-                },
-                success: function (response) {
-                    var anchor = document.createElement('a');
-                    anchor.href = window.URL.createObjectURL(new Blob([response]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-                    anchor.download = 'BestSellers.xlsx';
-                    anchor.style.display = 'none';
-                    document.body.appendChild(anchor);
-                    anchor.click();
-                    document.body.removeChild(anchor);
-                },
-                error: function (xhr, status, error) {
-                    console.log("the file has not been exported!");
-                }
-            });
-        });
-    });
-</script>

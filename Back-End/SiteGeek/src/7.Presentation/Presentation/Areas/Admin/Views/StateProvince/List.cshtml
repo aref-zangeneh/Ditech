@@ -32,14 +32,6 @@
             <i class="fas fa-minus-square"></i>
             @T("Admin.Configuration.Countries.UnpublishSelected")
         </button>
-        <a asp-action="ExportCsv" class="btn btn-success">
-            <i class="fas fa-download"></i>
-            @T("Admin.Configuration.Countries.ExportToCsv")
-        </a>
-        <button type="submit" name="importcsv" class="btn bg-olive" data-toggle="modal" data-target="#importcsv-window">
-            <i class="fas fa-upload"></i>
-            @T("Admin.Configuration.Countries.ImportFromCsv")
-        </button>
         @await Component.InvokeAsync("AdminWidget", new { widgetZone = AdminWidgetZones.StateProvinceListButtons })
     </div>
 </div>
@@ -191,46 +183,3 @@
 </section>
 <sitegeek-alert asp-alert-id="publishSelectedFailed" />
 <sitegeek-alert asp-alert-id="unpublishSelectedFailed" />
-
-@*import states form*@
-<div id="importcsv-window" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="importcsv-window-title">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h4 class="modal-title" id="importcsv-window-title">@T("Admin.Common.ImportFromCsv")</h4>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>                
-            </div>
-            <form asp-controller="StateProvince" asp-action="ImportCsv" method="post" enctype="multipart/form-data">
-                <div class="form-horizontal">
-                    <div class="modal-body">
-                        <ul class="common-list">
-                            <li>
-                                <em>@T("Admin.Configuration.Countries.ImportTip")</em>
-                            </li>
-                            @* <li>
-                                <em><a href="@(OfficialSite.StatesPackage + OnAdminCountries)" target="_blank">https://www.sitegeek.com/all-states-provinces-package-sitegeek-team</a></em>
-                            </li> *@
-                        </ul>
-                        <div class="form-group row">
-                            <div class="col-md-2">
-                                <div class="label-wrapper">
-                                    <label class="col-form-label">
-                                        @T("Admin.Common.CsvFile")
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="col-md-10">
-                                <input type="file" id="importcsvfile" name="importcsvfile" class="form-control" />
-                            </div>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="submit" class="btn btn-primary">
-                            @T("Admin.Common.ImportFromCsv")
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>

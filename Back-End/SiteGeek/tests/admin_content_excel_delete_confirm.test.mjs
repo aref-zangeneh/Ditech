@@ -281,15 +281,54 @@ await test('04. Content Management: Topic & Blog List pages render Add New butto
   }
 });
 
-await test('05. Product Excel UI: No duplicate modal IDs, inline antiforgery token & explicit picker button', async () => {
-  const res = await session.fetch('/Admin/Product/List');
-  assert.equal(res.status, 200);
-  const html = await res.text();
-  const dupMatches = html.match(/id="importexcelPrice-window"/g) || [];
-  assert.equal(dupMatches.length, 1, `Expected exactly 1 #importexcelPrice-window, got ${dupMatches.length}`);
-  assert.ok(html.includes('id="dt-excel-pick-btn"'), 'Universal Excel modal must include explicit file picker button');
-  assert.ok(html.includes('id="dt-universal-excel-form"'), 'Universal Excel form must be present');
-  const formBlock = html.slice(html.indexOf('id="dt-universal-excel-form"'), html.indexOf('id="dt-universal-excel-form"') + 700);
+await test('05. Legacy Excel UI removed across Admin Panel; only DaiTech Universal Excel system remains', async () => {
+  const cleanedRoutes = [
+    '/Admin/Product/List',
+    '/Admin/Category/List',
+    '/Admin/Manufacturer/List',
+    '/Admin/Order/List',
+    '/Admin/Customer/List',
+    '/Admin/CustomerClub/List',
+    '/Admin/NewsLetterSubscription/List',
+    '/Admin/StateProvince/List',
+    '/Admin/Wallet/List',
+    '/Admin/Report/SalesSummary',
+    '/Admin/Report/Bestsellers',
+    '/Admin/Report/SellingProducts',
+    '/Admin/Report/BestCustomersByNumberOfOrders',
+    '/Admin/Report/CustomerWithNoOrders',
+  ];
+  const forbiddenLegacyMarkers = [
+    'id="importexcel-window"',
+    'id="importexcelPrice-window"',
+    'id="importcsv-window"',
+    'id="importzone-window"',
+    'name="exportexcel-all"',
+    'name="exportxml-all"',
+    'name="exportcsv"',
+    'name="importexcel"',
+    'name="importcsv"',
+    'id="export-excel-selected-form"',
+    'id="export-xml-selected-form"',
+    'id="export-excel-price-selected-form"',
+    'ExportSellingProductExcelAll',
+    'ExportExcelBestCustomersByNumberOfOrders',
+  ];
+
+  for (const route of cleanedRoutes) {
+    const res = await session.fetch(route);
+    assert.equal(res.status, 200, `${route} should return 200`);
+    const html = await res.text();
+    for (const marker of forbiddenLegacyMarkers) {
+      assert.ok(!html.includes(marker), `${route} must NOT contain legacy Excel/CSV marker: ${marker}`);
+    }
+    assert.ok(html.includes('id="dt-universal-excel-modal"'), `${route} must render DaiTech Universal Excel modal`);
+    assert.ok(html.includes('id="dt-excel-pick-btn"'), `${route} must render DaiTech Universal Excel file picker`);
+    assert.ok(html.includes('id="dt-universal-excel-form"'), `${route} must render DaiTech Universal Excel form`);
+  }
+
+  const prodHtml = await (await session.fetch('/Admin/Product/List')).text();
+  const formBlock = prodHtml.slice(prodHtml.indexOf('id="dt-universal-excel-form"'), prodHtml.indexOf('id="dt-universal-excel-form"') + 700);
   assert.ok(formBlock.includes('__RequestVerificationToken'), 'Universal Excel form must include its own AntiForgeryToken');
 });
 
