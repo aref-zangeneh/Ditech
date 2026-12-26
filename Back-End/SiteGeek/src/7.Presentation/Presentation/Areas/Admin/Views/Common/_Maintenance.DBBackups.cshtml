@@ -82,7 +82,22 @@
     function renderRestore(data, type, row, meta) {
         return '<button type="submit" class="btn btn-default" onclick="submitBackupAction(\'' + row.Name +'\',\'restore-backup\')"><i class="fas fa-database"></i>@T("Admin.System.Maintenance.BackupDatabase.Restore").Text</button>';
     }
+    function confirmDeleteBackup(btn, fileName) {
+        var runDel = function () {
+            submitBackupAction(fileName, 'delete-backup');
+            var form = btn ? btn.closest('form') : document.querySelector('form');
+            if (form) {
+                form.setAttribute('data-dt-skip-confirm', '1');
+                form.submit();
+            }
+        };
+        if (typeof window.daitechConfirmDelete === 'function') {
+            window.daitechConfirmDelete('آیا از حذف فایل پشتیبان «' + fileName + '» اطمینان دارید؟', runDel);
+        } else if (confirm('آیا از حذف فایل پشتیبان «' + fileName + '» اطمینان دارید؟')) {
+            runDel();
+        }
+    }
     function renderDelete(data, type, row, meta) {
-        return '<button type="submit" class="btn btn-default" onclick="submitBackupAction(\'' + row.Name + '\',\'delete-backup\')"><i class="far fa-trash-alt"></i>@T("Admin.System.Maintenance.BackupDatabase.Delete").Text</button>';
+        return '<button type="button" class="btn btn-default" onclick="confirmDeleteBackup(this, \'' + row.Name + '\')"><i class="far fa-trash-alt"></i>@T("Admin.System.Maintenance.BackupDatabase.Delete").Text</button>';
     }
 </script>

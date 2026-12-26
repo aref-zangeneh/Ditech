@@ -1,0 +1,212 @@
+<!-- Global DaiTech Admin Delete Double-Confirmation Modal -->
+<style>
+    #dt-global-delete-confirm-modal {
+        z-index: 2060 !important;
+    }
+    .dt-confirm-backdrop-top {
+        z-index: 2055 !important;
+    }
+    #dt-global-delete-confirm-modal .modal-content {
+        border-radius: 14px;
+        border: none;
+        overflow: hidden;
+        box-shadow: 0 22px 55px rgba(15, 23, 42, 0.28);
+    }
+    #dt-global-delete-confirm-modal .modal-header {
+        background: #fef2f2;
+        border-bottom: 1px solid #fecaca;
+        padding: 14px 18px;
+        align-items: center;
+    }
+    #dt-global-delete-confirm-modal .dt-del-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: #fee2e2;
+        color: #dc2626;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 17px;
+        flex-shrink: 0;
+    }
+    #dt-global-delete-confirm-modal .modal-title {
+        font-weight: 800;
+        color: #991b1b;
+        font-size: 15px;
+    }
+    #dt-global-delete-confirm-modal .modal-body {
+        padding: 20px 20px 14px;
+        font-size: 14px;
+        line-height: 1.85;
+        color: #1e293b;
+        text-align: right;
+    }
+    #dt-global-delete-confirm-modal .dt-del-subnote {
+        margin-top: 8px;
+        font-size: 12px;
+        color: #64748b;
+    }
+    #dt-global-delete-confirm-modal .modal-footer {
+        background: #f8fafc;
+        border-top: 1px solid #e2e8f0;
+        padding: 12px 18px;
+        gap: 8px;
+    }
+</style>
+
+<div class="modal fade" id="dt-global-delete-confirm-modal" tabindex="-1" role="dialog" aria-labelledby="dt-global-delete-confirm-title" aria-hidden="true" dir="rtl" data-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered" role="document" style="max-width: 440px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="d-flex align-items-center" style="gap: 10px;">
+                    <span class="dt-del-icon"><i class="fas fa-exclamation-triangle"></i></span>
+                    <h5 class="modal-title mb-0" id="dt-global-delete-confirm-title">تأیید حذف</h5>
+                </div>
+                <button type="button" class="close mr-auto ml-0" data-dismiss="modal" aria-label="بستن">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="dt-global-delete-confirm-message">آیا از حذف این مورد اطمینان دارید؟</div>
+                <div class="dt-del-subnote" id="dt-global-delete-confirm-subnote">این عملیات پس از تأیید اعمال می‌شود. در صورت اطمینان روی دکمه حذف کلیک کنید.</div>
+            </div>
+            <div class="modal-footer justify-content-start">
+                <button type="button" class="btn btn-danger" id="dt-global-delete-confirm-yes">
+                    <i class="far fa-trash-alt ml-1"></i>
+                    بله، حذف شود
+                </button>
+                <button type="button" class="btn btn-default" id="dt-global-delete-confirm-no" data-dismiss="modal">
+                    انصراف
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    var pendingConfirmCallback = null;
+
+    function ensureModalReady() {
+        var modalEl = document.getElementById('dt-global-delete-confirm-modal');
+        if (modalEl && modalEl.parentNode !== document.body) {
+            document.body.appendChild(modalEl);
+        }
+        return modalEl;
+    }
+
+    window.daitechConfirmDelete = function (optionsOrMessage, onConfirm) {
+        var opts = (typeof optionsOrMessage === 'string')
+            ? { message: optionsOrMessage }
+            : (optionsOrMessage || {});
+
+        var title = opts.title || 'تأیید حذف';
+        var message = opts.message || 'آیا از حذف این مورد اطمینان دارید؟';
+        var subnote = opts.subnote !== undefined
+            ? opts.subnote
+            : 'در صورت اطمینان روی دکمه تأیید کلیک کنید؛ در غیر این صورت «انصراف» را بزنید.';
+        var confirmText = opts.confirmText || 'بله، حذف شود';
+        var cancelText = opts.cancelText || 'انصراف';
+
+        var modalEl = ensureModalReady();
+        if (!modalEl || typeof jQuery === 'undefined' || !jQuery.fn || !jQuery.fn.modal) {
+            if (window.confirm(message)) {
+                if (typeof onConfirm === 'function') onConfirm();
+            }
+            return;
+        }
+
+        document.getElementById('dt-global-delete-confirm-title').textContent = title;
+        document.getElementById('dt-global-delete-confirm-message').textContent = message;
+        var subEl = document.getElementById('dt-global-delete-confirm-subnote');
+        subEl.textContent = subnote;
+        subEl.style.display = subnote ? '' : 'none';
+        document.getElementById('dt-global-delete-confirm-yes').innerHTML = '<i class="far fa-trash-alt ml-1"></i> ' + confirmText;
+        document.getElementById('dt-global-delete-confirm-no').textContent = cancelText;
+
+        pendingConfirmCallback = typeof onConfirm === 'function' ? onConfirm : null;
+
+        var $modal = jQuery(modalEl);
+        $modal.modal('show');
+    };
+
+    jQuery(function () {
+        var modalEl = ensureModalReady();
+        if (!modalEl) return;
+
+        var yesBtn = document.getElementById('dt-global-delete-confirm-yes');
+        var noBtn = document.getElementById('dt-global-delete-confirm-no');
+        var $modal = jQuery(modalEl);
+
+        $modal.on('shown.bs.modal', function () {
+            // Elevate backdrop above any already-open parent modal
+            var backdrops = document.querySelectorAll('.modal-backdrop');
+            if (backdrops.length > 0) {
+                backdrops[backdrops.length - 1].classList.add('dt-confirm-backdrop-top');
+            }
+            // Focus Cancel by default so accidental Enter never deletes
+            if (noBtn) noBtn.focus();
+        });
+
+        $modal.on('hidden.bs.modal', function () {
+            pendingConfirmCallback = null;
+            // Restore scroll lock if another modal is still open beneath
+            if (document.querySelectorAll('.modal.show').length > 0) {
+                document.body.classList.add('modal-open');
+            }
+        });
+
+        if (yesBtn) {
+            yesBtn.addEventListener('click', function () {
+                var cb = pendingConfirmCallback;
+                pendingConfirmCallback = null;
+                $modal.modal('hide');
+                if (typeof cb === 'function') {
+                    setTimeout(function () { cb(); }, 40);
+                }
+            });
+        }
+    });
+
+    // Global safety-net: intercept ANY delete/reset form across Admin Panel that isn't already inside a confirmation modal
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form || form.tagName !== 'FORM') return;
+        if (form.getAttribute('data-dt-confirmed') === '1') {
+            form.removeAttribute('data-dt-confirmed');
+            return;
+        }
+        if (form.getAttribute('data-dt-skip-confirm') === '1') return;
+
+        var explicitMsg = form.getAttribute('data-dt-confirm-delete');
+        var actionAttr = (form.getAttribute('action') || '').toLowerCase();
+        var insideModal = !!form.closest('.modal');
+        var isUnguardedDeleteForm = !insideModal && /\/delete(\b|\/|\?|$)|deletemethod|deleteweightrate/i.test(actionAttr);
+
+        if (!explicitMsg && !isUnguardedDeleteForm) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        var confirmTitle = form.getAttribute('data-dt-confirm-title') || 'تأیید حذف';
+        var confirmBtnText = form.getAttribute('data-dt-confirm-btn') || 'بله، حذف شود';
+        var msg = explicitMsg || 'آیا از حذف این مورد اطمینان دارید؟';
+
+        window.daitechConfirmDelete({
+            title: confirmTitle,
+            message: msg,
+            confirmText: confirmBtnText
+        }, function () {
+            form.setAttribute('data-dt-confirmed', '1');
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                HTMLFormElement.prototype.submit.call(form);
+            }
+        });
+    }, true);
+})();
+</script>

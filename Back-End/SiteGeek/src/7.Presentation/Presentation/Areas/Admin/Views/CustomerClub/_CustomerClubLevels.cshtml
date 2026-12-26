@@ -277,17 +277,24 @@
 
     function removePriceRange(elem) {
         var rangeId = $(elem).data('range-id');
-        $.ajax({
-            type: "post",
-            url: "@Url.Action("RemovePriceRange", "CustomerClub")",
-            data: { Id: rangeId },
-            success: function (response) {
-                window.location.href = "@Url.Action("Configure", "CustomerClub")";
-            },
-            error: function (error) {
-                console.log(error);
-            }
-        });
+        var runRemove = function () {
+            $.ajax({
+                type: "post",
+                url: "@Url.Action("RemovePriceRange", "CustomerClub")",
+                data: { Id: rangeId },
+                success: function (response) {
+                    window.location.href = "@Url.Action("Configure", "CustomerClub")";
+                },
+                error: function (error) {
+                    console.log(error);
+                }
+            });
+        };
+        if (typeof window.daitechConfirmDelete === 'function') {
+            window.daitechConfirmDelete('آیا از حذف این بازه قیمتی باشگاه مشتریان اطمینان دارید؟', runRemove);
+        } else if (confirm('آیا از حذف این بازه قیمتی باشگاه مشتریان اطمینان دارید؟')) {
+            runRemove();
+        }
     }
 
     // Call the loadJSON function when the page loads

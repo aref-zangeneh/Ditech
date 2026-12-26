@@ -102,7 +102,7 @@
 
                         <hr />
 
-                        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('آیا از حذف کامل این درخواست مطمئن هستید؟');">
+                        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" data-dt-confirm-delete="آیا از حذف کامل این درخواست مطمئن هستید؟">
                             <button type="submit" class="btn btn-outline-danger btn-block btn-sm">
                                 <i class="fas fa-trash ml-1"></i> حذف این درخواست
                             </button>

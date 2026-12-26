@@ -132,8 +132,16 @@
                 delBtn.title = 'حذف بخش';
                 delBtn.innerHTML = '<i class="fas fa-trash"></i>';
                 delBtn.onclick = function () {
-                    sections.splice(idx, 1);
-                    render();
+                    var secTitle = (sec && sec.title) ? ('«' + sec.title + '»') : ('بخش ' + (idx + 1));
+                    var doDel = function () {
+                        sections.splice(idx, 1);
+                        render();
+                    };
+                    if (typeof window.daitechConfirmDelete === 'function') {
+                        window.daitechConfirmDelete('آیا از حذف ' + secTitle + ' اطمینان دارید؟', doDel);
+                    } else if (confirm('آیا از حذف ' + secTitle + ' اطمینان دارید؟')) {
+                        doDel();
+                    }
                 };
 
                 actions.appendChild(upBtn);

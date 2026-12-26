@@ -160,9 +160,12 @@ namespace Presentation.Areas.Admin.Controllers
             }
             //activity log
             await _customerActivityService.InsertActivityAsync("DeleteSMSTemplate",
-                string.Format(await _localizationService.GetResourceAsync("ActivityLog.DeleteSMSTemplate"), messageTemplate.Id), messageTemplate);
+                $"قالب پیامک با شناسه {messageTemplate.Id} ({messageTemplate.Name}) حذف شد.", messageTemplate);
 
-            _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.ContentManagement.SMSTemplates.Deleted"));
+            var deletedMsg = await _localizationService.GetResourceAsync("Admin.ContentManagement.SMSTemplates.Deleted");
+            if (string.IsNullOrWhiteSpace(deletedMsg) || deletedMsg.Equals("Admin.ContentManagement.SMSTemplates.Deleted", StringComparison.OrdinalIgnoreCase))
+                deletedMsg = "قالب پیامک با موفقیت حذف شد.";
+            _notificationService.SuccessNotification(deletedMsg);
 
             return RedirectToAction("List");
         }
@@ -173,7 +176,7 @@ namespace Presentation.Areas.Admin.Controllers
                 return AccessDeniedView();
 
             //prepare model
-            var model = await _smsTemplateModelFactory.PrepareSMSTemplateModelAsync(new SMSTemplateModel(), null);
+            var model = await _smsTemplateModelFactory.PrepareSMSTemplateModelAsync(new SMSTemplateModel { IsActive = true }, null);
             await PopulateProviderLinesAsync(model, 0);
             return View(model);
         }
@@ -185,9 +188,16 @@ namespace Presentation.Areas.Admin.Controllers
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageSMSTemplates))
                 return AccessDeniedView();
 
+            if (string.IsNullOrWhiteSpace(model.Name))
+                ModelState.AddModelError(nameof(model.Name), "وارد کردن نام قالب پیامک الزامی است.");
+            if (string.IsNullOrWhiteSpace(model.Body))
+                ModelState.AddModelError(nameof(model.Body), "وارد کردن متن قالب پیامک الزامی است.");
+
             if (ModelState.IsValid)
             {
                 var smsTemplate = model.ToEntity<SMSTemplate>();
+                smsTemplate.Name = model.Name.Trim();
+                smsTemplate.Body = model.Body.Trim();
 
                 await _smsTemplateService.InsertSMSTemplateAsync(smsTemplate);
                 var cfgService = HttpContext.RequestServices.GetRequiredService<ISmsProviderConfigService>();
@@ -195,9 +205,12 @@ namespace Presentation.Areas.Admin.Controllers
 
                 //activity log
                 await _customerActivityService.InsertActivityAsync("AddNewSMSTemplate",
-                    string.Format(await _localizationService.GetResourceAsync("ActivityLog.AddNewSMSTemplate"), smsTemplate.Id), smsTemplate);
+                    $"قالب پیامک جدید با شناسه {smsTemplate.Id} ({smsTemplate.Name}) ایجاد شد.", smsTemplate);
 
-                _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.Configuration.SMSTemplate.Added"));
+                var addedMsg = await _localizationService.GetResourceAsync("Admin.Configuration.SMSTemplate.Added");
+                if (string.IsNullOrWhiteSpace(addedMsg) || addedMsg.Equals("Admin.Configuration.SMSTemplate.Added", StringComparison.OrdinalIgnoreCase))
+                    addedMsg = "قالب پیامک جدید با موفقیت اضافه شد.";
+                _notificationService.SuccessNotification(addedMsg);
 
                 return continueEditing ? RedirectToAction("Edit", new { id = smsTemplate.Id }) : RedirectToAction("List");
             }
@@ -231,6 +244,15 @@ namespace Presentation.Areas.Admin.Controllers
                         isDefault = l.IsDefault
                     }).ToList()
                 });
+            }
+
+            if (items.Count == 0)
+            {
+                items.Add(new SelectListItem { Value = "0", Text = "— بدون حساب پیامکی (قابل تنظیم پس از تعریف ارائه‌دهنده) —" });
+            }
+            else if (model.SMSAccountId == 0 && int.TryParse(items[0].Value, out var firstId))
+            {
+                model.SMSAccountId = firstId;
             }
 
             model.AvailableSMSAccounts = items;

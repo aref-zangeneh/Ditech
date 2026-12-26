@@ -3202,6 +3202,8 @@ namespace Presentation.Areas.Admin.Controllers
         }
 
         [HttpPost]
+        [RequestSizeLimit(52_428_800)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 52_428_800)]
         public virtual async Task<IActionResult> ImportExcel(IFormFile importexcelfile)
         {
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageProducts))
@@ -3215,36 +3217,36 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                if (importexcelfile == null || importexcelfile.Length == 0)
+                var (excelStream, prepError) = await AdminExcelController.PrepareUploadedExcelStreamAsync(importexcelfile);
+                if (excelStream == null)
                 {
-                    var emptyMsg = await _localizationService.GetResourceAsync("Admin.Common.UploadFile");
+                    var msg = prepError ?? await _localizationService.GetResourceAsync("Admin.Common.UploadFile");
                     if (isAjax)
-                        return Json(new ExcelImportReport { EntityKey = "product", EntityTitle = "محصولات", Success = false, Message = emptyMsg });
+                        return Json(new ExcelImportReport { EntityKey = "product", EntityTitle = "محصولات", Success = false, Message = msg });
 
-                    _notificationService.ErrorNotification(emptyMsg);
+                    _notificationService.ErrorNotification(msg);
                     return RedirectToAction("List");
                 }
 
-                await using var ms = new MemoryStream();
-                await importexcelfile.CopyToAsync(ms);
-                ms.Position = 0;
+                await using (excelStream)
+                {
+                    var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                    var report = await universalExcel.ImportProductsFullAsync(excelStream);
 
-                var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
-                var report = await universalExcel.ImportProductsFullAsync(ms);
+                    if (isAjax)
+                        return Json(report);
 
-                if (isAjax)
-                    return Json(report);
+                    TempData["DaitechExcelImportReport"] = JsonConvert.SerializeObject(report);
 
-                TempData["DaitechExcelImportReport"] = JsonConvert.SerializeObject(report);
+                    if (report.ErrorCount == 0 && report.SuccessCount > 0)
+                        _notificationService.SuccessNotification(report.Message);
+                    else if (report.SuccessCount > 0)
+                        _notificationService.WarningNotification(report.Message);
+                    else
+                        _notificationService.ErrorNotification(report.Message);
 
-                if (report.ErrorCount == 0 && report.SuccessCount > 0)
-                    _notificationService.SuccessNotification(report.Message);
-                else if (report.SuccessCount > 0)
-                    _notificationService.WarningNotification(report.Message);
-                else
-                    _notificationService.ErrorNotification(report.Message);
-
-                return RedirectToAction("List");
+                    return RedirectToAction("List");
+                }
             }
             catch (Exception exc)
             {
@@ -3258,6 +3260,8 @@ namespace Presentation.Areas.Admin.Controllers
 
         #region Import excel price file
         [HttpPost]
+        [RequestSizeLimit(52_428_800)]
+        [RequestFormLimits(MultipartBodyLengthLimit = 52_428_800)]
         public virtual async Task<IActionResult> UpdatetExcelPrice(IFormFile importpriceexcelfile)
         {
             var errorMessage = new List<string>();
@@ -3270,30 +3274,65 @@ namespace Presentation.Areas.Admin.Controllers
 
             try
             {
-                if (importpriceexcelfile != null && importpriceexcelfile.Length > 0)
+                var (excelStream, prepError) = await AdminExcelController.PrepareUploadedExcelStreamAsync(importpriceexcelfile);
+                if (excelStream == null)
                 {
-                    var result = await _importManager.UpdateProductsPriceFromXlsxAsync(importpriceexcelfile.OpenReadStream());
-                    foreach (var item in result)
-                    {
-                        errorMessage.Add(item.Trim());
-                    }
-                }
-                else
-                {
-                    _notificationService.ErrorNotification(await _localizationService.GetResourceAsync("Admin.Common.UploadFile"));
-
+                    _notificationService.ErrorNotification(prepError ?? await _localizationService.GetResourceAsync("Admin.Common.UploadFile"));
                     return RedirectToAction("List");
                 }
 
-                _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.Catalog.Products.Price.Updated"));
-                if (errorMessage.Count > 0)
+                await using (excelStream)
                 {
-                    string errorString = string.Join(",", errorMessage);
-                    _notificationService.ErrorNotification(
-                        $"{await _localizationService.GetResourceAsync("Admin.Products.Excel.Price.ProductExceptions")}" +
-                        $" : {errorString}");
+                    // Check whether the file matches the legacy fixed 10-column price template or a universal/flexible Excel file
+                    var useLegacy10Col = false;
+                    try
+                    {
+                        using var probePkg = new OfficeOpenXml.ExcelPackage(excelStream);
+                        var probeWs = probePkg.Workbook.Worksheets.FirstOrDefault();
+                        if (probeWs?.Dimension != null && probeWs.Dimension.Columns == 10)
+                        {
+                            var h1 = Convert.ToString(probeWs.Cells[1, 1].Value)?.Trim() ?? string.Empty;
+                            if (h1.Equals("ProductId", StringComparison.OrdinalIgnoreCase))
+                                useLegacy10Col = true;
+                        }
+                    }
+                    catch
+                    {
+                        useLegacy10Col = false;
+                    }
+
+                    excelStream.Position = 0;
+
+                    if (useLegacy10Col)
+                    {
+                        var result = await _importManager.UpdateProductsPriceFromXlsxAsync(excelStream);
+                        foreach (var item in result)
+                            errorMessage.Add(item.Trim());
+
+                        _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.Catalog.Products.Price.Updated"));
+                        if (errorMessage.Count > 0)
+                        {
+                            string errorString = string.Join(",", errorMessage);
+                            _notificationService.ErrorNotification(
+                                $"{await _localizationService.GetResourceAsync("Admin.Products.Excel.Price.ProductExceptions")} : {errorString}");
+                        }
+                        return RedirectToAction("List");
+                    }
+
+                    // Flexible / Universal Excel (e.g. exported products.xlsx or any subset of columns like SKU + Price)
+                    var universalExcel = HttpContext.RequestServices.GetRequiredService<IAdminUniversalExcelService>();
+                    var report = await universalExcel.ImportProductsFullAsync(excelStream);
+                    TempData["DaitechExcelImportReport"] = JsonConvert.SerializeObject(report);
+
+                    if (report.ErrorCount == 0 && report.SuccessCount > 0)
+                        _notificationService.SuccessNotification(report.Message);
+                    else if (report.SuccessCount > 0)
+                        _notificationService.WarningNotification(report.Message);
+                    else
+                        _notificationService.ErrorNotification(report.Message);
+
+                    return RedirectToAction("List");
                 }
-                return RedirectToAction("List");
             }
             catch (Exception exc)
             {

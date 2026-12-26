@@ -115,7 +115,7 @@
                                                 ویرایش
                                             </a>
                                             <form asp-action="Delete" asp-route-id="@post.Id" method="post" class="d-inline"
-                                                  onsubmit="return confirm('آیا از حذف این مطلب بلاگ اطمینان دارید؟');">
+                                                  data-dt-confirm-delete="آیا از حذف این مطلب بلاگ اطمینان دارید؟">
                                                 <button type="submit" class="btn btn-sm btn-danger">
                                                     <i class="far fa-trash-alt"></i>
                                                     حذف

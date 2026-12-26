@@ -104,7 +104,7 @@
         <text>
             <script asp-location="Footer">
                 function table_deletedata_@(tableName)(dataId) {
-                    if (confirm('@T("Admin.Common.DeleteConfirmation")')) {
+                    var executeDelete = function () {
                         var postData = {
                             @if (!string.IsNullOrEmpty(Model.BindColumnNameActionDelete))
                             {
@@ -142,10 +142,15 @@
                                 showAlert('@(Model.Name)_deleteCommonFailed', errorThrown);
                             }
                         });
+                    };
+
+                    var confirmMsg = '@Html.Raw(JavaScriptEncoder.Default.Encode(T("Admin.Common.DeleteConfirmation").Text))';
+                    if (typeof window.daitechConfirmDelete === 'function') {
+                        window.daitechConfirmDelete(confirmMsg, executeDelete);
+                    } else if (confirm(confirmMsg)) {
+                        executeDelete();
                     }
-                    else {
-                        return false;
-                    }
+                    return false;
                 }
             </script>
             <sitegeek-alert asp-alert-id="@(Model.Name)_deleteConflict" />

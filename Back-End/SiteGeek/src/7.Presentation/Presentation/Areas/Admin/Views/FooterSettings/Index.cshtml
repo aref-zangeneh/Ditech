@@ -15,7 +15,7 @@
             <i class="fas fa-share-alt"></i>
             مدیریت شبکه‌های اجتماعی
         </a>
-        <form asp-action="Reset" method="post" style="display:inline;" onsubmit="return confirm('آیا مطمئن هستید که می‌خواهید فوتر به حالت پیش‌فرض دای‌تک بازگردد؟');">
+        <form asp-action="Reset" method="post" style="display:inline;" data-dt-confirm-delete="آیا مطمئن هستید که می‌خواهید فوتر به حالت پیش‌فرض دای‌تک بازگردد؟" data-dt-confirm-title="تأیید بازگردانی پیش‌فرض" data-dt-confirm-btn="بله، بازگردانی شود">
             @Html.AntiForgeryToken()
             <button type="submit" class="btn btn-outline-danger">
                 <i class="fas fa-undo"></i>
@@ -271,8 +271,13 @@
             card.querySelector('.sec-desc').addEventListener('input', e => { sec.description = e.target.value; });
             card.querySelector('.sec-active').addEventListener('change', e => { sec.isActive = e.target.checked; });
             card.querySelector('.btn-sec-del').addEventListener('click', () => {
-                state.sections.splice(sIdx, 1);
-                renderSections();
+                const secLabel = sec.title ? `«${sec.title}»` : `شماره ${sIdx + 1}`;
+                const run = () => { state.sections.splice(sIdx, 1); renderSections(); };
+                if (typeof window.daitechConfirmDelete === 'function') {
+                    window.daitechConfirmDelete(`آیا از حذف بخش ${secLabel} از فوتر مطمئن هستید؟`, run);
+                } else if (confirm(`آیا از حذف بخش ${secLabel} از فوتر مطمئن هستید؟`)) {
+                    run();
+                }
             });
             card.querySelector('.btn-sec-up').addEventListener('click', () => {
                 if (sIdx > 0) {
@@ -307,8 +312,13 @@
                 row.querySelector('.lnk-newtab').addEventListener('change', e => { lnk.openInNewTab = e.target.checked; });
                 row.querySelector('.lnk-active').addEventListener('change', e => { lnk.isActive = e.target.checked; });
                 row.querySelector('.btn-lnk-del').addEventListener('click', () => {
-                    sec.links.splice(lIdx, 1);
-                    renderSections();
+                    const lnkLabel = lnk.title ? `«${lnk.title}»` : 'این لینک';
+                    const run = () => { sec.links.splice(lIdx, 1); renderSections(); };
+                    if (typeof window.daitechConfirmDelete === 'function') {
+                        window.daitechConfirmDelete(`آیا از حذف لینک ${lnkLabel} مطمئن هستید؟`, run);
+                    } else if (confirm(`آیا از حذف لینک ${lnkLabel} مطمئن هستید؟`)) {
+                        run();
+                    }
                 });
                 row.querySelector('.btn-lnk-up').addEventListener('click', () => {
                     if (lIdx > 0) {
@@ -378,8 +388,13 @@
             row.querySelector('.feat-chevron').addEventListener('change', e => { feat.hasChevron = e.target.checked; });
             row.querySelector('.feat-active').addEventListener('change', e => { feat.isActive = e.target.checked; });
             row.querySelector('.btn-feat-del').addEventListener('click', () => {
-                state.features.splice(idx, 1);
-                renderFeatures();
+                const featLabel = feat.title ? `«${feat.title}»` : 'این آیتم';
+                const run = () => { state.features.splice(idx, 1); renderFeatures(); };
+                if (typeof window.daitechConfirmDelete === 'function') {
+                    window.daitechConfirmDelete(`آیا از حذف ${featLabel} از نوار مزایا مطمئن هستید؟`, run);
+                } else if (confirm(`آیا از حذف ${featLabel} از نوار مزایا مطمئن هستید؟`)) {
+                    run();
+                }
             });
         });
     }

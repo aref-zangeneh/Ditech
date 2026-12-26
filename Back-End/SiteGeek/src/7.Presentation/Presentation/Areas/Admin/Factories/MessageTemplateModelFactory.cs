@@ -166,9 +166,27 @@ namespace Presentation.Areas.Admin.Factories
 
                 };
             }
+            else
+            {
+                model ??= new MessageTemplateModel();
+                if (!excludeProperties)
+                {
+                    model.IsActive = true;
+                    model.SendImmediately = true;
+                }
 
-            model.SendImmediately = !model.DelayBeforeSend.HasValue;
-            model.HasAttachedDownload = model.AttachedDownloadId > 0;
+                localizedModelConfiguration = async (locale, languageId) =>
+                {
+                    await _baseAdminModelFactory.PrepareEmailAccountsAsync(locale.AvailableEmailAccounts,
+                        defaultItemText: await _localizationService.GetResourceAsync("Admin.ContentManagement.MessageTemplates.Fields.EmailAccount.Standard"));
+                };
+            }
+
+            if (messageTemplate != null || !excludeProperties)
+            {
+                model.SendImmediately = !model.DelayBeforeSend.HasValue;
+                model.HasAttachedDownload = model.AttachedDownloadId > 0;
+            }
 
             var allowedTokens = string.Join(", ", await _messageTokenProvider.GetListOfAllowedTokensAsync(_messageTokenProvider.GetTokenGroups(messageTemplate)));
             model.AllowedTokens = $"{allowedTokens}{Environment.NewLine}{Environment.NewLine}" +
@@ -177,6 +195,14 @@ namespace Presentation.Areas.Admin.Factories
             //prepare localized models
             if (!excludeProperties)
                 model.Locales = await _localizedModelFactory.PrepareLocalizedModelsAsync(localizedModelConfiguration);
+            else if (model.Locales != null)
+            {
+                foreach (var locale in model.Locales)
+                {
+                    await _baseAdminModelFactory.PrepareEmailAccountsAsync(locale.AvailableEmailAccounts,
+                        defaultItemText: await _localizationService.GetResourceAsync("Admin.ContentManagement.MessageTemplates.Fields.EmailAccount.Standard"));
+                }
+            }
 
             //prepare available email accounts
             await _baseAdminModelFactory.PrepareEmailAccountsAsync(model.AvailableEmailAccounts);

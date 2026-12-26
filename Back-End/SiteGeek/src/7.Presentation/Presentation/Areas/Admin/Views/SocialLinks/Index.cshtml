@@ -34,7 +34,7 @@
             <i class="fas fa-plus-square"></i>
             افزودن شبکه اجتماعی جدید
         </a>
-        <form asp-action="ResetDefaults" method="post" class="d-inline ml-1" onsubmit="return confirm('آیا از بازنشانی به شبکه‌های پیش‌فرض دای‌تک مطمئن هستید؟');">
+        <form asp-action="ResetDefaults" method="post" class="d-inline ml-1" data-dt-confirm-delete="آیا از بازنشانی به شبکه‌های پیش‌فرض دای‌تک مطمئن هستید؟" data-dt-confirm-title="تأیید بازنشانی" data-dt-confirm-btn="بله، بازنشانی شود">
             @Html.AntiForgeryToken()
             <button type="submit" class="btn btn-outline-secondary">
                 <i class="fas fa-undo"></i>
@@ -138,7 +138,7 @@
                                                 @(item.IsActive ? "غیرفعال" : "فعال")
                                             </button>
                                         </form>
-                                        <form asp-action="Delete" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف این شبکه اجتماعی مطمئن هستید؟');">
+                                        <form asp-action="Delete" method="post" class="d-inline" data-dt-confirm-delete="آیا از حذف این شبکه اجتماعی مطمئن هستید؟">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
                                             <button type="submit" class="btn btn-sm btn-danger">

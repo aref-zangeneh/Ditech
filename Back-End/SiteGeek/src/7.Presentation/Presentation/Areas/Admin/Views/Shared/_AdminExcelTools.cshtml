@@ -36,13 +36,19 @@
                     </div>
 
                     <form id="dt-universal-excel-form" enctype="multipart/form-data">
+                        @Html.AntiForgeryToken()
                         <input type="hidden" id="dt-excel-entity-input" name="entity" value="" />
-                        <label class="dt-excel-dropzone" for="dt-excel-file-input" id="dt-excel-dropzone">
+                        <input type="file" id="dt-excel-file-input" name="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;" />
+                        <div class="dt-excel-dropzone" id="dt-excel-dropzone" role="button" tabindex="0">
                             <i class="fas fa-cloud-upload-alt dt-excel-drop-icon"></i>
-                            <div class="dt-excel-drop-title">فایل اکسل (.xlsx) را اینجا بکشید یا کلیک کنید</div>
+                            <div class="dt-excel-drop-title">فایل اکسل (.xlsx یا .csv) را اینجا بکشید یا کلیک کنید</div>
                             <div class="dt-excel-drop-filename" id="dt-excel-file-name">هنوز فایلی انتخاب نشده است</div>
-                            <input type="file" id="dt-excel-file-input" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" />
-                        </label>
+                            <button type="button" class="btn btn-sm btn-outline-warning mt-2" id="dt-excel-pick-btn">
+                                <i class="fas fa-folder-open ml-1"></i>
+                                انتخاب فایل از سیستم
+                            </button>
+                        </div>
+                        <div id="dt-excel-inline-error" class="alert alert-danger py-2 px-3 small" style="display:none;"></div>
 
                         <div class="dt-excel-actions-row">
                             <button type="submit" class="btn btn-primary dt-excel-submit-btn" id="dt-excel-submit-btn" disabled>
@@ -276,8 +282,11 @@
     var currentEntityInfo = null;
     var lastReport = null;
     var shouldReloadPageOnClose = false;
+    var selectedUploadFile = null;
 
     function getAntiforgeryToken() {
+        var formToken = document.querySelector('#dt-universal-excel-form input[name="__RequestVerificationToken"]');
+        if (formToken && formToken.value) return formToken.value;
         var input = document.querySelector('input[name="__RequestVerificationToken"]');
         return input ? input.value : '';
     }
@@ -490,9 +499,12 @@
 
     function resetImportModalToUpload() {
         var fileInput = document.getElementById('dt-excel-file-input');
-        fileInput.value = '';
+        selectedUploadFile = null;
+        if (fileInput) fileInput.value = '';
         document.getElementById('dt-excel-file-name').textContent = 'هنوز فایلی انتخاب نشده است';
         document.getElementById('dt-excel-submit-btn').disabled = true;
+        var inlineErr = document.getElementById('dt-excel-inline-error');
+        if (inlineErr) { inlineErr.style.display = 'none'; inlineErr.textContent = ''; }
         document.getElementById('dt-excel-upload-section').style.display = '';
         document.getElementById('dt-excel-loading').style.display = 'none';
         document.getElementById('dt-excel-report-panel').style.display = 'none';
@@ -699,18 +711,73 @@
         var fileNameEl = document.getElementById('dt-excel-file-name');
         var submitBtn = document.getElementById('dt-excel-submit-btn');
         var dropzone = document.getElementById('dt-excel-dropzone');
+        var pickBtn = document.getElementById('dt-excel-pick-btn');
+        var inlineErr = document.getElementById('dt-excel-inline-error');
         var form = document.getElementById('dt-universal-excel-form');
 
         if (!fileInput || !form) return;
 
-        function onFileSelected(file) {
-            if (file) {
-                fileNameEl.textContent = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' کیلوبایت)';
-                submitBtn.disabled = false;
+        function showInlineError(msg) {
+            if (!inlineErr) return;
+            if (msg) {
+                inlineErr.textContent = msg;
+                inlineErr.style.display = '';
             } else {
+                inlineErr.textContent = '';
+                inlineErr.style.display = 'none';
+            }
+        }
+
+        function onFileSelected(file) {
+            showInlineError('');
+            if (!file) {
+                selectedUploadFile = null;
                 fileNameEl.textContent = 'هنوز فایلی انتخاب نشده است';
                 submitBtn.disabled = true;
+                return;
             }
+            var lowerName = (file.name || '').toLowerCase();
+            if (lowerName.endsWith('.xls')) {
+                selectedUploadFile = null;
+                fileNameEl.textContent = 'هنوز فایلی انتخاب نشده است';
+                submitBtn.disabled = true;
+                showInlineError('فرمت قدیمی .xls پشتیبانی نمی‌شود. لطفاً فایل را در اکسل با فرمت .xlsx (یا .csv) ذخیره کرده و دوباره انتخاب کنید.');
+                return;
+            }
+            if (!lowerName.endsWith('.xlsx') && !lowerName.endsWith('.csv')) {
+                selectedUploadFile = null;
+                fileNameEl.textContent = 'هنوز فایلی انتخاب نشده است';
+                submitBtn.disabled = true;
+                showInlineError('فرمت فایل انتخاب‌شده معتبر نیست. لطفاً فقط فایل اکسل (.xlsx یا .csv) انتخاب کنید.');
+                return;
+            }
+            selectedUploadFile = file;
+            fileNameEl.textContent = file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' کیلوبایت)';
+            submitBtn.disabled = false;
+        }
+
+        function triggerPicker(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            try { fileInput.value = ''; } catch (_) {}
+            fileInput.click();
+        }
+
+        if (pickBtn) {
+            pickBtn.addEventListener('click', triggerPicker);
+        }
+        if (dropzone) {
+            dropzone.addEventListener('click', function (e) {
+                if (e.target === pickBtn || (pickBtn && pickBtn.contains(e.target))) return;
+                triggerPicker(e);
+            });
+            dropzone.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    triggerPicker(e);
+                }
+            });
         }
 
         fileInput.addEventListener('change', function () {
@@ -733,37 +800,68 @@
         });
         dropzone.addEventListener('drop', function (e) {
             if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                fileInput.files = e.dataTransfer.files;
-                onFileSelected(e.dataTransfer.files[0]);
+                var dropped = e.dataTransfer.files[0];
+                try {
+                    if (typeof DataTransfer !== 'undefined') {
+                        var dt = new DataTransfer();
+                        dt.items.add(dropped);
+                        fileInput.files = dt.files;
+                    }
+                } catch (_) {
+                    // Safari / strict browsers block assigning fileInput.files; selectedUploadFile handles it cleanly!
+                }
+                onFileSelected(dropped);
             }
         });
 
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             var entity = document.getElementById('dt-excel-entity-input').value;
-            var file = fileInput.files && fileInput.files[0];
-            if (!entity || !file) return;
+            var file = selectedUploadFile || (fileInput.files && fileInput.files[0]);
+            if (!entity) {
+                showInlineError('بخش مقصد مشخص نشده است. لطفاً پنجره را ببندید و دوباره باز کنید.');
+                return;
+            }
+            if (!file) {
+                showInlineError('لطفاً ابتدا یک فایل اکسل (.xlsx یا .csv) انتخاب کنید.');
+                return;
+            }
 
+            var token = getAntiforgeryToken();
             var fd = new FormData();
             fd.append('entity', entity);
-            fd.append('file', file);
-            fd.append('__RequestVerificationToken', getAntiforgeryToken());
+            fd.append('file', file, file.name);
+            if (token) fd.append('__RequestVerificationToken', token);
 
             document.getElementById('dt-excel-upload-section').style.display = 'none';
             document.getElementById('dt-excel-report-panel').style.display = 'none';
             document.getElementById('dt-excel-loading').style.display = '';
 
+            var reqHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
+            if (token) reqHeaders['RequestVerificationToken'] = token;
+
             fetch('/Admin/AdminExcel/Import', {
                 method: 'POST',
-                headers: {
-                    'RequestVerificationToken': getAntiforgeryToken(),
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
+                credentials: 'same-origin',
+                headers: reqHeaders,
                 body: fd
             })
             .then(function (res) {
-                if (!res.ok) throw new Error('خطای سرور در بارگذاری اکسل (کد ' + res.status + ')');
-                return res.json();
+                return res.text().then(function (txt) {
+                    var parsed = null;
+                    try { parsed = JSON.parse(txt); } catch (_) {}
+                    if (!res.ok) {
+                        var msg = (parsed && (parsed.Message || parsed.message))
+                            || (res.status === 400 ? 'درخواست نامعتبر یا انقضای توکن امنیتی (کد ۴۰۰). لطفاً صفحه را رفرش کرده و دوباره تلاش کنید.'
+                                : res.status === 413 ? 'حجم فایل اکسل بیشتر از حد مجاز (۵۰ مگابایت) است.'
+                                : 'خطای سرور در بارگذاری اکسل (کد ' + res.status + ')');
+                        throw new Error(msg);
+                    }
+                    if (!parsed) {
+                        throw new Error('پاسخ نامعتبر از سرور دریافت شد. ممکن است نشست مدیریتی شما منقضی شده باشد.');
+                    }
+                    return parsed;
+                });
             })
             .then(function (report) {
                 renderImportReport(report);

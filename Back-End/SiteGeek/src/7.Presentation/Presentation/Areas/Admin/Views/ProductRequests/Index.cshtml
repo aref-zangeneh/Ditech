@@ -160,7 +160,7 @@
                                             <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-info btn-sm">
                                                 <i class="fas fa-eye ml-1"></i> مشاهده
                                             </a>
-                                            <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف این درخواست محصول مطمئن هستید؟');">
+                                            <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" data-dt-confirm-delete="آیا از حذف این درخواست محصول مطمئن هستید؟">
                                                 <button type="submit" class="btn btn-danger btn-sm">
                                                     <i class="fas fa-trash"></i>
                                                 </button>

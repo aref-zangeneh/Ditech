@@ -145,6 +145,61 @@ namespace Presentation.Areas.Admin.Controllers
             return Json(model);
         }
 
+        public virtual async Task<IActionResult> Create()
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMessageTemplates))
+                return AccessDeniedView();
+
+            var model = await _messageTemplateModelFactory.PrepareMessageTemplateModelAsync(new MessageTemplateModel(), null);
+
+            return View(model);
+        }
+
+        [HttpPost, ParameterBasedOnFormName("save-continue", "continueEditing")]
+        [FormValueRequired("save", "save-continue")]
+        public virtual async Task<IActionResult> Create(MessageTemplateModel model, bool continueEditing)
+        {
+            if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMessageTemplates))
+                return AccessDeniedView();
+
+            if (string.IsNullOrWhiteSpace(model.Name))
+                ModelState.AddModelError(nameof(model.Name), "وارد کردن نام قالب پیام الزامی است.");
+
+            if (ModelState.IsValid)
+            {
+                var messageTemplate = model.ToEntity<MessageTemplate>();
+                messageTemplate.Name = model.Name.Trim();
+
+                if (!model.HasAttachedDownload)
+                    messageTemplate.AttachedDownloadId = 0;
+                if (model.SendImmediately)
+                    messageTemplate.DelayBeforeSend = null;
+
+                await _messageTemplateService.InsertMessageTemplateAsync(messageTemplate);
+
+                //activity log
+                await _customerActivityService.InsertActivityAsync("AddNewMessageTemplate",
+                    $"قالب پیام جدید با شناسه {messageTemplate.Id} ({messageTemplate.Name}) ایجاد شد.", messageTemplate);
+
+                //stores
+                await SaveStoreMappingsAsync(messageTemplate, model);
+
+                //locales
+                await UpdateLocalesAsync(messageTemplate, model);
+
+                _notificationService.SuccessNotification("قالب پیام جدید با موفقیت اضافه شد.");
+
+                if (!continueEditing)
+                    return RedirectToAction("List");
+
+                return RedirectToAction("Edit", new { id = messageTemplate.Id });
+            }
+
+            model = await _messageTemplateModelFactory.PrepareMessageTemplateModelAsync(model, null, true);
+
+            return View(model);
+        }
+
         public virtual async Task<IActionResult> Edit(int id)
         {
             if (!await _permissionService.AuthorizeAsync(StandardPermissionProvider.ManageMessageTemplates))

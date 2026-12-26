@@ -60,23 +60,30 @@ else {
 
     $(document).ready(function () {
         $("#deleteFestivalButton").click(function () {
-            var url = "@Url.Action("DeleteFestivalForProduct", "Product")";
-            var token = $('input[name="__RequestVerificationToken"]').val();
-            $.ajax({
-                headers: { 'RequestVerificationToken': token },
-                cache: false,
-                data: {
-                    productId : @Model.Id
+            var runDelete = function () {
+                var url = "@Url.Action("DeleteFestivalForProduct", "Product")";
+                var token = $('input[name="__RequestVerificationToken"]').val();
+                $.ajax({
+                    headers: { 'RequestVerificationToken': token },
+                    cache: false,
+                    data: {
+                        productId : @Model.Id
                     },
-                type: "POST",
-                url: url,
-                success: function () {
-                    location.reload();
-                },
-                error: function (error) {
-                    console.error("Error:", error);
-                }
-            });
+                    type: "POST",
+                    url: url,
+                    success: function () {
+                        location.reload();
+                    },
+                    error: function (error) {
+                        console.error("Error:", error);
+                    }
+                });
+            };
+            if (typeof window.daitechConfirmDelete === 'function') {
+                window.daitechConfirmDelete('آیا از حذف جشنواره پیشنهاد این محصول اطمینان دارید؟', runDelete);
+            } else if (confirm('آیا از حذف جشنواره پیشنهاد این محصول اطمینان دارید؟')) {
+                runDelete();
+            }
         });
     });
 </script>

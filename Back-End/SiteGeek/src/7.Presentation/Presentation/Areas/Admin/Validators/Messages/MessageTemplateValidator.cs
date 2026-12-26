@@ -11,6 +11,7 @@ namespace Presentation.Areas.Admin.Validators.Messages
     {
         public MessageTemplateValidator(ILocalizationService localizationService, ISiteGeekDataProvider dataProvider)
         {
+            RuleFor(x => x.Name).NotEmpty().WithMessage("وارد کردن نام قالب پیام الزامی است.");
             RuleFor(x => x.Subject).NotEmpty().WithMessageAwait(localizationService.GetResourceAsync("Admin.ContentManagement.MessageTemplates.Fields.Subject.Required"));
             RuleFor(x => x.Body).NotEmpty().WithMessageAwait(localizationService.GetResourceAsync("Admin.ContentManagement.MessageTemplates.Fields.Body.Required"));
 

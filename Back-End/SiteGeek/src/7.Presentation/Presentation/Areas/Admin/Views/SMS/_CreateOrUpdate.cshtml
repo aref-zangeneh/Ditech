@@ -433,12 +433,27 @@
                         alert('حداقل یک شماره خط ارسال‌کننده باید برای ارائه‌دهنده باقی بماند.');
                         return;
                     }
-                    senderLines.splice(idx, 1);
-                    if (!senderLines.some(function (l) { return l.isDefault; }) && senderLines.length > 0) {
-                        senderLines[0].isDefault = true;
+                    var lineObj = senderLines[idx] || {};
+                    var lineNum = (lineObj.number || lineObj.Number || '').trim();
+                    var lineLbl = (lineObj.label || lineObj.Label || '').trim();
+                    var desc = lineNum ? ('«' + lineNum + (lineLbl ? ' - ' + lineLbl : '') + '»') : 'این خط ارسال‌کننده';
+                    var doRemove = function () {
+                        senderLines.splice(idx, 1);
+                        if (!senderLines.some(function (l) { return l.isDefault; }) && senderLines.length > 0) {
+                            senderLines[0].isDefault = true;
+                        }
+                        renderSenderLines();
+                        syncHiddenFields();
+                    };
+                    if (typeof window.daitechConfirmDelete === 'function') {
+                        window.daitechConfirmDelete({
+                            title: 'تأیید حذف شماره پیامکی',
+                            message: 'آیا از حذف شماره خط ارسال‌کننده ' + desc + ' اطمینان دارید؟',
+                            confirmText: 'بله، خط حذف شود'
+                        }, doRemove);
+                    } else if (confirm('آیا از حذف شماره خط ارسال‌کننده ' + desc + ' اطمینان دارید؟')) {
+                        doRemove();
                     }
-                    renderSenderLines();
-                    syncHiddenFields();
                 });
             })(rows[i]);
         }

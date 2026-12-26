@@ -514,3 +514,22 @@
   - تست معماری و ساختار: `Back-End/SiteGeek/tests/admin_sms_providers_test.mjs`
   - تست زنده E2E (۹ سناریو با سرور شبیه‌ساز HTTP برای کاوه‌نگار، SMS.ir، ملی‌پیامک کلاسیک و ملی‌پیامک کنسول + چندخطی + Sandbox + صف + قالب): `Back-End/SiteGeek/tests/integration/test_sms_providers_e2e.py`
   - تست بصری مرورگر روی `/Admin/SMS/Create`، `/Admin/SMS/List` و `/Admin/SMS/Send` (با رفع خطای `<script type="application/json">`، رفع باگ jQuery Validate روی `TimeoutSeconds` و بهبود ریسپانسیو selectها).
+
+---
+
+## ۶۱. تکمیل قابلیت ایجاد در مدیریت محتوا، رفع کامل بارگذاری اکسل محصولات و تأییدیه مجدد حذف در سراسر پنل ادمین
+
+- **قابلیت افزودن مورد جدید در تمامی بخش‌های مدیریت محتوا (`SMSTemplateController.cs`, `SMSTemplateService.cs`, `SMSTemplateModelFactory.cs`, `MessageTemplateController.cs`, `MessageTemplateModelFactory.cs`, `MessageTemplateValidator.cs`, `MessageTokenProvider.cs`, `Views/SMSTemplate/*`, `Views/MessageTemplate/*`):**
+  - فعال‌سازی دکمه «افزودن جدید» در لیست قالب‌های پیامکی (`/Admin/SMSTemplate/List`)، اصلاح هایلایت منوی سایدبار (`SMS templates`)، مقداردهی پیش‌فرض فعال (`IsActive = true`) و رفع باگ قدیمی `SMSTemplateService.DeleteSMSTemplateAsync` که مانع حذف قالب پیامکی فعال یا آخرین قالب می‌شد.
+  - پیاده‌سازی کامل جریان افزودن قالب جدید ایمیل/پیام (`/Admin/MessageTemplate/List` و `Create` GET/POST + نمای `MessageTemplate/Create.cshtml` + قابل ویرایش کردن فیلد `Name` هنگام ایجاد + رفع NullReference در `MessageTokenProvider.GetTokenGroups` برای قالب جدید).
+  - بررسی و تأیید وجود و سلامت دکمه افزودن در سایر بخش‌های مدیریت محتوا (`Topic/List` و `Blog/BlogPosts`).
+- **رفع کامل بارگذاری اکسل محصولات در تمام مرورگرها و مسیرها (`_AdminExcelTools.cshtml`, `AdminExcelController.cs`, `ProductController.cs`, `Views/Product/List.cshtml`):**
+  - افزودن `@Html.AntiForgeryToken()` مستقیم درون فرم `#dt-universal-excel-form` (رفع خطای 400 در صفحات بدون فرم POST)، نگهداری فایل انتخابی/Drag&Drop در متغیر JS برای سازگاری کامل با Safari و macOS، افزودن دکمه صریح «انتخاب فایل از سیستم» (`#dt-excel-pick-btn`) و نمایش خطای فارسی درون‌مودال.
+  - پشتیبانی رسمی از هر دو فرمت `.xlsx` و `.csv` (UTF-8 / BOM)، افزایش سقف آپلود به ۵۰ مگابایت، تشخیص فایل‌های قدیمی `.xls` یا خراب با پیام فارسی شفاف، رفع شناسه تکراری `#importexcelPrice-window` و پشتیبانی انعطاف‌پذیر `UpdatetExcelPrice` از فایل‌های اکسل عمومی محصولات.
+- **سیستم سراسری تأیید مجدد حذف در کل پنل ادمین (`_AdminDeleteConfirmModal.cshtml`, `_AdminLayout.cshtml`, `Table.cshtml`, `SMS/_CreateOrUpdate.cshtml`, `FooterSettings/Index.cshtml`, `Topic/_CreateOrUpdate.TextTemplate.cshtml`, `Product/_CreateOrUpdate.SuggestionProducts.cshtml`, `CustomerClub/_CustomerClubLevels.cshtml`, `Common/_Maintenance.DBBackups.cshtml` و ۱۲ نمای دیگر):**
+  - پیاده‌سازی مودال یکپارچه فارسی راست‌به‌چپ `window.daitechConfirmDelete` با فوکوس پیش‌فرض روی «انصراف» و رهگیر سراسری فرم‌های حذف (`data-dt-confirm-delete` و مسیرهای `/Delete`).
+  - الزام تأیید مجدد حذف برای حذف شماره خط پیامکی (`.dt-line-remove`)، تمامی دکمه‌های حذف جداول DataTables (`RenderButtonRemove` در `Table.cshtml`)، بخش‌ها/لینک‌ها/مزایای فوتر، بخش‌های صفحات متنی، جشنواره محصول، بازه‌های باشگاه مشتریان، بکاپ دیتابیس و تمامی فرم‌های حذف سفارشی پنل.
+- **تست‌های خودکار و زنده:**
+  - افزودن و اجرای مجموعه تست E2E در `Back-End/SiteGeek/tests/admin_content_excel_delete_confirm.test.mjs` (۹/۹ تست PASS).
+  - تست تعاملی مرورگر روی `/Admin/SMSTemplate/List`، `/Admin/MessageTemplate/List`، `/Admin/Product/List` (هر دو مسیر مودال سراسری و دکمه بالای صفحه)، `/Admin/SMS/Create` و `/Admin/FooterSettings` با ۰ خطای کنسول و ۰ خطای HTTP.
+

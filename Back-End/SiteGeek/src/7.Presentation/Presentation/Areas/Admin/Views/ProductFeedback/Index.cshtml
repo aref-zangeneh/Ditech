@@ -102,7 +102,7 @@
                                                 @(item.Reviewed ? "علامت جدید" : "تایید بررسی")
                                             </button>
                                         </form>
-                                        <form method="post" asp-action="Delete" style="display: inline-block;" onsubmit="return confirm('آیا از حذف این گزارش مطمئن هستید؟');">
+                                        <form method="post" asp-action="Delete" style="display: inline-block;" data-dt-confirm-delete="آیا از حذف این گزارش مطمئن هستید؟">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
                                             <button type="submit" class="btn btn-sm btn-danger">حذف</button>

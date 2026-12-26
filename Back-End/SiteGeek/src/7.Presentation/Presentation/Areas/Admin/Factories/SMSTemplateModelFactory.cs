@@ -109,8 +109,9 @@ namespace Presentation.Areas.Admin.Factories
                     smsTemplateModels.IsActive = smsTemplate.IsActive;
                     smsTemplateModels.Name = smsTemplate.Name;
                     smsTemplateModels.SMSAccountId = smsTemplate.SMSAccountId;
-                    smsTemplateModels.SMSAccountName = smsAccounts.ContainsKey(smsTemplateModels.SMSAccountId)
-                    ? smsAccounts[smsTemplate.SMSAccountId] : "Deleted";
+                    smsTemplateModels.SMSAccountName = smsTemplate.SMSAccountId == 0
+                        ? "پیش‌فرض سیستم"
+                        : (smsAccounts.ContainsKey(smsTemplate.SMSAccountId) ? smsAccounts[smsTemplate.SMSAccountId] : "حذف‌شده");
                     //commentModel.StoreName = storeNames.ContainsKey(blogComment.StoreId) ? storeNames[blogComment.StoreId] : "Deleted";
                     //fill in additional values (not existing in the entity)
                     //smsAccountModel.IsDefaultSMSAccount = smsAccount.Id == _smsAccountSettings.DefaultSMSAccountId;

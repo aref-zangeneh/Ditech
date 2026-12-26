@@ -5,18 +5,18 @@
 
 @{
     //page title
-    ViewBag.PageTitle = T("Admin.contentmanagement.SMSTemplates.AddNew").Text;
+    ViewBag.PageTitle = "افزودن قالب پیامک جدید";
     //active menu item (system name)
-    Html.SetActiveMenuItemSystemName("SMS Templates");
+    Html.SetActiveMenuItemSystemName("SMS templates");
 }
 
 <form asp-controller="SMSTemplate" asp-action="Create" method="post">
     <div class="content-header clearfix">
         <h1 class="float-left">
-            @T("Admin.contentmanagement.SMSTemplates.AddNew")
+            افزودن قالب پیامک جدید
             <small>
                 <i class="fas fa-arrow-circle-left"></i>
-                <a asp-action="List">@T("Admin.contentmanagement.SMSTemplates.BackToList")</a>                
+                <a asp-action="List">بازگشت به فهرست قالب‌های پیامکی</a>
             </small>
         </h1>
         <div class="float-right">

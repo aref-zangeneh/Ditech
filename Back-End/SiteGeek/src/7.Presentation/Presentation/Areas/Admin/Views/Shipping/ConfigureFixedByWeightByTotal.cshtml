@@ -147,7 +147,7 @@
                                     <td dir="ltr">@r.PercentageRateOfSubtotal%</td>
                                     <td>@(r.TransitDays.HasValue ? $"{r.TransitDays} روز" : "—")</td>
                                     <td>
-                                        <form asp-action="DeleteWeightRate" asp-controller="Shipping" method="post" onsubmit="return confirm('آیا از حذف این قانون مطمئن هستید؟');">
+                                        <form asp-action="DeleteWeightRate" asp-controller="Shipping" method="post" data-dt-confirm-delete="آیا از حذف این قانون مطمئن هستید؟">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@r.Id" />
                                             <button type="submit" class="btn btn-sm btn-danger"><i class="far fa-trash-alt"></i></button>

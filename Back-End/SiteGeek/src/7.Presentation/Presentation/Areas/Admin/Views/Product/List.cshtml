@@ -629,7 +629,7 @@
                 <h4 class="modal-title" id="importexcel-window-title">@T("Admin.Common.ImportFromExcel")</h4>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
             </div>
-            <form asp-controller="Product" asp-action="ImportExcel" method="post" enctype="multipart/form-data">
+            <form asp-controller="Product" asp-action="ImportExcel" method="post" enctype="multipart/form-data" id="dt-classic-import-product-form">
                 <div class="form-horizontal">
                     <div class="modal-body">
                         <ul class="common-list">
@@ -640,21 +640,30 @@
                                 <em>@T("Admin.Common.ImportFromExcel.ManyRecordsWarning")</em>
                             </li>
                         </ul>
+                        <div class="mb-3">
+                            <a href="/Admin/AdminExcel/Export?entity=product" class="btn btn-sm btn-outline-success">
+                                <i class="fas fa-download ml-1"></i>
+                                دانلود فایل اکسل فعلی محصولات به‌عنوان الگو (.xlsx)
+                            </a>
+                        </div>
                         <div class="form-group row">
-                            <div class="col-md-2">
+                            <div class="col-md-3">
                                 <div class="label-wrapper">
-                                    <label class="col-form-label">
+                                    <label class="col-form-label" for="importexcelfile">
                                         @T("Admin.Common.ExcelFile")
                                     </label>
                                 </div>
                             </div>
-                            <div class="col-md-10">
-                                <input type="file" id="importexcelfile" name="importexcelfile" class="form-control" />
+                            <div class="col-md-9">
+                                <input type="file" id="importexcelfile" name="importexcelfile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="form-control" required />
+                                <small class="form-text text-muted">فرمت‌های مجاز: .xlsx و .csv</small>
                             </div>
                         </div>
                     </div>
                     <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">انصراف</button>
                         <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-upload ml-1"></i>
                             @T("Admin.Common.ImportFromExcel")
                         </button>
                     </div>
@@ -665,15 +674,15 @@
 </div>
 
 
-@*import products form*@
-<div id="importexcelPrice-window" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="importexcelPrice-window">
+@*import products price form*@
+<div id="importexcelPrice-window" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="importexcelPrice-window-title">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title" id="importexcelPrice-window">@T("Admin.Common.ImportFromExcel")</h4>
+                <h4 class="modal-title" id="importexcelPrice-window-title">@T("Admin.Common.ImportProductsPrice")</h4>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
             </div>
-            <form asp-controller="Product" asp-action="UpdatetExcelPrice" method="post" enctype="multipart/form-data">
+            <form asp-controller="Product" asp-action="UpdatetExcelPrice" method="post" enctype="multipart/form-data" id="dt-classic-import-price-form">
                 <div class="form-horizontal">
                     <div class="modal-body">
                         <ul class="common-list">
@@ -681,24 +690,33 @@
                                 <em>@T("Admin.Catalog.Products.List.ImportPriceFromExcelTip")</em>
                             </li>
                             <li>
-                                <em>@T("Admin.Common.ImportPriceFromExcel.ManyRecordsWarning")</em>
+                                <em>فایل خروجی اکسل محصولات (.xlsx یا .csv) و فایل قالب قیمت هر دو پشتیبانی می‌شوند.</em>
                             </li>
                         </ul>
+                        <div class="mb-3">
+                            <a href="/Admin/AdminExcel/Export?entity=product" class="btn btn-sm btn-outline-success">
+                                <i class="fas fa-download ml-1"></i>
+                                دانلود فایل اکسل محصولات به‌عنوان الگو (.xlsx)
+                            </a>
+                        </div>
                         <div class="form-group row">
-                            <div class="col-md-2">
+                            <div class="col-md-3">
                                 <div class="label-wrapper">
-                                    <label class="col-form-label">
+                                    <label class="col-form-label" for="importpriceexcelfile">
                                         @T("Admin.Common.ExcelFile")
                                     </label>
                                 </div>
                             </div>
-                            <div class="col-md-10">
-                                <input type="file" id="importpriceexcelfile" name="importpriceexcelfile" class="form-control" />
+                            <div class="col-md-9">
+                                <input type="file" id="importpriceexcelfile" name="importpriceexcelfile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="form-control" required />
+                                <small class="form-text text-muted">فرمت‌های مجاز: .xlsx و .csv</small>
                             </div>
                         </div>
                     </div>
                     <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">انصراف</button>
                         <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-upload ml-1"></i>
                             @T("Admin.Common.ImportFromExcel")
                         </button>
                     </div>

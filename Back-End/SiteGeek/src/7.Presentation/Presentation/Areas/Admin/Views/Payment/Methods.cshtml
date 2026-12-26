@@ -312,7 +312,7 @@
                                                 <i class="fas fa-cog"></i>
                                                 تنظیمات
                                             </a>
-                                            <form asp-action="DeleteMethod" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف روش پرداخت «@item.Title» اطمینان دارید؟');">
+                                            <form asp-action="DeleteMethod" method="post" class="d-inline" data-dt-confirm-delete="آیا از حذف روش پرداخت «@item.Title» اطمینان دارید؟">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@item.Id" />
                                                 <button type="submit" class="btn btn-danger btn-sm" title="حذف">

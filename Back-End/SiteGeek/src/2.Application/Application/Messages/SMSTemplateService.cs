@@ -31,26 +31,12 @@ namespace Application.Messages
         }
         public async Task<Tuple<bool, string>> DeleteSMSTemplateAsync(SMSTemplate smsTemplate)
         {
-
             if (smsTemplate == null)
                 throw new ArgumentNullException(nameof(smsTemplate));
 
-            if ((await GetAllSMSTemplatesAsync()).Count == 1)
-            {
-                return new Tuple<bool, string>(false, "Admin.contentmanagement.SMSTemplates.AtLeastOneAccountIsRequired");
-            }
-            //throw new NopException("You cannot delete this sms account. At least one account is required.");
-
-
-            if ((await GetSMSTemplateByIdAsync(smsTemplate.Id)).IsActive)
-            {
-                return new Tuple<bool, string>(false, "Admin.contentmanagement.SMSTemplates.ThisAccountIsInUse");
-            }
-            //throw new NopException("You cannot delete this sms account. This account is in use.");
-
             await _smsAccountRepository.DeleteAsync(smsTemplate);
             await ClearCacheAsync();
-            return new Tuple<bool, string>(true, "Admin.contentmanagement.SMSTemplates.Deleted");
+            return new Tuple<bool, string>(true, "Admin.ContentManagement.SMSTemplates.Deleted");
         }
 
         public async Task<IList<SMSTemplate>> GetAllSMSTemplatesAsync()
